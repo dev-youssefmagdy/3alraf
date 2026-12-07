@@ -8,3 +8,6 @@
 /mcp-server/node_modules
 /mcp-server/dist
 /mcp-server/.env
+
+# Apple API keys
+*.p8
