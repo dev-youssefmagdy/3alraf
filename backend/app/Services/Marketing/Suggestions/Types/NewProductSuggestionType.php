@@ -45,7 +45,7 @@ use Illuminate\Validation\Rule;
  */
 class NewProductSuggestionType extends AbstractSuggestionType
 {
-    public const MAX_IMAGES = 10;
+    public const MAX_IMAGES = 50;
 
     public const MAX_VARIANTS = 100;
 

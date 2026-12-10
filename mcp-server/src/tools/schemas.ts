@@ -75,10 +75,10 @@ export const productUpdatePayload = z
       .max(100)
       .optional()
       .describe('Price changes of existing variants. Variants are never added or removed here.'),
-    images_add: z.array(z.strictObject({ url: imageUrl })).max(10).optional().describe('Added after the current images.'),
+    images_add: z.array(z.strictObject({ url: imageUrl })).max(50).optional().describe('Added after the current images.'),
     images_remove: z.array(id).max(50).optional().describe('Image ids of this product (get_product_images).'),
     main_image_id: id.optional().describe('Existing image id to make the main image.'),
-    main_image_index: z.number().int().min(0).max(9).optional().describe('Index into images_add (0 = first) to make the main image.'),
+    main_image_index: z.number().int().min(0).max(49).optional().describe('Index into images_add (0 = first) to make the main image.'),
   })
   .describe('At least one field. Cost is not editable (it comes from purchases); selling below cost is refused.');
 
@@ -98,7 +98,7 @@ const variant = z.strictObject({
   cost: money.optional(),
   weight: z.number().int().min(0).max(1000000).optional().describe('Grams.'),
   min_stock_alert_qty: z.number().int().min(0).max(1000000).optional(),
-  image: z.number().int().min(0).max(9).optional().describe('Index into `images` (0 = first) shown for this variant.'),
+  image: z.number().int().min(0).max(49).optional().describe('Index into `images` (0 = first) shown for this variant.'),
   is_active: z.boolean().optional(),
 });
 
@@ -120,7 +120,7 @@ export const newProductPayload = z
     weight: z.number().int().min(0).max(1000000).optional().describe('Grams.'),
     min_stock_alert_qty: z.number().int().min(0).max(1000000).optional(),
     gift: z.strictObject({ suitable: z.boolean(), recipients: z.array(recipients).optional(), occasions: z.array(occasions).optional() }).optional(),
-    images: z.array(z.strictObject({ url: imageUrl })).max(10).optional().describe('Up to 10; the first is the main image.'),
+    images: z.array(z.strictObject({ url: imageUrl })).max(50).optional().describe('Up to 50; the first is the main image.'),
     new_attributes: z
       .array(
         z.strictObject({
