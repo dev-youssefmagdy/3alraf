@@ -1,0 +1,59 @@
+name: App release (App Store)
+
+on:
+  push:
+    tags: ["app-v*"]
+  workflow_dispatch:
+
+jobs:
+  release:
+    runs-on: macos-26
+    defaults:
+      run:
+        working-directory: app
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: 3.47.9
+          cache: true
+      - run: flutter pub get
+      - run: flutter analyze
+      - run: flutter test
+      # No GOOGLE_SERVER_CLIENT_ID on purpose: it hides Google sign-in, which on iOS needs
+      # GIDClientID in Info.plist and, for App Review, a Sign in with Apple style alternative.
+      - run: flutter build ios --release --config-only --no-codesign
+      # Archive unsigned and sign only at export, so no certificate has to be stored in GitHub.
+      # shortcut: an unsigned archive carries no entitlements, sign the archive once Runner.entitlements is enabled.
+      - name: Archive
+        run: >
+          xcodebuild archive -workspace ios/Runner.xcworkspace -scheme Runner
+          -configuration Release -destination generic/platform=iOS
+          -archivePath "$RUNNER_TEMP/Runner.xcarchive" CODE_SIGNING_ALLOWED=NO
+      - name: Sign and upload to App Store Connect
+        env:
+          TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          KEY_ID: ${{ secrets.APPSTORE_KEY_ID }}
+          ISSUER_ID: ${{ secrets.APPSTORE_ISSUER_ID }}
+          PRIVATE_KEY: ${{ secrets.APPSTORE_PRIVATE_KEY }}
+        run: |
+          test -n "$TEAM_ID" -a -n "$KEY_ID" -a -n "$ISSUER_ID" -a -n "$PRIVATE_KEY" || { echo "App Store secrets are missing"; exit 1; }
+          printf '%s\n' "$PRIVATE_KEY" > "$RUNNER_TEMP/key.p8"
+          cat > "$RUNNER_TEMP/ExportOptions.plist" <<EOF
+          <?xml version="1.0" encoding="UTF-8"?>
+          <plist version="1.0"><dict>
+            <key>method</key><string>app-store-connect</string>
+            <key>destination</key><string>upload</string>
+            <key>signingStyle</key><string>automatic</string>
+            <key>teamID</key><string>$TEAM_ID</string>
+            <key>manageAppVersionAndBuildNumber</key><false/>
+          </dict></plist>
+          EOF
+          xcodebuild -exportArchive \
+            -archivePath "$RUNNER_TEMP/Runner.xcarchive" \
+            -exportOptionsPlist "$RUNNER_TEMP/ExportOptions.plist" \
+            -exportPath "$RUNNER_TEMP/export" \
+            -allowProvisioningUpdates \
+            -authenticationKeyPath "$RUNNER_TEMP/key.p8" \
+            -authenticationKeyID "$KEY_ID" \
+            -authenticationKeyIssuerID "$ISSUER_ID"

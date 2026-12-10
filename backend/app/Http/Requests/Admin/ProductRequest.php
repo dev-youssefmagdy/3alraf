@@ -53,7 +53,7 @@ class ProductRequest extends FormRequest
             'gift_suitable' => ['nullable', 'boolean'],
             'gift_recipients' => ['nullable', 'array'], 'gift_recipients.*' => [Rule::in(GiftFinderService::RECIPIENTS)],
             'gift_occasions' => ['nullable', 'array'], 'gift_occasions.*' => [Rule::in(GiftFinderService::OCCASIONS)],
-            'images' => ['nullable', 'array', 'max:12'],
+            'images' => ['nullable', 'array', 'max:50'],
             'images.*' => ['image', 'max:15360'],
             'remove_images' => ['nullable', 'array'],
             'remove_images.*' => ['integer'],

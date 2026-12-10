@@ -30,7 +30,7 @@ use Illuminate\Support\Str;
  */
 class ProductUpdateSuggestionType extends AbstractSuggestionType
 {
-    public const MAX_IMAGES = 10;
+    public const MAX_IMAGES = 50;
 
     public const MAX_VARIANTS = 100;
 
