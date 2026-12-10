@@ -2,7 +2,7 @@
 
 namespace App\Console\Commands;
 
-use Database\Seeders\DatabaseSeeder;
+use Database\Seeders\DevSeeder;
 use Illuminate\Console\Command;
 
 /** Dev data: demo super admin + store owners, demo operations / orders / marketing rows, countries, cities and the full gift catalog WITH opening stock. */
@@ -20,7 +20,9 @@ class SeedDev extends Command
             return self::FAILURE;
         }
 
-        $this->call('db:seed', ['--class' => DatabaseSeeder::class, '--force' => true]);
+        $this->call('db:seed', ['--class' => DevSeeder::class, '--force' => true]);
+        // same mailbox as the live shop (skipped with a warning when the live database is not on this server, e.g. CI / laptops)
+        $this->call('settings:copy-live-mail');
         $this->info('Dev data ready: demo admins (admin@3alraf.test / owner@egy.test / owner@sa.test, password "password"), gift catalog with opening stock.');
 
         return self::SUCCESS;
