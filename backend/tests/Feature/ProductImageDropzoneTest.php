@@ -23,7 +23,7 @@ it('renders the gallery dropzone and an empty variant dropzone template on the c
     $this->get('/admin/products/create')->assertOk()
         ->assertSee('data-dropzone', false)
         ->assertSee('name="images[]"', false)
-        ->assertSee('data-max="12"', false)
+        ->assertSee('data-max="'.\App\Http\Requests\Admin\ProductRequest::MAX_IMAGES.'"', false)
         ->assertSee('name="variants[__INDEX__][image]"', false)
         ->assertDontSee('name="remove_images[]"', false);
 });

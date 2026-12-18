@@ -126,7 +126,7 @@
                         </x-slot:actions>
                     @endcan
                 @endif
-                <x-ui.uploader name="images[]" :multiple="true" :max="12" remove-name="remove_images[]" :hint="__('admin.images_hint')"
+                <x-ui.uploader name="images[]" :multiple="true" :max="\App\Http\Requests\Admin\ProductRequest::MAX_IMAGES" remove-name="remove_images[]" :hint="__('admin.images_hint')"
                     :existing="$editing ? $product->images->map(fn ($img) => ['id' => $img->id, 'url' => $img->thumb_url])->all() : []" />
                 @unless ($editing)<p class="mt-2 text-xs text-panel-text-subtle">{{ __('admin.product_media.after_save') }}</p>@endunless
             </x-ui.form-section>
