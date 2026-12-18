@@ -130,9 +130,13 @@ class CreativeStudio
             'created_at' => $j->created_at?->toIso8601String(), 'finished_at' => $j->finished_at?->toIso8601String()];
     }
 
-    /** URL of the store's QR code of the job's product: the worker lays it on every FFmpeg image / video made for that product. */
+    /** URL of the store QR code the worker lays on every FFmpeg image / video of this job: the one asked for, else the product's. */
     private function qr(CreativeJob $j): ?string
     {
+        if ($path = data_get($j->input, 'qr')) {
+            return media_url($path);   // the code the job asked for (variant, bundle, category)
+        }
+
         return $j->product_id
             ? QrCode::query()->where('owner_type', Product::class)->where('owner_id', $j->product_id)->whereNull('affiliate_id')->first()?->file_url
             : null;

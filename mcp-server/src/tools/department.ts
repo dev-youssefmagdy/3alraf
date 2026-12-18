@@ -225,7 +225,8 @@ export const departmentTools: AnyTool[] = [
       'add `sources` with one image when the workflow accepts `image`. (2) FFmpeg, no workflow: give `preset` and `sources` (product image URLs or ' +
       'finished creative files of this store); kind video makes a slideshow with cross-fades, kind image puts text on one image. Text on images and ' +
       'videos must go in `texts`, never in the prompt: image models cannot write Arabic. Jobs run one at a time and take from seconds to several ' +
-      'minutes: read the result later with get_creative_job. The file changes nothing in the store; use its URL in a social post or image suggestion.',
+      'minutes: read the result later with get_creative_job. Every FFmpeg result carries the store QR code of the promoted item: the product_id\'s by ' +
+      'default, or the one given in `qr`. The file changes nothing in the store; use its URL in a social post or image suggestion.',
     kind: 'write',
     input: {
       kind: z.enum(['image', 'video']),
@@ -247,6 +248,11 @@ export const departmentTools: AnyTool[] = [
         .describe('Short labels drawn in the brand colour. from / to in seconds (video only).'),
       audio: z.string().max(1000).optional().describe('URL of an audio file in this store\'s media.'),
       logo: z.boolean().optional().describe('Put the store logo in the top corner.'),
+      qr: z
+        .string()
+        .max(1000)
+        .optional()
+        .describe('FFmpeg jobs: the `qr.image` URL of the item the post promotes (from get_product_details, get_bundles or get_categories), placed bottom-left. Default: the QR code of product_id.'),
     },
     run: (args, ctx) => ctx.laravel.post('creative/jobs', args),
   }),

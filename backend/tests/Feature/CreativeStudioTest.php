@@ -4,6 +4,7 @@
 // the file. A job only makes a file: nothing in the store changes.
 
 use App\DTOs\Marketing\MarketingTokenData;
+use App\Models\Category;
 use App\Models\CreativeJob;
 use App\Models\Product;
 use App\Models\QrCode;
@@ -133,4 +134,17 @@ it('hands the worker the QR code of the job\'s product, and none for a job witho
     ($this->claude)('POST', 'creative/jobs', ['kind' => 'image', 'title' => 'No product', 'preset' => 'square', 'sources' => [$own]])->assertCreated();
 
     ($this->worker)('POST', 'creative/worker/claim', ['worker' => 'pc', 'capabilities' => $this->caps])->assertOk()->assertJsonPath('data.qr', media_url('qr/p.png'));
+});
+
+it('lays the QR code a job asks for (a category\'s), and refuses one the store did not generate', function () {
+    $cat = Category::create(['name' => ['ar' => 'مكياج'], 'slug' => 'makeup', 'path' => '', 'depth' => 0, 'is_active' => true]);
+    QrCode::create(['owner_type' => Category::class, 'owner_id' => $cat->id, 'url' => 'https://3alraf.test/ar/category/makeup', 'url_hash' => sha1('makeup'), 'path' => 'qr/c1.png']);
+    $own = Storage::disk('media')->url('products/a.jpg');
+    $job = ['kind' => 'image', 'title' => 'Category post', 'preset' => 'square', 'sources' => [$own]];
+
+    ($this->claude)('POST', 'creative/jobs', $job + ['qr' => 'https://evil.example/qr.png'])->assertStatus(422);
+    ($this->claude)('POST', 'creative/jobs', $job + ['qr' => Storage::disk('media')->url('qr/other.png')])->assertStatus(422);
+    ($this->claude)('POST', 'creative/jobs', $job + ['qr' => Storage::disk('media')->url('qr/c1.png')])->assertCreated();
+
+    ($this->worker)('POST', 'creative/worker/claim', ['worker' => 'pc', 'capabilities' => $this->caps])->assertOk()->assertJsonPath('data.qr', media_url('qr/c1.png'));
 });

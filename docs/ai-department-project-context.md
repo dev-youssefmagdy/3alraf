@@ -72,8 +72,8 @@ How the tools support this:
 
 - Every sellable product, every active variant, every bundle and every active category has a QR code that the store generated and keeps up to date. Product codes open the product page, variant codes open the same page with that variant selected, bundle and category codes open their own pages.
 - `get_product_details` returns `qr` for the product and for each variant, `get_bundles` returns it for each bundle and `get_categories` for each category: `qr.image` is the stored QR picture and `qr.url` is the page it opens. Use `qr.url` as the link in the caption.
-- A creative job that has a `product_id` and runs through FFmpeg (a `preset` job: image or video) gets that product's QR code placed in the bottom-left corner automatically. So always pass `product_id`, and finish every product visual with an FFmpeg job, including images that came out of a ComfyUI workflow.
-- Only the product's code is placed automatically. For a post about one variant, a bundle or a category the code exists but the job cannot place it yet, and offers and blog posts have no code. In those cases, and whenever `qr` comes back empty (for example a hidden category or an unlisted product), do not skip the rule silently and do not improvise a code: tell the owner what is missing and save nothing until he decides.
+- An FFmpeg creative job (a `preset` job: image or video) places a QR code in the bottom-left corner. With a `product_id` it uses that product's code by default. For a post about one variant, a bundle or a category, pass that item's `qr.image` URL in the job's `qr` field. Finish every visual with an FFmpeg job, including images that came out of a ComfyUI workflow, so the code is on it.
+- Offers and blog posts have no QR code, and a hidden category or an unlisted product returns an empty `qr`. In those cases do not skip the rule silently and do not improvise a code: tell the owner what is missing and save nothing until he decides.
 
 ## Creative studio: images and video
 

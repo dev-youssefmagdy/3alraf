@@ -8,6 +8,7 @@ use App\Services\Creative\CreativeStudio;
 use App\Support\Marketing\MarketingResponse as R;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\Rule;
 
 /**
@@ -70,7 +71,12 @@ class CreativeController extends Controller
             'texts' => ['nullable', 'array', 'max:6'], 'texts.*.text' => ['required', 'string', 'max:120'], 'texts.*.position' => ['nullable', Rule::in(['top', 'center', 'bottom'])],
             'texts.*.from' => ['nullable', 'numeric', 'min:0', 'max:120'], 'texts.*.to' => ['nullable', 'numeric', 'min:0', 'max:120'],
             'audio' => ['nullable', 'string', 'max:1000', $own], 'logo' => ['nullable', 'boolean'],
+            // the QR code laid on the result: one the store generated (`qr.image` of a product, variant, bundle or category); default = the job's product
+            'qr' => ['nullable', 'string', 'max:1000', Rule::exists('qr_codes', 'path')->whereNull('affiliate_id')],
         ];
+        // `qr` arrives as the image URL the catalog tools return; it is checked and stored as the media path
+        $qrBase = rtrim(Storage::disk('media')->url(''), '/').'/';
+        $r->merge(['qr' => is_string($r->input('qr')) && str_starts_with($r->input('qr'), $qrBase) ? substr($r->input('qr'), strlen($qrBase)) : $r->input('qr')]);
         $v = validator($r->all(), $rules);
         $v->after(function ($v) use ($r, $rules) {
             foreach (array_keys(array_diff_key($r->all(), $rules)) as $unknown) {
