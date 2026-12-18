@@ -64,7 +64,8 @@ class CreativeWork extends Command
                 $files = array_slice($made['files'], 0, 4);
                 $meta['seed'] = $made['seed'];
             } else {
-                $files = [$ffmpeg->run((string) $job['kind'], $input, $sources, isset($input['audio']) ? $this->download((string) $input['audio'], "{$dir}/audio") : null, $dir)];
+                $files = [$ffmpeg->run((string) $job['kind'], $input, $sources, isset($input['audio']) ? $this->download((string) $input['audio'], "{$dir}/audio") : null, $dir,
+                    ! empty($job['qr']) ? $this->download((string) $job['qr'], "{$dir}/qr") : null)];
             }
             $request = $this->api()->timeout(600);
             foreach ($files as $file) {

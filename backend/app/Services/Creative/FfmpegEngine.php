@@ -29,7 +29,7 @@ class FfmpegEngine
      * @param  list<string>  $sources  local image / video files, in order
      * @return string the finished file (mp4, or png when $kind is image)
      */
-    public function run(string $kind, array $input, array $sources, ?string $audio, string $outDir): string
+    public function run(string $kind, array $input, array $sources, ?string $audio, string $outDir, ?string $qr = null): string
     {
         $preset = (array) config('creative.video_presets.'.($input['preset'] ?? ''));
         if (! $preset || ! $sources) {
@@ -82,6 +82,14 @@ class FfmpegEngine
             $filters[] = "[{$next}:v]scale=".(int) round($w * 0.16).':-1[lg]';
             $filters[] = "[{$current}][lg]overlay=W-w-40:40[lo]";
             $current = 'lo';
+            $next++;
+        }
+        if ($qr && is_file($qr)) {
+            // the promoted item's own QR code (it has its white quiet zone), bottom-left, a fifth of the width so a phone can scan it
+            array_push($args, '-loop', '1', '-i', $qr);
+            $filters[] = "[{$next}:v]scale=".(int) round($w * 0.22).':-1[qr]';
+            $filters[] = "[{$current}][qr]overlay=40:H-h-40[qo]";
+            $current = 'qo';
             $next++;
         }
         $out = $outDir.'/result.'.($image ? 'jpg' : 'mp4');

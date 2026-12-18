@@ -3,6 +3,8 @@
 namespace App\Services\Marketing;
 
 use App\DTOs\Marketing\MarketingQuery;
+use App\Models\Attribute;
+use App\Models\AttributeValue;
 use App\Models\Banner;
 use App\Models\Brand;
 use App\Models\Bundle;
@@ -13,6 +15,8 @@ use App\Models\FlashSaleItem;
 use App\Models\Image;
 use App\Models\Product;
 use App\Models\ProductVariant;
+use App\Models\QrCode;
+use App\Models\Tag;
 use App\Repositories\Contracts\MarketingRepositoryInterface;
 use App\Services\Admin\LowStockService;
 use App\Services\Orders\BundleResolver;
@@ -113,6 +117,19 @@ class MarketingCatalogService
         ];
     }
 
+    /**
+     * The store's own QR codes (already generated, logo in the centre) of these items: the image to lay on a post and the page it opens.
+     *
+     * @param  class-string  $owner
+     * @param  list<int>  $ids
+     * @return array<int, array{image:string,url:string}>
+     */
+    private function qrCodes(string $owner, array $ids): array
+    {
+        return QrCode::query()->where('owner_type', $owner)->whereIn('owner_id', $ids)->whereNull('affiliate_id')->get()
+            ->mapWithKeys(fn (QrCode $q) => [$q->owner_id => ['image' => $q->file_url, 'url' => $q->url]])->all();
+    }
+
     private function pricing($price, $sale, $cost): array
     {
         $price = $price !== null ? (string) $price : null;
@@ -132,14 +149,15 @@ class MarketingCatalogService
         $flash = $this->runningFlash([$p->id])[$p->id] ?? collect();
         $warnings = [self::originWarning()];
 
-        $variants = $p->variants->map(function (ProductVariant $v) use ($p, $vstock) {
+        $variantQr = $this->qrCodes(ProductVariant::class, $p->variants->modelKeys());
+        $variants = $p->variants->map(function (ProductVariant $v) use ($p, $vstock, $variantQr) {
             $src = $v->price !== null ? $v : $p;
             $s = $vstock[$p->id.':'.$v->id] ?? ['on_hand' => 0, 'reserved' => 0, 'available' => 0];
 
             return ['id' => $v->id, 'sku' => $v->sku, 'barcode' => $v->barcode, 'label' => $v->label(), 'active' => (bool) $v->is_active && ! $v->trashed(),
                 'pricing' => $this->pricing($src->price, $src->sale_price, $v->cost ?? $p->cost), 'price_source' => $v->price !== null ? 'variant' : 'product',
                 'stock' => ['on_hand' => $s['on_hand'], 'reserved' => $s['reserved'], 'available' => $s['available']],
-                'images' => $v->images->map(fn (Image $i) => ['url' => $i->url, 'thumb_url' => $i->thumb_url])->all()];
+                'images' => $v->images->map(fn (Image $i) => ['url' => $i->url, 'thumb_url' => $i->thumb_url])->all(), 'qr' => $variantQr[$v->id] ?? null];
         })->values()->all();
         if (array_filter($variants, fn ($v) => $v['pricing']['cost_missing']) || ($p->variants->isEmpty() && ($p->cost === null || (float) $p->cost <= 0))) {
             $warnings[] = R::warning('missing_data', 'Purchase cost missing for this product or some variants: margins are null there.', ['field' => 'cost']);
@@ -162,6 +180,7 @@ class MarketingCatalogService
         return ['data' => [
             'id' => $p->id, 'sku' => $p->sku, 'barcode' => $p->barcode, 'slug' => $p->slug, 'type' => $p->type?->value, 'active' => (bool) $p->is_active, 'deleted' => $p->trashed(),
             'name' => StoreText::names($p), 'description' => StoreText::rich($p, 'description'), 'storefront_wording' => $overlay ?: null,
+            'qr' => $this->qrCodes(Product::class, [$p->id])[$p->id] ?? null,
             'brand' => $p->brand ? ['id' => $p->brand->id, 'name' => StoreText::names($p->brand), 'slug' => $p->brand->slug] : null,
             'categories' => $p->categories->map(fn ($c) => ['id' => $c->id, 'name' => StoreText::names($c), 'slug' => $c->slug])->values()->all(),
             'tags' => $p->tags->map(fn ($t) => ['id' => $t->id, 'name' => StoreText::names($t)])->values()->all(),
@@ -229,17 +248,17 @@ class MarketingCatalogService
      */
     public function attributes(): array
     {
-        return \App\Models\Attribute::query()->where('is_draft', false)->with('values')->orderBy('sort_order')->orderBy('id')->get()
-            ->map(fn (\App\Models\Attribute $a) => [
+        return Attribute::query()->where('is_draft', false)->with('values')->orderBy('sort_order')->orderBy('id')->get()
+            ->map(fn (Attribute $a) => [
                 'id' => $a->id, 'code' => $a->code, 'name' => StoreText::names($a), 'type' => $a->type->value, 'values_count' => $a->values->count(),
-                'values' => $a->values->map(fn (\App\Models\AttributeValue $v) => ['id' => $v->id, 'value' => StoreText::names($v, 'value'), 'color_hex' => $v->color_hex])->values()->all(),
+                'values' => $a->values->map(fn (AttributeValue $v) => ['id' => $v->id, 'value' => StoreText::names($v, 'value'), 'color_hex' => $v->color_hex])->values()->all(),
             ])->all();
     }
 
     public function tags(MarketingQuery $q): LengthAwarePaginator
     {
-        $page = \App\Models\Tag::query()->orderBy('sort_order')->orderBy('id')->paginate($q->perPage, ['*'], 'page', $q->page);
-        $page->setCollection($page->getCollection()->map(fn (\App\Models\Tag $t) => ['id' => $t->id, 'slug' => $t->slug, 'name' => StoreText::names($t), 'active' => (bool) $t->is_active]));
+        $page = Tag::query()->orderBy('sort_order')->orderBy('id')->paginate($q->perPage, ['*'], 'page', $q->page);
+        $page->setCollection($page->getCollection()->map(fn (Tag $t) => ['id' => $t->id, 'slug' => $t->slug, 'name' => StoreText::names($t), 'active' => (bool) $t->is_active]));
 
         return $page;
     }
@@ -300,6 +319,7 @@ class MarketingCatalogService
                 'items' => $b->items->map(fn ($i) => ['product_id' => $i->product_id, 'variant_id' => $i->product_variant_id ?: null, 'quantity' => (int) $i->quantity,
                     'name' => StoreText::names($i->product)])->all(),
                 'url' => $this->url('storefront.bundle.show', ['slug' => $b->slug]),
+                'qr' => $this->qrCodes(Bundle::class, [$b->id])[$b->id] ?? null,
             ];
         }));
 

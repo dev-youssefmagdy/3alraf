@@ -5,6 +5,9 @@
 
 use App\DTOs\Marketing\MarketingTokenData;
 use App\Models\CreativeJob;
+use App\Models\Product;
+use App\Models\QrCode;
+use App\Services\BarcodeService;
 use App\Services\Creative\ComfyUi;
 use App\Services\Marketing\MarketingTokenService;
 use Database\Seeders\FoundationSeeder;
@@ -119,4 +122,15 @@ it('takes a file made on the owner\'s computer into the asset library and refuse
     Storage::disk('media')->assertExists($done->json('data.files.0.path'));
     ($this->claude)('GET', 'creative/jobs', ['status' => 'succeeded'])->assertOk()->assertJsonPath('data.0.title', 'Eid poster');
     ($this->worker)('POST', 'creative/assets', ['title' => 'From the worker token'])->assertForbidden();
+});
+
+it('hands the worker the QR code of the job\'s product, and none for a job without a product', function () {
+    $product = Product::create(['type' => 'simple', 'name' => ['en' => 'Sponge', 'ar' => 'إسفنجة'], 'description' => ['en' => 'x'], 'slug' => 'sponge', 'sku' => 'SPONGE',
+        'barcode' => app(BarcodeService::class)->generateUnique()]);
+    QrCode::updateOrCreate(['owner_type' => Product::class, 'owner_id' => $product->id, 'affiliate_id' => null], ['url' => 'https://3alraf.test/ar/product/sponge', 'url_hash' => sha1('sponge'), 'path' => 'qr/p.png']);
+    $own = Storage::disk('media')->url('products/a.jpg');
+    ($this->claude)('POST', 'creative/jobs', ['kind' => 'image', 'title' => 'With product', 'preset' => 'square', 'sources' => [$own], 'product_id' => $product->id])->assertCreated();
+    ($this->claude)('POST', 'creative/jobs', ['kind' => 'image', 'title' => 'No product', 'preset' => 'square', 'sources' => [$own]])->assertCreated();
+
+    ($this->worker)('POST', 'creative/worker/claim', ['worker' => 'pc', 'capabilities' => $this->caps])->assertOk()->assertJsonPath('data.qr', media_url('qr/p.png'));
 });

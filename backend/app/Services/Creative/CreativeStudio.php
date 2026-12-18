@@ -3,6 +3,8 @@
 namespace App\Services\Creative;
 
 use App\Models\CreativeJob;
+use App\Models\Product;
+use App\Models\QrCode;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Cache;
@@ -124,7 +126,15 @@ class CreativeStudio
     public function row(CreativeJob $j): array
     {
         return ['id' => $j->id, 'kind' => $j->kind, 'engine' => $j->engine, 'status' => $j->status, 'title' => $j->title, 'product_id' => $j->product_id,
-            'input' => $j->input, 'files' => (array) data_get($j->result, 'files', []), 'meta' => data_get($j->result, 'meta'), 'error' => $j->error,
+            'qr' => $this->qr($j), 'input' => $j->input, 'files' => (array) data_get($j->result, 'files', []), 'meta' => data_get($j->result, 'meta'), 'error' => $j->error,
             'created_at' => $j->created_at?->toIso8601String(), 'finished_at' => $j->finished_at?->toIso8601String()];
+    }
+
+    /** URL of the store's QR code of the job's product: the worker lays it on every FFmpeg image / video made for that product. */
+    private function qr(CreativeJob $j): ?string
+    {
+        return $j->product_id
+            ? QrCode::query()->where('owner_type', Product::class)->where('owner_id', $j->product_id)->whereNull('affiliate_id')->first()?->file_url
+            : null;
     }
 }

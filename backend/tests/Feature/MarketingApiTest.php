@@ -15,6 +15,7 @@ use App\Models\MarketingApiToken;
 use App\Models\Order;
 use App\Models\OrderItem;
 use App\Models\Product;
+use App\Models\QrCode;
 use App\Models\StaticPage;
 use App\Services\BarcodeService;
 use App\Services\Marketing\MarketingTokenService;
@@ -265,4 +266,12 @@ it('reports sales per category from costed lines only and warns when a product c
     expect($rows[$perfume->id])->toMatchArray(['units_sold' => 4, 'products_sold' => 2, 'revenue' => '300.00', 'gross_profit' => '80.00', 'cost_coverage_percent' => 66.67])
         ->and($rows[$gifts->id])->toMatchArray(['units_sold' => 2, 'revenue' => '200.00', 'gross_profit' => '80.00', 'cost_coverage_percent' => 100.0])
         ->and(array_column($r['warnings'], 'code'))->toContain('overlapping_categories');
+});
+
+it('returns the stored QR code (image and the page it opens) of a product', function () {
+    $p = ($this->product)('qr-item', '100', '50');
+    QrCode::updateOrCreate(['owner_type' => Product::class, 'owner_id' => $p->id, 'affiliate_id' => null], ['url' => 'https://3alraf.test/ar/product/qr-item', 'url_hash' => sha1('qr-item'), 'path' => 'qr/item.png']);
+    [, $t] = ($this->token)();
+
+    expect(($this->api)("products/{$p->id}", $t)->assertOk()->json('data.qr'))->toBe(['image' => media_url('qr/item.png'), 'url' => 'https://3alraf.test/ar/product/qr-item']);
 });
