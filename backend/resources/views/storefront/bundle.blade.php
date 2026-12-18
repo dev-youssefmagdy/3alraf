@@ -5,7 +5,7 @@
     $saves = bccomp($bundle['savings'], '0', 2) > 0;
     $bc = [[__('store.breadcrumb_home'), route('storefront.home')], [__('store.bundles'), route('storefront.bundles.index')], [$bundle['name'], url()->current()]];
 @endphp
-<x-layouts.storefront :title="$bundle['name']" :description="\Illuminate\Support\Str::limit(strip_tags($bundle['description']), 160, '')" :image="$img" :preload-image="$bundle['image'] ?: null">
+<x-layouts.storefront :title="$bundle['name']" :description="\Illuminate\Support\Str::limit(strip_tags($bundle['description']), 160, '')" :image="$img" :preload-image="$bundle['image'] ?: null" :breadcrumbs="$bc">
     {{-- design 27:9176 / 27:9415: gold collage media + info --}}
     <x-breadcrumbs :items="$bc" />
     <div class="grid gap-6 lg:grid-cols-2 lg:gap-10" data-bundle-page>

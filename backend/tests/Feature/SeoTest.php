@@ -1,7 +1,9 @@
 <?php
 
-use App\Models\Product;
 use App\Models\Admin;
+use App\Models\Category;
+use App\Models\Product;
+use App\Services\BarcodeService;
 use App\Services\SeoSettingsService;
 use Database\Seeders\FoundationSeeder;
 
@@ -76,12 +78,25 @@ it('lists hreflang alternates and product images in the sitemap', function () {
 });
 
 it('adds Product and BreadcrumbList structured data to product pages', function () {
-    $cat = \App\Models\Category::create(['name' => ['ar' => 'أجهزة', 'en' => 'Devices'], 'slug' => 'devices', 'path' => 'x', 'depth' => 0, 'is_active' => true]);
+    $cat = Category::create(['name' => ['ar' => 'أجهزة', 'en' => 'Devices'], 'slug' => 'devices', 'path' => 'x', 'depth' => 0, 'is_active' => true]);
     $cat->update(['path' => (string) $cat->id]);
-    $p = \App\Models\Product::create(['type' => 'simple', 'name' => ['ar' => 'منتج', 'en' => 'Phone X'], 'slug' => 'phone-x', 'sku' => 'PX1', 'barcode' => app(\App\Services\BarcodeService::class)->generateUnique()]);
+    $p = Product::create(['type' => 'simple', 'name' => ['ar' => 'منتج', 'en' => 'Phone X'], 'slug' => 'phone-x', 'sku' => 'PX1', 'barcode' => app(BarcodeService::class)->generateUnique()]);
     $p->categories()->attach($cat->id);
     listProduct($p, ['price' => 100, 'cost' => 10, 'is_active' => true]);
     $slug = $p->slug;
     $html = $this->get("{$this->s}/en/product/{$slug}")->assertOk()->getContent();
     expect($html)->toContain('"@type":"Product"')->and($html)->toContain('"priceValidUntil"')->and($html)->toContain('"@type":"BreadcrumbList"')->and($html)->toContain('property="og:type" content="product"');
+});
+
+it('keeps pages indexable under tracking parameters but not under filters', function () {
+    $this->get("{$this->s}/en/brands?utm_source=affiliate&aff=abc&gclid=1")->assertOk()->assertSee('index,follow,max-image-preview', false)
+        ->assertSee('<link rel="canonical" href="'.$this->s.'/en/brands">', false);
+    $this->get("{$this->s}/en/brands?sort=price")->assertOk()->assertSee('noindex,follow', false);
+});
+
+it('answers 404 for a listing page past the end', function () {
+    $cat = Category::create(['name' => ['ar' => 'أجهزة', 'en' => 'Devices'], 'slug' => 'devices', 'path' => 'x', 'depth' => 0, 'is_active' => true]);
+    $cat->update(['path' => (string) $cat->id]);
+    $this->get("{$this->s}/en/category/devices")->assertOk();   // an empty first page is still a page
+    $this->get("{$this->s}/en/category/devices?page=999")->assertNotFound();
 });

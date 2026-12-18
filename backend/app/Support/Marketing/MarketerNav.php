@@ -49,7 +49,11 @@ final class MarketerNav
             ]],
             // AI department: agent profiles, business memory and the run history of the agents Claude works as.
             ['key' => 'ai_department', 'icon' => 'M12 8V4H8M6 8h12a2 2 0 012 2v8a2 2 0 01-2 2H6a2 2 0 01-2-2v-8a2 2 0 012-2zM2 14h2M20 14h2M15 13v2M9 13v2', 'items' => [
+                ['marketer.ai.overview', 'nav.ai_overview', 'ai_agents.view', null, 'marketer.ai.overview'],
                 ['marketer.ai.agents', 'nav.ai_agents', 'ai_agents.view', null, 'marketer.ai.agents'],
+                ['marketer.ai.opportunities', 'nav.ai_opportunities', 'marketing.analytics', null, 'marketer.ai.opportunities'],
+                ['marketer.ai.calendar', 'nav.ai_calendar', 'ai_memory.view', null, 'marketer.ai.calendar'],
+                ['marketer.ai.studio', 'nav.ai_studio', 'ai_agents.view', null, 'marketer.ai.studio'],
                 ['marketer.ai.memory', 'nav.ai_memory', 'ai_memory.view', null, 'marketer.ai.memory'],
                 ['marketer.ai.runs', 'nav.ai_runs', 'ai_agents.view', null, 'marketer.ai.runs'],
             ]],

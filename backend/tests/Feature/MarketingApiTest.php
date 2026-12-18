@@ -7,6 +7,7 @@ use App\DTOs\Marketing\MarketingTokenData;
 use App\Enums\StockMovementType as T;
 use App\Models\Admin;
 use App\Models\Branch;
+use App\Models\Category;
 use App\Models\DiscountCode;
 use App\Models\FlashSale;
 use App\Models\MarketingApiRequest;
@@ -23,7 +24,7 @@ use Illuminate\Support\Facades\Cache;
 use Illuminate\Validation\ValidationException;
 
 const MKT_ENDPOINTS = ['overview', 'products', 'products/{id}', 'products/{id}/profitability', 'products/{id}/images', 'categories', 'brands', 'inventory', 'low-stock',
-    'best-sellers', 'slow-moving', 'sales-summary', 'orders-summary', 'campaign-candidates', 'marketing-metrics', 'bundles', 'banners', 'offers', 'coupons', 'theme',
+    'best-sellers', 'slow-moving', 'declining-products', 'category-performance', 'sales-summary', 'orders-summary', 'campaign-candidates', 'marketing-metrics', 'bundles', 'banners', 'offers', 'coupons', 'theme',
     'static-pages', 'seo-data', 'blog-posts', 'blog-categories', 'seasonal-calendar', 'gift-finder/stats'];
 
 beforeEach(function () {
@@ -231,4 +232,37 @@ it('exposes merchandising and content reads with their flags', function () {
     ($this->api)('seasonal-calendar', $t, ['days' => 366])->assertOk()->assertJsonStructure(['data' => ['upcoming', 'configured']]);
     ($this->api)('inventory', $t)->assertOk()->assertJsonPath('data.0.available', 10)->assertJsonPath('data.0.stock_value_at_avg_cost', '800.00');
     ($this->api)('gift-finder/stats', $t, ['days' => 7])->assertOk()->assertJsonPath('data.days', 7);
+});
+
+it('lists products whose units fell against the equally long previous range, biggest drop first', function () {
+    $falling = ($this->product)('falling', '100', '60');
+    $steady = ($this->product)('steady', '100', '60');
+    $fresh = ($this->product)('fresh', '100', '60');
+    ($this->order)([[$falling, 8, '100', '60', 0], [$steady, 3, '100', '60', 0]], 'delivered', now()->subDays(45)->toDateTimeString());   // previous 30 days
+    ($this->order)([[$falling, 2, '100', '60', 0], [$steady, 3, '100', '60', 0], [$fresh, 5, '100', '60', 0]], 'delivered', now()->subDays(5)->toDateTimeString());
+    [, $t] = ($this->token)();
+
+    $r = ($this->api)('declining-products', $t)->assertOk()->json();
+
+    expect(array_column($r['data'], 'product_id'))->toBe([$falling->id])   // steady did not fall, fresh has no previous sales
+        ->and($r['data'][0])->toMatchArray(['units_sold' => 2, 'previous_units_sold' => 8, 'change_units' => -6, 'change_percent' => -75.0])
+        ->and($r['meta']['previous_range']['to'])->toBe(now()->subDays(30)->toDateString());
+});
+
+it('reports sales per category from costed lines only and warns when a product counts in two categories', function () {
+    $perfume = Category::create(['name' => ['en' => 'Perfume', 'ar' => 'عطور'], 'slug' => 'perfume-t']);
+    $gifts = Category::create(['name' => ['en' => 'Gifts', 'ar' => 'هدايا'], 'slug' => 'gifts-t']);
+    $a = ($this->product)('cat-a', '100', '60');
+    $b = ($this->product)('cat-b', '50', null);   // no cost recorded
+    $a->categories()->sync([$perfume->id, $gifts->id]);
+    $b->categories()->sync([$perfume->id]);
+    ($this->order)([[$a, 2, '100', '60', 0], [$b, 2, '50', '0', 0]]);
+    [, $t] = ($this->token)();
+
+    $r = ($this->api)('category-performance', $t)->assertOk()->json();
+    $rows = collect($r['data'])->keyBy('category_id');
+
+    expect($rows[$perfume->id])->toMatchArray(['units_sold' => 4, 'products_sold' => 2, 'revenue' => '300.00', 'gross_profit' => '80.00', 'cost_coverage_percent' => 66.67])
+        ->and($rows[$gifts->id])->toMatchArray(['units_sold' => 2, 'revenue' => '200.00', 'gross_profit' => '80.00', 'cost_coverage_percent' => 100.0])
+        ->and(array_column($r['warnings'], 'code'))->toContain('overlapping_categories');
 });

@@ -28,6 +28,16 @@ class AnalyticsController extends Controller
         return R::slice($r['data'], $q->page, $q->perPage, $r['warnings'] ?? [], ['range' => $q->range()] + ($r['meta'] ?? []));
     }
 
+    public function decliningProducts(MarketingQueryRequest $r): JsonResponse
+    {
+        return $this->list($this->svc->decliningProducts($r->toQuery()), $r);
+    }
+
+    public function categoryPerformance(MarketingQueryRequest $r): JsonResponse
+    {
+        return $this->list($this->svc->categoryPerformance($r->toQuery()), $r);
+    }
+
     public function overview(MarketingQueryRequest $r): JsonResponse
     {
         return $this->wrap($this->svc->overview($r->toQuery()));

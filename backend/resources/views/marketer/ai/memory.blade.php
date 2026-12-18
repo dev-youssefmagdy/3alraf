@@ -45,6 +45,41 @@
                         </div>
                     </div>
                     <p class="mt-2 whitespace-pre-line text-sm text-panel-text-muted" dir="auto">{{ \Illuminate\Support\Str::limit($m->body, 1200) }}</p>
+                    @if ($m->kind === 'campaign_brief' && is_array($m->data))
+                        <dl class="mt-3 grid gap-x-6 gap-y-2 text-sm sm:grid-cols-2" data-ai-brief>
+                            @foreach ($m->data as $key => $value)
+                                @if (\Illuminate\Support\Facades\Lang::has('ai_department.brief.'.$key))
+                                    <div><dt class="font-semibold text-panel-text">{{ $t('brief.'.$key) }}</dt><dd class="text-panel-text-muted" dir="auto">{{ is_array($value) ? implode(', ', $value) : $value }}</dd></div>
+                                @endif
+                            @endforeach
+                        </dl>
+                    @endif
+                    @if (is_array(data_get($m->data, 'findings')))
+                        <div class="mt-3 space-y-3 text-sm" data-ai-report>
+                            <div>
+                                <h3 class="font-semibold text-panel-text">{{ $t('report.findings') }}</h3>
+                                <ul class="mt-1 space-y-1.5">
+                                    @foreach ($m->data['findings'] as $f)
+                                        <li class="flex flex-wrap items-start gap-2" dir="auto">
+                                            <x-ui.badge size="sm" :tone="['high' => 'success', 'medium' => 'warning', 'low' => 'neutral'][$f['confidence'] ?? 'low'] ?? 'neutral'">{{ $t('report.confidence.'.($f['confidence'] ?? 'low')) }}</x-ui.badge>
+                                            <span class="min-w-0 flex-1 text-panel-text-muted">{{ $f['text'] ?? '' }}</span>
+                                        </li>
+                                    @endforeach
+                                </ul>
+                            </div>
+                            @foreach (['implications' => 'implications', 'limitations' => 'limitations'] as $key => $label)
+                                @if (is_string(data_get($m->data, $key)))
+                                    <div><h3 class="font-semibold text-panel-text">{{ $t('report.'.$label) }}</h3><p class="mt-1 whitespace-pre-line text-panel-text-muted" dir="auto">{{ $m->data[$key] }}</p></div>
+                                @endif
+                            @endforeach
+                            @if (is_array(data_get($m->data, 'recommended_actions')))
+                                <div><h3 class="font-semibold text-panel-text">{{ $t('report.actions') }}</h3>
+                                    <ul class="mt-1 list-disc space-y-1 ps-5 text-panel-text-muted">@foreach ($m->data['recommended_actions'] as $action)<li dir="auto">{{ $action }}</li>@endforeach</ul>
+                                </div>
+                            @endif
+                            <h3 class="font-semibold text-panel-text">{{ $t('report.sources') }}</h3>
+                        </div>
+                    @endif
                     @foreach ((array) data_get($m->data, 'sources', []) as $src)
                         @if (is_string($src) && preg_match('#^https?://#i', $src))
                             <x-ui.link :href="$src" external class="mt-1 block truncate text-xs">{{ $src }}</x-ui.link>
