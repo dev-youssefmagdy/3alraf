@@ -284,8 +284,9 @@ export const departmentTools: AnyTool[] = [
     description:
       'Upload one finished image or video from the owner\'s computer (made there with ComfyUI, FFmpeg or any other program) to the store\'s creative ' +
       'asset library, and get its link back. `file_name` is a file inside the upload folder of this computer. Nothing is generated on the server and ' +
-      'nothing in the store changes: use the link in a social post or product image suggestion, which the owner then approves. Works only when this ' +
-      'MCP server runs on the owner\'s computer with MCP_UPLOAD_DIR set.',
+      'nothing in the store changes: use the link in a social post or product image suggestion, which the owner then approves. Either send the file ' +
+      'itself in `data_base64` (works on the hosted server; `file_name` then only names it), or, when this MCP server runs on the owner\'s computer ' +
+      'with MCP_UPLOAD_DIR set, give a `file_name` inside that folder.',
     kind: 'write',
     input: {
       file_name: z
@@ -296,11 +297,30 @@ export const departmentTools: AnyTool[] = [
         .describe('Name of the file inside the upload folder (a sub-folder is allowed: reels/eid.mp4). PNG, JPEG, WebP or MP4, at most 18 MB.'),
       title: z.string().min(3).max(200),
       product_id: id.optional(),
+      data_base64: z
+        .string()
+        .max(Math.ceil(UPLOAD_MAX_BYTES / 3) * 4)
+        .regex(/^[A-Za-z0-9+/]+={0,2}$/, 'must be plain base64 (no data: prefix)')
+        .optional()
+        .describe('The file\'s bytes as base64. When given, nothing is read from disk; the type comes from the file_name extension.'),
     },
     run: async (args, ctx) => {
       const refuse = (message: string): never => {
         throw new LaravelError('upload_refused', message, null);
       };
+      if (args.data_base64 !== undefined) {
+        const name = basename(args.file_name);
+        const type = UPLOAD_TYPES[extname(name).toLowerCase()];
+        if (!type) refuse('Only PNG, JPEG, WebP and MP4 files can be uploaded.');
+        const bytes = Buffer.from(args.data_base64, 'base64');
+        if (bytes.length === 0) refuse('The file is empty.');
+        if (bytes.length > UPLOAD_MAX_BYTES) refuse('The file is larger than 18 MB.');
+        const form = new FormData();
+        form.set('file', new Blob([bytes], { type: type! }), name);
+        form.set('title', args.title);
+        if (args.product_id !== undefined) form.set('product_id', String(args.product_id));
+        return ctx.laravel.upload('creative/assets', form);
+      }
       if (!ctx.uploadDir) refuse('Uploads are off: this MCP server has no MCP_UPLOAD_DIR, so it cannot read files from the owner\'s computer.');
       let root: string;
       let file: string;

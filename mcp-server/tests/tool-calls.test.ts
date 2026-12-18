@@ -408,4 +408,20 @@ describe('upload_creative_asset', () => {
     }
     expect(s.laravelMock.calls.length).toBe(before);
   });
+
+  it('uploads a file sent as base64 without any upload folder (hosted server)', async () => {
+    const hosted = await startTestServer({});
+    const c = await connectClient(hosted.url, BEARER);
+    hosted.laravelMock.reply({ status: 201, json: { success: true, data: { id: 4, status: 'succeeded' }, meta: {}, warnings: [] } });
+    const result = await c.callTool({ name: 'upload_creative_asset', arguments: { file_name: 'clean.jpg', title: 'Clean shot', data_base64: Buffer.from('JPGDATA').toString('base64') } });
+    expect(result.isError).toBeFalsy();
+    const body = hosted.laravelMock.last.body as { file: File; title: string };
+    expect([body.title, body.file.name, body.file.type, await body.file.text()]).toEqual(['Clean shot', 'clean.jpg', 'image/jpeg', 'JPGDATA']);
+    const before = hosted.laravelMock.calls.length;
+    expect((await c.callTool({ name: 'upload_creative_asset', arguments: { file_name: 'a.txt', title: 'Nope', data_base64: 'eA==' } })).isError).toBe(true);
+    expect((await c.callTool({ name: 'upload_creative_asset', arguments: { file_name: 'a.png', title: 'Nope' } })).isError).toBe(true);
+    expect(hosted.laravelMock.calls.length).toBe(before);
+    await c.close();
+    await hosted.close();
+  });
 });
