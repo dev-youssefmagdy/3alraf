@@ -221,6 +221,7 @@ return [
                 'instagram_needs_facebook' => 'Connect Facebook first (the Instagram account is found through its Page), or enter the Instagram ID and a token.',
                 'bad_state' => 'The TikTok authorisation expired or was already used. Click Connect again.',
                 'tiktok_denied' => 'TikTok did not authorise the app: :e',
+                'tiktok_privacy' => 'Privacy ":level" is not allowed for this account right now (allowed: :options). Until TikTok approves the app only "Only me" works, and the account must be private.',
                 'processing_timeout' => 'the video is still processing; retry in a few minutes.',
                 'not_failed' => 'Only failed posts can be retried.',
             ],

@@ -113,7 +113,14 @@ class SocialPublisher
         $media = array_values((array) ($p['media'] ?? []));
         $text = mb_substr(self::text($p), 0, 2200);
         $inbox = $acc->setting('mode', 'direct') === 'inbox';
-        $info = ['privacy_level' => $acc->setting('privacy_level', 'SELF_ONLY'), 'disable_comment' => false];
+        $info = ['privacy_level' => $acc->setting('privacy_level', 'SELF_ONLY'), 'disable_comment' => false, 'brand_content_toggle' => false, 'brand_organic_toggle' => false];
+        if (! $inbox) {
+            // TikTok's Direct Post rules: ask creator_info first; privacy must be one the creator may use right now (unaudited apps: SELF_ONLY only).
+            $options = (array) ($this->c->tiktok('v2/post/publish/creator_info/query/', [], $acc)['privacy_level_options'] ?? []);
+            if (! in_array($info['privacy_level'], $options, true)) {
+                throw new SocialException('TikTok: '.__('marketing.social.errors.tiktok_privacy', ['level' => $info['privacy_level'], 'options' => implode(', ', $options) ?: '-']));
+            }
+        }
 
         if (self::isVideo($media[0])) {
             $source = ['source' => 'PULL_FROM_URL', 'video_url' => $media[0]];
