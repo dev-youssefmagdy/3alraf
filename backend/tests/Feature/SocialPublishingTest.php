@@ -58,6 +58,17 @@ it('verifies a Facebook token with Meta, stores it encrypted, finds the linked I
     $this->get('/marketer/social/accounts')->assertDontSee('PAGE-TOKEN')->assertDontSee('SYSTEM-USER-TOKEN');
 });
 
+it('finds an Instagram account linked to the Page after Facebook was connected', function () {
+    Http::fake(['graph.facebook.com/*/123456789?fields=id*' => Http::response(['id' => '123456789', 'name' => '3alraf', 'access_token' => 'PAGE-TOKEN-xxxxxxxxxxxxxxxx'])]);
+    $this->actingAs($this->owner, 'marketer')->postJson('/marketer/social/facebook/connect', ['page_id' => '123456789', 'access_token' => 'SYSTEM-USER-TOKEN-xxxxxxxxxxxx'])->assertOk();
+    expect(SocialAccount::for('facebook')->setting('instagram_user_id'))->toBeNull();
+
+    Http::fake(['graph.facebook.com/*/123456789?fields=instagram*' => Http::response(['instagram_business_account' => ['id' => '178414', 'username' => 'alraf']]),
+        'graph.facebook.com/*/178414?fields=*' => Http::response(['id' => '178414', 'username' => 'alraf'])]);
+    $this->postJson('/marketer/social/instagram/connect', [])->assertOk();
+    expect(SocialAccount::for('instagram')->account_name)->toBe('@alraf')->and(SocialAccount::for('facebook')->setting('instagram_user_id'))->toBe('178414');
+});
+
 it('refuses a token Meta rejects and keeps the account disconnected', function () {
     Http::fake(['*' => Http::response(['error' => ['message' => 'Invalid OAuth access token.']], 400)]);
     $this->actingAs($this->owner, 'marketer')->postJson('/marketer/social/facebook/connect', ['page_id' => '123456789', 'access_token' => str_repeat('x', 30)])

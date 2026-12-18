@@ -42,6 +42,14 @@ class SocialConnections
         $fb = SocialAccount::for('facebook');
         $token = $token ?: $fb->credential('user_token') ?: $fb->credential('access_token');
         $igUserId = $igUserId ?: $fb->setting('instagram_user_id');
+        if (! $igUserId && $token && $fb->account_id) {
+            // Instagram may have been linked to the Page after Facebook was connected: ask the Page again and remember it.
+            $page = $this->graph($fb->account_id, ['fields' => 'instagram_business_account{id,username}'], token: $token);
+            $igUserId = $page['instagram_business_account']['id'] ?? null;
+            if ($igUserId) {
+                $fb->update(['settings' => [...($fb->settings ?? []), 'instagram_user_id' => $igUserId, 'instagram_username' => $page['instagram_business_account']['username'] ?? null]]);
+            }
+        }
         if (! $token || ! $igUserId) {
             throw new SocialException(__('marketing.social.errors.instagram_needs_facebook'));
         }
