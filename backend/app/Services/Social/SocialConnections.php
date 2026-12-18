@@ -131,7 +131,8 @@ class SocialConnections
             ->post(config('social.tiktok_url').'/'.ltrim($path, '/'), (object) $body);
         $j = $this->json($r, 'TikTok');
         if (($j['error']['code'] ?? 'ok') !== 'ok') {
-            throw new SocialException('TikTok: '.($j['error']['message'] ?? $j['error']['code']));
+            // TikTok reuses one generic message for many rules; the code (e.g. unaudited_client_can_only_post_to_private_accounts) says which.
+            throw new SocialException('TikTok ['.$j['error']['code'].']: '.($j['error']['message'] ?? ''));
         }
 
         return $j['data'] ?? [];
@@ -172,7 +173,8 @@ class SocialConnections
         $j = (array) $r->json();
         if ($r->failed() || isset($j['error']['message']) && $who === 'Meta') {
             $msg = $j['error']['message'] ?? $j['error_description'] ?? $j['error']['code'] ?? ('HTTP '.$r->status());
-            throw new SocialException($who.': '.(is_string($msg) ? $msg : json_encode($msg)));
+            $code = is_string($j['error']['code'] ?? null) && $j['error']['code'] !== $msg ? ' ['.$j['error']['code'].']' : '';
+            throw new SocialException($who.$code.': '.(is_string($msg) ? $msg : json_encode($msg)));
         }
 
         return $j;

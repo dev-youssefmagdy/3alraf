@@ -179,3 +179,16 @@ it('follows TikTok Direct Post rules: asks creator_info first, sends the brand t
     Http::assertSent(fn (HttpRequest $r) => str_ends_with($r->url(), 'content/init/') && $r['post_info']['privacy_level'] === 'SELF_ONLY'
         && $r['post_info']['brand_content_toggle'] === false && $r['post_info']['brand_organic_toggle'] === false && $r['post_mode'] === 'DIRECT_POST');
 });
+
+it('shows TikTok\'s error code next to its generic guidelines message', function () {
+    SocialAccount::for('tiktok')->fill(['status' => 'connected', 'account_id' => 'oid', 'account_name' => '3alraf', 'credentials' => ['access_token' => 'act'],
+        'settings' => ['mode' => 'direct', 'privacy_level' => 'SELF_ONLY'], 'token_expires_at' => now()->addDay()])->save();
+    $this->actingAs($this->owner, 'marketer');
+    $s = ($this->draft)(['platform' => 'tiktok', 'format' => 'post', 'caption' => ['ar' => 'صور'], 'media' => ['https://3alraf.test/m/a.jpg']]);
+    Http::fake(['open.tiktokapis.com/v2/post/publish/creator_info/query/' => Http::response(['data' => ['privacy_level_options' => ['SELF_ONLY']], 'error' => ['code' => 'ok']]),
+        'open.tiktokapis.com/v2/post/publish/content/init/' => Http::response(['error' => ['code' => 'unaudited_client_can_only_post_to_private_accounts',
+            'message' => 'Please review our integration guidelines at https://developers.tiktok.com/doc/content-sharing-guidelines/']], 403)]);
+
+    $this->postJson("/marketer/suggestions/{$s->id}/approve")->assertOk();
+    expect(SocialPost::query()->where('suggestion_id', $s->id)->value('error'))->toContain('[unaudited_client_can_only_post_to_private_accounts]');
+});
