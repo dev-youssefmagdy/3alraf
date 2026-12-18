@@ -1,0 +1,23 @@
+<?php
+
+/**
+ * AI customer support for Facebook / Instagram messages and comments.
+ * Secrets (Meta app secret, Claude API key) and the reply policy are edited in the marketer panel and stored encrypted in the `support` setting,
+ * never here. Platform tokens are the ones of Social → Accounts.
+ */
+return [
+    'model' => env('SUPPORT_CLAUDE_MODEL', 'claude-opus-5-5'),
+    'openai_model' => env('SUPPORT_OPENAI_MODEL', 'gpt-4o-mini'),   // default only; the model name is editable in Support → Settings
+    'openai_url' => env('SUPPORT_OPENAI_URL', 'https://api.openai.com/v1'),
+    'effort' => env('SUPPORT_CLAUDE_EFFORT', 'low'),      // replies are short; low effort keeps answers fast
+    'max_tokens' => 4000,
+    'timeout' => (int) env('SUPPORT_LLM_TIMEOUT', 40),
+    'history' => 12,          // last messages of the conversation sent to the model
+    'products' => 6,          // products looked up per customer message
+    'reply_window_hours' => 24,   // Meta: a business may answer a DM within 24 h of the customer's last message
+    'comment_window_days' => 7,   // Meta: one private / public reply to a comment within 7 days
+    'intents' => ['price', 'availability', 'specs', 'recommendation', 'offers', 'shipping', 'payment', 'order_tracking', 'returns', 'complaint',
+        'purchase_intent', 'positive_feedback', 'negative_feedback', 'spam', 'general'],
+    // never answered by the AI in this phase: a person handles them (orders need customer verification, complaints need a decision)
+    'human_intents' => ['order_tracking', 'returns', 'complaint', 'negative_feedback'],
+];

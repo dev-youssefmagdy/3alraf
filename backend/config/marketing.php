@@ -23,6 +23,8 @@ return [
         'suggestions:write:category' => ['enabled' => true],      // category name / description / image (opt-in on existing tokens)
         'suggestions:write:product_update' => ['enabled' => true],   // existing product: catalog wording, brand, categories, status, prices, images (opt-in on existing tokens)
         'embeddings:write' => ['enabled' => true],  // queue MISSING image-search embeddings (internal index only; never recomputes, no store content)
+        'memory:write' => ['enabled' => true],      // save business memory notes (brand rules, preferences, reports); changes no store content
+        'agents:run' => ['enabled' => true],        // open / close AI department agent runs (run history only)
     ],
 
     // Plain token = "{token_prefix}.{secret}" (prefix starts with `mkt_`); only sha256(plain token) is stored.

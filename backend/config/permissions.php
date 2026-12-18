@@ -95,5 +95,8 @@ return [
         'ai_blog' => ['approve'],
         'ai_theme' => ['approve'],
         'social' => ['view', 'connect', 'publish'],                                   // social accounts (connect = add / test / disconnect) + publishing approved posts
+        'ai_agents' => ['view', 'manage'],                                             // AI department: agent profiles + run history (manage = edit instructions, tools, limits)
+        'ai_memory' => ['view', 'manage'],                                             // AI department: business memory (manage = add / archive notes)
+        'support' => ['view', 'reply', 'manage'],                                     // AI support inbox: read, answer / take over, settings + reply policy
     ],
 ];

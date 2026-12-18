@@ -1,13 +1,28 @@
 <?php
 
+use App\Exceptions\ApiExceptionRenderer;
+use App\Http\Controllers\Webhook\MetaWebhookController;
+use App\Http\Controllers\Webhook\WhatsappEventController;
+use App\Http\Middleware\Api\ApiAuth;
+use App\Http\Middleware\Api\ApiContext;
+use App\Http\Middleware\Api\IntegrationAuth;
+use App\Http\Middleware\Api\IntegrationIpAllowlist;
+use App\Http\Middleware\Api\MarketingTokenAuth;
+use App\Http\Middleware\CaptureAttribution;
+use App\Http\Middleware\EnsureAccountActive;
+use App\Http\Middleware\EnsureGiftFinderEnabled;
+use App\Http\Middleware\LegacyHostRedirect;
+use App\Http\Middleware\SeoRedirects;
+use App\Http\Middleware\SetAdminLocale;
+use App\Http\Middleware\SetLocale;
+use App\Http\Middleware\TrackAffiliateClick;
+use Illuminate\Contracts\Auth\Middleware\AuthenticatesRequests;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
-use App\Http\Middleware\LegacyHostRedirect;
-use App\Http\Middleware\SetAdminLocale;
-use App\Http\Middleware\SetLocale;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
+use Sentry\Laravel\Integration;
 
 return Application::configure(basePath: dirname(__DIR__))
     ->withRouting(
@@ -20,7 +35,10 @@ return Application::configure(basePath: dirname(__DIR__))
             Route::middleware(['api', 'api.context'])->prefix('api/v1')->name('api.v1.')->group(base_path('routes/api_v1.php'));
             Route::middleware('api')->prefix('api/v1')->group(base_path('routes/api.php'));
             // Node WhatsApp gateway -> Laravel session events (HMAC-signed).
-            Route::middleware('api')->post('internal/whatsapp/events', \App\Http\Controllers\Webhook\WhatsappEventController::class)->name('internal.whatsapp.events');
+            Route::middleware('api')->post('internal/whatsapp/events', WhatsappEventController::class)->name('internal.whatsapp.events');
+            // Meta (Facebook Page + Instagram) -> support inbox: GET = URL verification, POST = signed events.
+            Route::middleware('api')->get('webhooks/meta', [MetaWebhookController::class, 'verify'])->name('webhooks.meta');
+            Route::middleware('api')->post('webhooks/meta', [MetaWebhookController::class, 'receive']);
             // n8n integration API (bearer + HMAC; read-only: ping, health, gift-finder reads).
             Route::middleware(['api', 'integration.ip', 'throttle:integration-ip'])->prefix('api/integration/v1')->name('integration.')->group(base_path('routes/api_integration.php'));
             // Marketing internal API for the MCP server (service token, no session; read-only in P4).
@@ -42,19 +60,19 @@ return Application::configure(basePath: dirname(__DIR__))
         $middleware->alias([
             'set.locale' => SetLocale::class,
             'admin.locale' => SetAdminLocale::class,
-            'api.context' => \App\Http\Middleware\Api\ApiContext::class,
-            'api.auth' => \App\Http\Middleware\Api\ApiAuth::class,
-            'affiliate.track' => \App\Http\Middleware\TrackAffiliateClick::class,
-            'integration.ip' => \App\Http\Middleware\Api\IntegrationIpAllowlist::class,
-            'integration.auth' => \App\Http\Middleware\Api\IntegrationAuth::class,
-            'attribution.capture' => \App\Http\Middleware\CaptureAttribution::class,
-            'gift_finder.enabled' => \App\Http\Middleware\EnsureGiftFinderEnabled::class,
-            'auth.active' => \App\Http\Middleware\EnsureAccountActive::class,
-            'marketing.token' => \App\Http\Middleware\Api\MarketingTokenAuth::class,
-            'seo.redirects' => \App\Http\Middleware\SeoRedirects::class,
+            'api.context' => ApiContext::class,
+            'api.auth' => ApiAuth::class,
+            'affiliate.track' => TrackAffiliateClick::class,
+            'integration.ip' => IntegrationIpAllowlist::class,
+            'integration.auth' => IntegrationAuth::class,
+            'attribution.capture' => CaptureAttribution::class,
+            'gift_finder.enabled' => EnsureGiftFinderEnabled::class,
+            'auth.active' => EnsureAccountActive::class,
+            'marketing.token' => MarketingTokenAuth::class,
+            'seo.redirects' => SeoRedirects::class,
         ]);
         // Inactive-account logout must run before route auth (Authenticate is priority-sorted ahead of plain group middleware).
-        $middleware->prependToPriorityList(before: \Illuminate\Contracts\Auth\Middleware\AuthenticatesRequests::class, prepend: \App\Http\Middleware\EnsureAccountActive::class);
+        $middleware->prependToPriorityList(before: AuthenticatesRequests::class, prepend: EnsureAccountActive::class);
         $middleware->redirectGuestsTo(function (Request $request) {
             if ($request->is('api/*')) {
                 return null; // JSON 401 (ApiExceptionRenderer), never a redirect
@@ -88,9 +106,9 @@ return Application::configure(basePath: dirname(__DIR__))
         });
     })
     ->withExceptions(function (Exceptions $exceptions): void {
-        $exceptions->render(new \App\Exceptions\ApiExceptionRenderer);
+        $exceptions->render(new ApiExceptionRenderer);
         // Error tracker: reports to Sentry when SENTRY_LARAVEL_DSN is set (no-op otherwise).
-        \Sentry\Laravel\Integration::handles($exceptions);
+        Integration::handles($exceptions);
         $exceptions->shouldRenderJsonWhen(
             fn (Request $request) => $request->is('api/*') || $request->expectsJson(),
         );

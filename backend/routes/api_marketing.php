@@ -1,6 +1,7 @@
 <?php
 
 use App\Enums\Marketing\SuggestionTypeKey;
+use App\Http\Controllers\Api\Marketing\AiDepartmentController as AI;
 use App\Http\Controllers\Api\Marketing\AnalyticsController as A;
 use App\Http\Controllers\Api\Marketing\CatalogController as C;
 use App\Http\Controllers\Api\Marketing\ContentController as T;
@@ -31,7 +32,17 @@ Route::middleware('marketing.token:suggestions:write:slider')->post('banners/ima
 
 Route::middleware('marketing.token:embeddings:write')->post('image-embeddings/fill-missing', [IE::class, 'fillMissing'])->name('image-embeddings.fill-missing');
 
+// AI department: business memory notes and the agent run history. They store notes only and change no store data.
+Route::middleware('marketing.token:memory:write')->post('memory', [AI::class, 'remember'])->name('memory.store');
+Route::middleware('marketing.token:agents:run')->group(function () {
+    Route::post('agent-runs', [AI::class, 'startRun'])->name('agent-runs.store');
+    Route::post('agent-runs/{id}/finish', [AI::class, 'finishRun'])->whereNumber('id')->name('agent-runs.finish');
+});
+
 Route::middleware('marketing.token:marketing:read')->group(function () {
+    Route::get('agents', [AI::class, 'agents'])->name('agents.index');
+    Route::get('memory', [AI::class, 'memories'])->name('memory.index');
+    Route::get('agent-runs', [AI::class, 'runs'])->name('agent-runs.index');
     Route::get('social/accounts', [SocialController::class, 'accounts'])->name('social.accounts');   // connected platforms, no secrets
     Route::get('overview', [A::class, 'overview'])->name('overview');
     Route::get('sales-summary', [A::class, 'salesSummary'])->name('sales-summary');

@@ -1,0 +1,168 @@
+<?php
+
+namespace App\Http\Controllers\Marketer;
+
+use App\Http\Controllers\Controller;
+use App\Jobs\SupportReplyJob;
+use App\Models\Marketer;
+use App\Models\SupportConversation;
+use App\Models\SupportMessage;
+use App\Services\Llm\FreeLlmClient;
+use App\Services\Social\SocialException;
+use App\Services\Support\SupportInbox;
+use App\Services\Support\SupportSettings;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
+use Illuminate\Validation\Rule;
+
+/**
+ * Customer support → Inbox (every Facebook / Instagram message and comment, the AI's drafts, human takeover) and → Settings (webhook, AI key,
+ * reply mode per channel, brand voice, knowledge base). Perms: support.view (read), support.reply (answer, take over, assign, notes),
+ * support.manage (settings).
+ */
+class SupportController extends Controller
+{
+    public function __construct(private SupportInbox $inbox) {}
+
+    public function inbox(Request $r)
+    {
+        $f = $r->validate(['platform' => ['nullable', Rule::in(['facebook', 'instagram'])], 'kind' => ['nullable', Rule::in(['dm', 'comment'])],
+            'status' => ['nullable', Rule::in(['open', 'human', 'closed', 'mine'])], 'q' => ['nullable', 'string', 'max:100'], 'c' => ['nullable', 'integer']]);
+        $me = $r->user('marketer');
+        $list = SupportConversation::query()->with('assignee:id,name')
+            ->when($f['platform'] ?? null, fn ($q, $v) => $q->where('platform', $v))
+            ->when($f['kind'] ?? null, fn ($q, $v) => $q->where('kind', $v))
+            ->when($f['status'] ?? null, fn ($q, $v) => $v === 'mine' ? $q->where('assigned_to', $me->id) : $q->where('status', $v))
+            ->when(trim((string) ($f['q'] ?? '')), function ($q, $v) {
+                $like = '%'.addcslashes($v, '%_\\').'%';
+                $q->where(fn ($w) => $w->where('customer_name', 'like', $like)->orWhereHas('messages', fn ($m) => $m->where('body', 'like', $like)));
+            })
+            ->orderByDesc('last_message_at')->paginate(30)->withQueryString();
+        $current = isset($f['c']) ? SupportConversation::with(['messages' => fn ($q) => $q->with('sender:id,name')->orderBy('id'), 'assignee:id,name'])->find($f['c']) : null;
+        if ($current && $current->unread) {
+            $current->update(['unread' => 0]);
+        }
+        $today = SupportMessage::query()->where('created_at', '>=', now()->startOfDay());
+
+        return view('marketer.support.inbox', ['list' => $list, 'current' => $current, 'filters' => $f, 'settings' => SupportSettings::all(),
+            'team' => Marketer::query()->where('is_active', true)->orderBy('name')->pluck('name', 'id'),
+            'stats' => ['incoming' => (clone $today)->where('direction', 'in')->count(), 'ai' => (clone $today)->where(['direction' => 'out', 'author' => 'ai', 'status' => 'sent'])->count(),
+                'human' => SupportConversation::where('status', 'human')->count(), 'drafts' => SupportMessage::where('status', 'suggested')->count()]]);
+    }
+
+    /** A person answers: the conversation becomes theirs and the AI stops until it is released. */
+    public function reply(Request $r, int $id): JsonResponse
+    {
+        $v = $r->validate(['text' => ['required', 'string', 'max:2000']]);
+        $c = SupportConversation::findOrFail($id);
+        $c->messages()->where('status', 'suggested')->update(['status' => 'discarded']);
+        $this->own($c, $r);
+
+        return $this->sent($this->inbox->reply($c, trim($v['text']), 'human', $r->user('marketer')->id));
+    }
+
+    /** Sends the AI draft (optionally edited). The AI keeps the conversation unless the rules had already handed it over. */
+    public function approve(Request $r, int $messageId): JsonResponse
+    {
+        $v = $r->validate(['text' => ['nullable', 'string', 'max:2000']]);
+        $m = SupportMessage::where('status', 'suggested')->findOrFail($messageId);
+
+        return $this->sent($this->inbox->reply($m->conversation, trim((string) ($v['text'] ?? '')) ?: $m->body, 'ai', $r->user('marketer')->id, $m));
+    }
+
+    public function discard(int $messageId): JsonResponse
+    {
+        SupportMessage::where('status', 'suggested')->findOrFail($messageId)->update(['status' => 'discarded']);
+
+        return $this->done(__('support.done.discarded'));
+    }
+
+    public function takeover(Request $r, int $id): JsonResponse
+    {
+        $this->own(SupportConversation::findOrFail($id), $r);
+
+        return $this->done(__('support.done.takeover'));
+    }
+
+    /** Back to the AI: it answers the waiting customer message (if any) right away. */
+    public function release(int $id): JsonResponse
+    {
+        SupportConversation::findOrFail($id)->update(['status' => 'open', 'ai_paused' => false]);
+        SupportReplyJob::dispatch($id);
+
+        return $this->done(__('support.done.released'));
+    }
+
+    public function close(int $id): JsonResponse
+    {
+        $c = SupportConversation::findOrFail($id);
+        $c->messages()->where('status', 'suggested')->update(['status' => 'discarded']);
+        $c->update(['status' => 'closed', 'unread' => 0]);
+
+        return $this->done(__('support.done.closed'));
+    }
+
+    public function assign(Request $r, int $id): JsonResponse
+    {
+        $v = $r->validate(['marketer_id' => ['nullable', Rule::exists('marketers', 'id')->where('is_active', true)]]);
+        SupportConversation::findOrFail($id)->update(['assigned_to' => $v['marketer_id'] ?? null] + (($v['marketer_id'] ?? null) ? ['status' => 'human', 'ai_paused' => true] : []));
+
+        return $this->done(__('support.done.assigned'));
+    }
+
+    public function note(Request $r, int $id): JsonResponse
+    {
+        $v = $r->validate(['note' => ['required', 'string', 'max:2000']]);
+        $c = SupportConversation::findOrFail($id);
+        $c->messages()->create(['platform' => $c->platform, 'direction' => 'note', 'author' => 'human', 'body' => trim($v['note']), 'status' => 'received', 'sent_by' => $r->user('marketer')->id]);
+
+        return $this->done(__('support.done.noted'));
+    }
+
+    public function settings()
+    {
+        return view('marketer.support.settings', ['s' => SupportSettings::all(), 'verifyToken' => SupportSettings::verifyToken(), 'webhook' => route('webhooks.meta'),
+            'freellm' => app(FreeLlmClient::class)->configured()]);
+    }
+
+    public function saveSettings(Request $r): JsonResponse
+    {
+        $v = $r->validate(['enabled' => ['required', 'boolean'], 'app_secret' => ['nullable', 'string', 'min:16', 'max:200'], 'claude_key' => ['nullable', 'string', 'min:20', 'max:300'], 'openai_key' => ['nullable', 'string', 'min:20', 'max:300'],
+            'provider' => ['required', Rule::in(SupportSettings::PROVIDERS)], 'openai_model' => ['nullable', 'string', 'max:80', 'regex:/^[\w.:-]+$/'],
+            'min_confidence' => ['required', 'integer', 'between:50,100'], 'voice' => ['nullable', 'string', 'max:2000'], 'knowledge' => ['nullable', 'string', 'max:20000'],
+            'modes' => ['required', 'array'], 'modes.*' => [Rule::in(SupportSettings::MODES)]]);
+        // secrets are write-only: an empty field keeps the stored value
+        SupportSettings::save(['enabled' => (bool) $v['enabled'], 'provider' => $v['provider'], 'openai_model' => (string) ($v['openai_model'] ?? ''), 'min_confidence' => (int) $v['min_confidence'], 'voice' => (string) ($v['voice'] ?? ''), 'knowledge' => (string) ($v['knowledge'] ?? ''),
+            'modes' => array_intersect_key($v['modes'], array_flip(SupportSettings::CHANNELS))]
+            + array_filter(['app_secret' => trim((string) ($v['app_secret'] ?? '')), 'claude_key' => trim((string) ($v['claude_key'] ?? '')), 'openai_key' => trim((string) ($v['openai_key'] ?? ''))]));
+
+        return $this->ok(__('support.done.saved'), route('marketer.support.settings'));
+    }
+
+    public function subscribe(): JsonResponse
+    {
+        try {
+            $this->inbox->subscribePage();
+        } catch (SocialException $e) {
+            return response()->json(['success' => false, 'message' => $e->getMessage()], 422);
+        }
+
+        return $this->done(__('support.done.subscribed'));
+    }
+
+    private function own(SupportConversation $c, Request $r): void
+    {
+        $c->update(['status' => 'human', 'ai_paused' => true, 'assigned_to' => $c->assigned_to ?: $r->user('marketer')->id]);
+    }
+
+    private function sent(SupportMessage $m): JsonResponse
+    {
+        return $m->status === 'sent' ? $this->done(__('support.done.sent')) : response()->json(['success' => false, 'message' => $m->error ?: __('support.errors.send')], 422);
+    }
+
+    /** Success answer that reloads the page the action came from, so it shows the new state. */
+    private function done(string $message): JsonResponse
+    {
+        return $this->ok($message, url()->previous());
+    }
+}

@@ -2,6 +2,7 @@
 
 use App\Enums\Marketing\SuggestionTypeKey;
 use App\Http\Controllers\Auth\MarketerLoginController;
+use App\Http\Controllers\Marketer\AiDepartmentController;
 use App\Http\Controllers\Marketer\AnalyticsController;
 use App\Http\Controllers\Marketer\ApiLogController;
 use App\Http\Controllers\Marketer\DashboardController;
@@ -11,6 +12,7 @@ use App\Http\Controllers\Marketer\MarketerAccountController;
 use App\Http\Controllers\Marketer\MarketingTokenController;
 use App\Http\Controllers\Marketer\SocialController;
 use App\Http\Controllers\Marketer\SuggestionController;
+use App\Http\Controllers\Marketer\SupportController;
 use App\Http\Controllers\Marketer\Tools;
 use Illuminate\Support\Facades\Route;
 
@@ -89,6 +91,35 @@ Route::prefix('marketer')->middleware(['admin.locale:marketer', 'auth:marketer',
             Route::get('tiktok/callback', 'tiktokCallback')->name('tiktok.callback');
             Route::post('{platform}/test', 'test')->where('platform', $p)->name('test');
             Route::post('{platform}/disconnect', 'disconnect')->where('platform', $p)->name('disconnect');
+        });
+    });
+
+    // AI department: agent profiles handed to Claude at the start of a run, business memory and the run history (config/ai_department.php).
+    // Notes and history only: nothing here approves, applies or publishes.
+    Route::prefix('ai')->name('ai.')->controller(AiDepartmentController::class)->group(function () {
+        Route::get('agents', 'agents')->middleware('can:ai_agents.view')->name('agents');
+        Route::post('agents/{key}', 'saveAgent')->where('key', '[a-z_]+')->middleware('can:ai_agents.manage')->name('agents.save');
+        Route::get('runs', 'runs')->middleware('can:ai_agents.view')->name('runs');
+        Route::get('memory', 'memory')->middleware('can:ai_memory.view')->name('memory');
+        Route::post('memory', 'storeMemory')->middleware('can:ai_memory.manage')->name('memory.store');
+        Route::post('memory/{id}/archive', 'archiveMemory')->whereNumber('id')->middleware('can:ai_memory.manage')->name('memory.archive');
+    });
+
+    // AI customer support: unified Facebook / Instagram inbox, AI drafts, human takeover, settings.
+    // Messages arrive on POST /webhooks/meta (signed by Meta); platform tokens are the ones of Social → Accounts.
+    Route::prefix('support')->name('support.')->controller(SupportController::class)->group(function () {
+        Route::get('/', 'inbox')->middleware('can:support.view')->name('inbox');
+        Route::middleware(['can:support.reply', 'throttle:60,1'])->group(function () {
+            Route::post('messages/{messageId}/approve', 'approve')->whereNumber('messageId')->name('messages.approve');
+            Route::post('messages/{messageId}/discard', 'discard')->whereNumber('messageId')->name('messages.discard');
+            foreach (['reply', 'takeover', 'release', 'close', 'assign', 'note'] as $action) {
+                Route::post("{id}/$action", $action)->whereNumber('id')->name($action);
+            }
+        });
+        Route::middleware('can:support.manage')->group(function () {
+            Route::get('settings', 'settings')->name('settings');
+            Route::post('settings', 'saveSettings')->name('settings.save');
+            Route::post('settings/subscribe', 'subscribe')->middleware('throttle:10,1')->name('settings.subscribe');
         });
     });
 

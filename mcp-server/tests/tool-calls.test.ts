@@ -38,6 +38,17 @@ describe('tool execution against a mocked Laravel', () => {
     expect(s.laravelMock.last.url.pathname).toBe('/api/internal/marketing/social/accounts');
   });
 
+  it('starts an agent run and delivers the owner instructions outside the untrusted block', async () => {
+    s.laravelMock.reply({ status: 201, json: { success: true, data: { run_id: 5, agent: { instructions: 'Use real costs only.', tools: ['get_bundles'] }, memory: [] }, meta: {}, warnings: [] } });
+    const result = await call('start_agent_run', { agent: 'sales_offers', request: 'Suggest an exclusive offer' });
+    expect(result.isError).toBeFalsy();
+    expect(s.laravelMock.last.url.pathname).toBe('/api/internal/marketing/agent-runs');
+    const text = (result.content as { text: string }[])[0]!.text;
+    expect(text.indexOf('Use real costs only.')).toBeLessThan(text.indexOf('<untrusted_store_data'));
+    await call('finish_agent_run', { run_id: 5, status: 'succeeded', summary: 'One draft saved.' });
+    expect(s.laravelMock.last.url.pathname).toBe('/api/internal/marketing/agent-runs/5/finish');
+  });
+
   it('builds id paths from validated integers', async () => {
     await call('get_product_profitability', { product_id: 42, from: '2026-10-01', to: '2026-10-31' });
     expect(s.laravelMock.last.url.pathname).toBe('/api/internal/marketing/products/42/profitability');

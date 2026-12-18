@@ -42,6 +42,17 @@ final class MarketerNav
                 ['marketer.social.accounts', 'nav.social_accounts', 'social.view', null, ['marketer.social.accounts', 'marketer.social.guide']],
                 ['marketer.social.posts', 'nav.social_posts', 'social.view', null, 'marketer.social.posts'],
             ]],
+            // AI customer support: unified inbox (messages + comments, AI drafts, human takeover) and its settings.
+            ['key' => 'support', 'icon' => 'M4 14v-2a8 8 0 0116 0v2M4 14h3v5H5a1 1 0 01-1-1zM20 14h-3v5h2a1 1 0 001-1zM17 19a4 4 0 01-4 3h-1', 'items' => [
+                ['marketer.support.inbox', 'nav.support_inbox', 'support.view', null, 'marketer.support.inbox'],
+                ['marketer.support.settings', 'nav.support_settings', 'support.manage', null, 'marketer.support.settings'],
+            ]],
+            // AI department: agent profiles, business memory and the run history of the agents Claude works as.
+            ['key' => 'ai_department', 'icon' => 'M12 8V4H8M6 8h12a2 2 0 012 2v8a2 2 0 01-2 2H6a2 2 0 01-2-2v-8a2 2 0 012-2zM2 14h2M20 14h2M15 13v2M9 13v2', 'items' => [
+                ['marketer.ai.agents', 'nav.ai_agents', 'ai_agents.view', null, 'marketer.ai.agents'],
+                ['marketer.ai.memory', 'nav.ai_memory', 'ai_memory.view', null, 'marketer.ai.memory'],
+                ['marketer.ai.runs', 'nav.ai_runs', 'ai_agents.view', null, 'marketer.ai.runs'],
+            ]],
             ['key' => 'gift_finder', 'icon' => 'M20 12v9H4v-9M2 7h20v5H2zM12 21V7M12 7a3 3 0 100-4c-2 0-3 2-3 4M12 7a3 3 0 110-4c2 0 3 2 3 4', 'items' => [
                 ['marketer.gift-finder.index', 'nav.gift_finder', 'gift_finder.view', null, 'marketer.gift-finder.index'],
                 ['marketer.gift-finder.tags', 'nav.gift_tags', 'gift_finder.view', null, 'marketer.gift-finder.tags*'],
