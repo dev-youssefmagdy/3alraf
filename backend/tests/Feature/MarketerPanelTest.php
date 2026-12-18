@@ -36,7 +36,7 @@ it('seeds the marketing-only permissions on guard marketer only (shared tools on
     $role = Role::findByName('marketer', 'marketer');
     expect($role->permissions->pluck('name')->sort()->values()->all())->toBe(collect(MarketingPermissions::MARKETER)->sort()->values()->all());
     // owner decision Q2: the preset role never approves, applies, publishes, issues credentials or manages accounts
-    foreach (['ai_suggestions.approve', 'ai_suggestions.apply', 'ai_suggestions.reject', 'ai_media.approve', 'meta_ads.approve', 'meta_ads.publish', 'marketing.tokens.manage', 'marketers.manage'] as $p) {
+    foreach (['ai_suggestions.approve', 'ai_suggestions.apply', 'ai_suggestions.reject', 'social.connect', 'social.publish', 'marketing.tokens.manage', 'marketers.manage'] as $p) {
         expect($role->hasPermissionTo($p))->toBeFalse($p);
     }
     $role->revokePermissionTo('gift_finder.manage');

@@ -118,7 +118,6 @@
             <p class="text-lg font-bold" data-returns>{{ $money($orders['returns']['value']) }}</p>
             <p class="mb-3 text-xs text-panel-text-subtle">{{ $m('an.returns_hint', ['n' => $orders['returns']['units']]) }}</p>
             <p class="text-sm text-panel-text-muted" data-ads-note>{{ $m('an.ads_none') }}</p>
-            @can('meta_ads.view')<a href="{{ route('marketer.meta-ads.index') }}" class="mt-1 inline-block text-sm text-panel-accent-text hover:underline">{{ $m('an.ads_open') }}</a>@endcan
         </x-ui.card>
     </div>
 </x-layouts.marketer>

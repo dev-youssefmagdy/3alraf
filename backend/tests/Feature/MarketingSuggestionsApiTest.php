@@ -4,18 +4,19 @@
 // edit own draft + revisions, submit, list / filter / status / result, and that NO approve / apply / reject endpoint exists.
 
 use App\DTOs\Marketing\MarketingTokenData;
-use App\Models\Admin;
-use App\Models\BlogPost;
 use App\Models\Category;
+use App\Models\MarketingApiToken;
 use App\Models\MarketingSuggestion;
 use App\Models\Product;
 use App\Models\Tag;
 use App\Services\BarcodeService;
 use App\Services\Marketing\MarketingTokenService;
 use App\Services\Marketing\Suggestions\SuggestionEngine;
+use App\Services\Marketing\Suggestions\SuggestionException;
 use App\Support\Marketing\SuggestionScopes;
 use Database\Seeders\FoundationSeeder;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Validation\ValidationException;
 
 beforeEach(function () {
     $this->seed(FoundationSeeder::class);
@@ -49,8 +50,7 @@ it('creates one suggestion per type through the API with the right status, versi
         'seo' => ['target_entity_type' => 'product', 'target_entity_id' => $p->id, 'payload' => ['meta_title' => ['ar' => 'عنوان'], 'meta_description' => ['ar' => str_repeat('وصف ', 20)]]],
         'blog' => ['payload' => ['title' => ['ar' => 'مقال جديد'], 'slug' => 'new-article', 'content' => ['ar' => '<p>نص</p><script>alert(1)</script>']]],
         'seasonal_theme' => ['payload' => ['key' => 'ramadan', 'name' => ['ar' => 'رمضان'], 'tokens' => ['color-brand-600' => '#1E5B4F', 'color-accent' => 'd4a017']]],
-        'social_content' => ['target_entity_type' => 'product', 'target_entity_id' => $p->id, 'payload' => ['platform' => 'instagram', 'format' => 'reel', 'caption' => ['ar' => 'كابشن'], 'hashtags' => ['عرض', '#sale']]],
-        'media_asset' => ['target_entity_type' => 'product', 'target_entity_id' => $p->id, 'payload' => ['asset_kind' => 'image', 'brief' => 'Flat lay on marble', 'aspect_ratio' => '4:5']],
+        'social_content' => ['target_entity_type' => 'product', 'target_entity_id' => $p->id, 'payload' => ['platform' => 'instagram', 'format' => 'reel', 'caption' => ['ar' => 'كابشن'], 'hashtags' => ['عرض', '#sale'], 'media' => ['https://cdn.3alraf.test/r.mp4']]],
     ];
     foreach ($cases as $type => $body) {
         $res = ($this->call)('POST', 'suggestions/'.$type, ($this->base)($body + ['source_meta' => ['model' => 'claude', 'tool' => 'create_'.$type.'_suggestion']]));
@@ -58,7 +58,7 @@ it('creates one suggestion per type through the API with the right status, versi
             ->assertJsonPath('data.own', true)->assertJsonPath('data.submitted', true);
         expect(strlen($res->json('data.content_hash')))->toBe(64);
     }
-    expect(MarketingSuggestion::count())->toBe(10);
+    expect(MarketingSuggestion::count())->toBe(9);
     $seo = MarketingSuggestion::where('type', 'seo')->first();
     expect($seo->target_snapshot)->toBe(['meta_title' => ['ar' => null], 'meta_description' => ['ar' => null]])->and($seo->target_snapshot_hash)->not->toBeNull()
         ->and($seo->source_meta['tool'])->toBe('create_seo_suggestion')->and($seo->revisions()->count())->toBe(1);
@@ -83,7 +83,8 @@ it('rejects invalid payloads, unknown fields, foreign links and bad targets with
         ['seasonal_theme', ['payload' => ['key' => 'x', 'name' => ['ar' => 'x'], 'tokens' => ['color-brand-600' => 'red;}body{display:none']]], 'payload.tokens.color-brand-600'],
         ['coupon', ['payload' => ['code' => 'X1X', 'type' => 'bogus', 'value' => 1]], 'payload.type'],
         ['product', ['target_entity_type' => 'category', 'target_entity_id' => 1, 'payload' => ['name' => ['ar' => 'x']]], 'target_entity_type'],
-        ['media_asset', ['target_entity_type' => 'product', 'target_entity_id' => $p->id, 'payload' => ['asset_kind' => 'image', 'brief' => 'x', 'canva_url' => 'https://evil.com/design']], 'payload.canva_url'],
+        ['social_content', ['payload' => ['platform' => 'instagram', 'format' => 'post', 'caption' => ['ar' => 'x'], 'media' => ['http://evil.example/a.jpg']]], 'payload.media.0'],
+        ['social_content', ['payload' => ['platform' => 'whatsapp', 'format' => 'post', 'caption' => ['ar' => 'x']]], 'payload.platform'],
     ];
     foreach ($bad as [$type, $body, $field]) {
         ($this->call)('POST', 'suggestions/'.$type, ($this->base)($body))->assertStatus(422)->assertJsonPath('error', 'validation_failed')->assertJsonValidationErrors([$field]);
@@ -135,7 +136,7 @@ it('edits only own pending drafts (new version + revision diff), submits drafts,
     ($this->call)('POST', 'suggestions/'.$id.'/submit', [], $other)->assertStatus(403);
 
     // a draft cannot be approved before it is submitted
-    expect(fn () => app(SuggestionEngine::class)->approve($s->fresh(), $this->owner))->toThrow(\App\Services\Marketing\Suggestions\SuggestionException::class);
+    expect(fn () => app(SuggestionEngine::class)->approve($s->fresh(), $this->owner))->toThrow(SuggestionException::class);
     ($this->call)('POST', 'suggestions/'.$id.'/submit')->assertOk()->assertJsonPath('data.submitted', true);
     app(SuggestionEngine::class)->approve($s->fresh(), $this->owner);
     ($this->call)('PATCH', 'suggestions/'.$id, ['title' => 'After approval'])->assertStatus(409)->assertJsonPath('error', 'not_editable');
@@ -206,7 +207,7 @@ it('requires the write scope of the suggestion type on create, edit and submit',
     // a saved suggestion is guarded by its own type, even for the token that created it
     $both = ($this->mkToken)(['suggestions:write:bundle', 'suggestions:write:coupon']);
     $id = ($this->call)('POST', 'suggestions/coupon', $coupon, $both)->assertCreated()->json('data.id');
-    App\Models\MarketingApiToken::query()->latest('id')->first()->forceFill(['scopes' => ['suggestions:write:bundle']])->save();
+    MarketingApiToken::query()->latest('id')->first()->forceFill(['scopes' => ['suggestions:write:bundle']])->save();
     ($this->call)('PATCH', 'suggestions/'.$id, ['title' => 'Renamed'], $both)->assertForbidden()->assertJsonPath('error', 'forbidden_scope');
     ($this->call)('POST', 'suggestions/'.$id.'/submit', [], $both)->assertForbidden();
 
@@ -218,16 +219,16 @@ it('offers exactly one write scope per suggestion type and no longer grants the 
     foreach (SuggestionScopes::all() as $scope) {
         expect(config('marketing.scopes.'.$scope.'.enabled'))->toBeTrue();
     }
-    expect(fn () => ($this->mkToken)(['suggestions:write']))->toThrow(Illuminate\Validation\ValidationException::class);
+    expect(fn () => ($this->mkToken)(['suggestions:write']))->toThrow(ValidationException::class);
 });
 
 it('converts existing tokens to the per-type scopes without widening partial ones on rollback', function () {
     $migration = require database_path('migrations/2027_01_08_000000_split_marketing_suggestion_write_scope.php');
-    $make = fn (array $scopes) => App\Models\MarketingApiToken::create(['name' => 'old', 'token_prefix' => 'mkt_'.uniqid(), 'token_hash' => hash('sha256', uniqid()), 'scopes' => $scopes]);
+    $make = fn (array $scopes) => MarketingApiToken::create(['name' => 'old', 'token_prefix' => 'mkt_'.uniqid(), 'token_hash' => hash('sha256', uniqid()), 'scopes' => $scopes]);
     $full = $make(['marketing:read', 'suggestions:write']);
     $readOnly = $make(['marketing:read']);
     $migration->up();
-    expect($full->fresh()->scopes)->toBe(['marketing:read', ...array_values(array_diff(SuggestionScopes::all(), [SuggestionScopes::for('new_product'), SuggestionScopes::for('category'), SuggestionScopes::for('product_update')]))]) /* types added later (new_product, category, product_update) are opt-in */->and($readOnly->fresh()->scopes)->toBe(['marketing:read']);
+    expect($full->fresh()->scopes)->toBe(['marketing:read', ...array_values(array_diff(SuggestionScopes::all(), [SuggestionScopes::for('new_product'), SuggestionScopes::for('category'), SuggestionScopes::for('product_update')])), 'suggestions:write:media_asset']) /* types added later (new_product, category, product_update) are opt-in; media_asset existed then and is removed by 2027_01_26 */ ->and($readOnly->fresh()->scopes)->toBe(['marketing:read']);
 
     $partial = $make(['marketing:read', 'suggestions:write:bundle']);
     $migration->down();

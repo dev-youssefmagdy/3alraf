@@ -32,21 +32,16 @@ describe('tool execution against a mocked Laravel', () => {
   });
 
   it('calls a no-argument tool with arguments omitted', async () => {
-    s.laravelMock.reply(ok({ configured: false }));
-    const result = await call('get_meta_status');
+    s.laravelMock.reply(ok([{ platform: 'instagram', connected: true }]));
+    const result = await call('get_social_accounts');
     expect(result.isError).toBeFalsy();
-    expect(s.laravelMock.last.url.pathname).toBe('/api/internal/marketing/meta/status');
+    expect(s.laravelMock.last.url.pathname).toBe('/api/internal/marketing/social/accounts');
   });
 
   it('builds id paths from validated integers', async () => {
     await call('get_product_profitability', { product_id: 42, from: '2026-10-01', to: '2026-10-31' });
     expect(s.laravelMock.last.url.pathname).toBe('/api/internal/marketing/products/42/profitability');
     expect(s.laravelMock.last.url.searchParams.get('from')).toBe('2026-10-01');
-  });
-
-  it('forces level=ad on ad insights', async () => {
-    await call('get_meta_ad_insights', { date_preset: 'last_7d' });
-    expect(s.laravelMock.last.url.searchParams.get('level')).toBe('ad');
   });
 
   it('creates a suggestion with server-set source and returns the review link', async () => {
@@ -204,25 +199,33 @@ describe('tool execution against a mocked Laravel', () => {
     expect(blockJson(result)['review_url']).toBe('https://panel.test/marketer/suggestions/9');
   });
 
-  it('submit returns the Meta draft review_url from the store when it is on the panel', async () => {
-    s.laravelMock.reply(ok({ id: 5, review_url: 'https://panel.test/marketer/meta-ads/5' }));
-    const result = await call('submit_campaign_for_approval', { draft_id: 5 });
-    expect(blockJson(result)['review_url']).toBe('https://panel.test/marketer/meta-ads/5');
-  });
-
   it('ignores a review_url pointing outside the panel', async () => {
     s.laravelMock.reply(ok({ id: 5, review_url: 'https://evil.example/phish' }));
-    const result = await call('submit_campaign_for_approval', { draft_id: 5 });
-    expect(blockJson(result)['review_url']).toBe('https://panel.test/marketer/meta-ads/5');
+    const result = await call('submit_suggestion_for_review', { suggestion_id: 5 });
+    expect(blockJson(result)['review_url']).toBe('https://panel.test/marketer/suggestions/5');
     expect(textOf(result).split('<untrusted_store_data')[0]).not.toContain('evil.example');
   });
 
-  it('sends a minimal valid Meta draft', async () => {
-    s.laravelMock.reply({ status: 201, json: { success: true, data: { id: 3 }, meta: {}, warnings: [] } });
-    const args = { name: 'Eid sale', objective: 'OUTCOME_SALES', product_ids: [1], budget_type: 'daily', budget_amount: 100, start_at: '2027-03-01', copy: { primary_text: 'Hello' }, cta: 'SHOP_NOW' };
-    const result = await call('create_campaign_draft', args);
-    expect(s.laravelMock.last.body).toEqual(args);
+  it('create_social_posts makes one social_content suggestion per platform with shared fields filled in', async () => {
+    s.laravelMock.reply({ status: 201, json: { success: true, data: { id: 31 }, meta: {}, warnings: [] } });
+    s.laravelMock.reply({ status: 201, json: { success: true, data: { id: 32 }, meta: {}, warnings: [] } });
+    const result = await call('create_social_posts', {
+      title: 'Eid perfume',
+      product_id: 7,
+      media: ['https://shop.test/p/7.jpg'],
+      posts: [
+        { platform: 'instagram', caption: { ar: 'عيد سعيد' }, hashtags: ['eid'] },
+        { platform: 'tiktok', caption: { ar: 'عيد' }, media: ['https://shop.test/p/7.mp4'] },
+      ],
+    });
     expect(result.isError).toBeFalsy();
+    expect(s.laravelMock.calls).toHaveLength(2);
+    const [ig, tt] = s.laravelMock.calls.map((c) => c.body as Record<string, any>);
+    expect(s.laravelMock.calls[0]!.url.pathname).toBe('/api/internal/marketing/suggestions/social_content');
+    expect(ig).toMatchObject({ title: 'Eid perfume — Instagram', target_entity_type: 'product', target_entity_id: 7, source: 'mcp', source_meta: { tool: 'create_social_posts' },
+      payload: { platform: 'instagram', format: 'post', media: ['https://shop.test/p/7.jpg'] } });
+    expect(tt).toMatchObject({ payload: { platform: 'tiktok', format: 'video', media: ['https://shop.test/p/7.mp4'] } });
+    expect(blockJson(result)['data']).toMatchObject([{ platform: 'instagram', id: 31, review_url: 'https://panel.test/marketer/suggestions/31' }, { platform: 'tiktok', id: 32 }]);
   });
 
   describe('input validation never reaches Laravel', () => {
@@ -245,7 +248,9 @@ describe('tool execution against a mocked Laravel', () => {
       ['new attribute without values', 'create_new_product_suggestion', { title: 'abc', payload: { name: { en: 'x' }, new_attributes: [{ ref: 'a', name: { en: 'A' }, values: [] }] } }],
       ['new product variant without values', 'create_new_product_suggestion', { title: 'abc', payload: { name: { en: 'x' }, variants: [{ sku: 'A' }] } }],
       ['client-set source', 'create_blog_suggestion', { title: 'abc', source: 'scheduled', payload: { title: { ar: 'x' }, slug: 'x' } }],
-      ['bad meta objective', 'create_campaign_draft', { name: 'abc', objective: 'ACTIVATE', product_ids: [1], budget_type: 'daily', budget_amount: 1, start_at: 'x-y-z', copy: { primary_text: 'a' }, cta: 'SHOP_NOW' }],
+      ['social post on an unknown platform', 'create_social_posts', { title: 'abc', posts: [{ platform: 'whatsapp', caption: { ar: 'x' } }] }],
+      ['two posts for one platform', 'create_social_posts', { title: 'abc', posts: [{ platform: 'facebook', caption: { ar: 'x' } }, { platform: 'facebook', caption: { ar: 'y' } }] }],
+      ['social media that is not https', 'create_social_posts', { title: 'abc', posts: [{ platform: 'instagram', caption: { ar: 'x' }, media: ['http://x.test/a.jpg'] }] }],
       ['product update without a target', 'suggest_product_update', { title: 'abc', payload: { price: 10 } }],
       ['product update with an empty payload', 'suggest_product_update', { title: 'abc', target_entity_type: 'product', target_entity_id: 1, payload: {} }],
       ['product update changing the cost', 'suggest_product_update', { title: 'abc', target_entity_type: 'product', target_entity_id: 1, payload: { cost: 5 } }],
@@ -256,7 +261,6 @@ describe('tool execution against a mocked Laravel', () => {
       ['typed update with an unknown payload key', 'update_coupon_suggestion', { suggestion_id: 1, payload: { code: 'ABC', sql: 'DROP TABLE' } }],
       ['typed update changing the target', 'update_product_suggestion', { suggestion_id: 1, target_entity_id: 2 }],
       ['typed update without an id', 'update_slider_suggestion', { title: 'abc' }],
-      ['status field on a meta draft', 'update_campaign_draft', { draft_id: 1, status: 'ACTIVE' }],
       ['fill-missing limit of 0', 'fill_missing_image_embeddings', { limit: 0 }],
       ['fill-missing recompute flag', 'fill_missing_image_embeddings', { recompute: true }],
     ];

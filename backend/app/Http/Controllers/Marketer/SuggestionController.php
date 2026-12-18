@@ -12,14 +12,16 @@ use App\Enums\Marketing\SuggestionTypeKey;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Marketer\SuggestionActionRequest;
 use App\Http\Requests\Marketer\SuggestionEditRequest;
-use App\Models\MarketingSuggestion;
 use App\Models\MarketingSuggestionActivityLog;
 use App\Models\MarketingTheme;
+use App\Models\SocialAccount;
 use App\Repositories\Contracts\MarketingSuggestionRepositoryInterface;
 use App\Services\Marketing\Suggestions\SuggestionActor;
 use App\Services\Marketing\Suggestions\SuggestionEngine;
 use App\Services\Marketing\Suggestions\SuggestionException;
+use App\Services\Marketing\Suggestions\SuggestionImages;
 use App\Services\Marketing\ThemeService;
+use Carbon\CarbonImmutable;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -69,8 +71,8 @@ class SuggestionController extends Controller
     /** A staged new_product image (private disk, addressed by its sha256) for the review page. */
     public function image(string $sha)
     {
-        $disk = \App\Services\Marketing\Suggestions\SuggestionImages::disk();
-        $file = collect($disk->files(\App\Services\Marketing\Suggestions\SuggestionImages::DIR))->first(fn ($f) => pathinfo($f, PATHINFO_FILENAME) === $sha);
+        $disk = SuggestionImages::disk();
+        $file = collect($disk->files(SuggestionImages::DIR))->first(fn ($f) => pathinfo($f, PATHINFO_FILENAME) === $sha);
         abort_unless($file, 404);
 
         return response($disk->get($file), 200, ['Content-Type' => $disk->mimeType($file) ?: 'application/octet-stream', 'Cache-Control' => 'private, max-age=600',
@@ -126,7 +128,25 @@ class SuggestionController extends Controller
 
     public function approve(SuggestionActionRequest $r, int $id): JsonResponse
     {
-        return $this->run(fn () => $this->engine->approve($this->repo->findOrFail($id), $r->user('marketer'), $r->input('note')) ? $this->ok(__('marketing.suggestions.done.approved')) : null);
+        return $this->run(function () use ($r, $id) {
+            $s = $this->repo->findOrFail($id);
+            $platform = $s->type === SuggestionTypeKey::SOCIAL_CONTENT ? (string) ($s->payload['platform'] ?? '') : null;
+            if ($platform !== null && ! SocialAccount::for($platform)->isConnected()) {
+                return response()->json(['success' => false, 'message' => __('marketing.social.errors.not_connected', ['platform' => $platform])], 422);
+            }
+            $this->engine->approve($s, $r->user('marketer'), $r->input('note'));
+            // a social post is published as soon as it is approved (approve needs social.publish; apply re-checks the approval + content hash)
+            if ($s->type === SuggestionTypeKey::SOCIAL_CONTENT && $r->user('marketer')->can('ai_suggestions.apply')) {
+                $exec = $this->engine->apply($s->fresh(), $r->user('marketer'));
+                if ($exec->status === SuggestionExecutionStatus::FAILED) {
+                    return response()->json(['success' => false, 'message' => __('marketing.suggestions.done.apply_failed', ['error' => Str::limit((string) $exec->error, 300)])], 422);
+                }
+
+                return $this->ok(__('marketing.social.approved_published'));
+            }
+
+            return $this->ok(__('marketing.suggestions.done.approved'));
+        });
     }
 
     public function reject(SuggestionActionRequest $r, int $id): JsonResponse
@@ -165,7 +185,7 @@ class SuggestionController extends Controller
     public function publish(SuggestionActionRequest $r, int $id): JsonResponse
     {
         return $this->run(function () use ($r, $id) {
-            $at = $r->filled('publish_at') ? \Carbon\CarbonImmutable::parse((string) $r->input('publish_at')) : null;
+            $at = $r->filled('publish_at') ? CarbonImmutable::parse((string) $r->input('publish_at')) : null;
             $this->engine->publishBlog($this->repo->findOrFail($id), $r->user('marketer'), $at, $r->input('idempotency_key'));
 
             return $this->ok(__('marketing.suggestions.done.'.($at ? 'scheduled' : 'published')));

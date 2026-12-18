@@ -97,7 +97,7 @@
         @if ($s->result_entity_type)
             {{-- result opens inside this panel only (marketing tools live here too); product edit stays an admin task, so no link --}}
             @php
-                $resultRoutes = ['blog_post' => 'marketer.blog-posts.edit', 'bundle' => 'marketer.bundles.edit', 'banner' => 'marketer.banners.edit', 'flash_sale' => 'marketer.flash-sales.edit', 'discount_code' => 'marketer.discount-codes.edit', 'social_media_asset' => 'marketer.media.show'];
+                $resultRoutes = ['blog_post' => 'marketer.blog-posts.edit', 'bundle' => 'marketer.bundles.edit', 'banner' => 'marketer.banners.edit', 'flash_sale' => 'marketer.flash-sales.edit', 'discount_code' => 'marketer.discount-codes.edit'];
             @endphp
             <p class="text-sm" data-result>{{ $t('result_link') }}: {{ $t('targets.'.$s->result_entity_type) }} #{{ $s->result_entity_id }}
                 @if (isset($resultRoutes[$s->result_entity_type]) && Route::has($resultRoutes[$s->result_entity_type]))

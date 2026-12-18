@@ -1,5 +1,6 @@
 <?php
 
+use App\Enums\Marketing\SuggestionTypeKey;
 use App\Http\Controllers\Auth\MarketerLoginController;
 use App\Http\Controllers\Marketer\AnalyticsController;
 use App\Http\Controllers\Marketer\ApiLogController;
@@ -8,11 +9,9 @@ use App\Http\Controllers\Marketer\GiftFinderController;
 use App\Http\Controllers\Marketer\IntegrationClientController;
 use App\Http\Controllers\Marketer\MarketerAccountController;
 use App\Http\Controllers\Marketer\MarketingTokenController;
-use App\Http\Controllers\Marketer\MediaLibraryController;
-use App\Http\Controllers\Marketer\MetaAdsController;
+use App\Http\Controllers\Marketer\SocialController;
 use App\Http\Controllers\Marketer\SuggestionController;
 use App\Http\Controllers\Marketer\Tools;
-use App\Enums\Marketing\SuggestionTypeKey;
 use Illuminate\Support\Facades\Route;
 
 // Marketer panel /marketer: standalone app with its own accounts (table `marketers`, guard `marketer`), login, locale and roles.
@@ -75,41 +74,21 @@ Route::prefix('marketer')->middleware(['admin.locale:marketer', 'auth:marketer',
         });
     });
 
-    // Private product social-media library (P6, MCP.md §21): files on the private disk, streamed only by these routes (never a public URL).
-    Route::prefix('media')->name('media.')->controller(MediaLibraryController::class)->group(function () {
-        Route::get('/', 'index')->middleware('can:ai_media.view')->name('index');
-        Route::post('/', 'store')->middleware(['can:ai_media.upload', 'throttle:60,1'])->name('store');
-        Route::prefix('{id}')->whereNumber('id')->group(function () {
-            Route::get('/', 'show')->middleware('can:ai_media.view')->name('show');
-            Route::get('file', 'file')->middleware('can:ai_media.view')->name('file');
-            Route::get('thumb', 'thumb')->middleware('can:ai_media.view')->name('thumb');
-            Route::get('download', 'download')->middleware('can:ai_media.view')->name('download');
-            Route::put('/', 'update')->middleware('can:ai_media.edit')->name('update');
-            Route::post('version', 'version')->middleware(['can:ai_media.upload', 'throttle:60,1'])->name('version');
-            Route::post('submit', 'submit')->middleware('can:ai_media.edit')->name('submit');
-            Route::post('approve', 'approve')->middleware('can:ai_media.approve')->name('approve');
-            Route::post('reject', 'reject')->middleware('can:ai_media.approve')->name('reject');
-            Route::post('archive', 'archive')->middleware('can:ai_media.edit')->name('archive');
-            Route::delete('/', 'destroy')->middleware('can:ai_media.delete')->name('destroy');
-        });
-    });
-
-    // Meta campaign drafts → approval (hash-bound) → publish as PAUSED (P6, MCP.md §7/§8). Publishing = meta_ads.publish (owner only by default).
-    Route::prefix('meta-ads')->name('meta-ads.')->controller(MetaAdsController::class)->group(function () {
-        Route::get('/', 'index')->middleware('can:meta_ads.view')->name('index');
-        Route::get('insights', 'insights')->middleware('can:meta_ads.view')->name('insights');
-        Route::get('create', 'create')->middleware('can:meta_ads.draft')->name('create');
-        Route::post('validate', 'validateForm')->middleware('can:meta_ads.draft')->name('validate');
-        Route::post('/', 'store')->middleware('can:meta_ads.draft')->name('store');
-        Route::prefix('{id}')->whereNumber('id')->group(function () {
-            Route::get('/', 'show')->middleware('can:meta_ads.view')->name('show');
-            Route::get('edit', 'edit')->middleware('can:meta_ads.draft')->name('edit');
-            Route::put('/', 'update')->middleware('can:meta_ads.draft')->name('update');
-            Route::post('submit', 'submit')->middleware('can:meta_ads.draft')->name('submit');
-            Route::post('archive', 'archive')->middleware('can:meta_ads.draft')->name('archive');
-            Route::post('approve', 'approve')->middleware('can:meta_ads.approve')->name('approve');
-            Route::post('reject', 'reject')->middleware('can:meta_ads.approve')->name('reject');
-            Route::post('publish', 'publish')->middleware(['can:meta_ads.publish', 'throttle:10,1'])->name('publish');
+    // Social publishing (Instagram, Facebook, TikTok): accounts + setup guides, publish log. Posts are drafted as social_content suggestions
+    // and published when a person with social.publish approves them (SuggestionController@approve). Tokens never leave Laravel.
+    Route::prefix('social')->name('social.')->controller(SocialController::class)->group(function () {
+        $p = '(instagram|facebook|tiktok)';
+        Route::get('accounts', 'accounts')->middleware('can:social.view')->name('accounts');
+        Route::get('guide/{platform}', 'guide')->where('platform', $p)->middleware('can:social.view')->name('guide');
+        Route::get('posts', 'posts')->middleware('can:social.view')->name('posts');
+        Route::post('posts/{id}/retry', 'retry')->whereNumber('id')->middleware(['can:social.publish', 'throttle:10,1'])->name('posts.retry');
+        Route::middleware(['can:social.connect', 'throttle:20,1'])->group(function () use ($p) {
+            Route::post('facebook/connect', 'connectFacebook')->name('facebook.connect');
+            Route::post('instagram/connect', 'connectInstagram')->name('instagram.connect');
+            Route::post('tiktok/connect', 'connectTiktok')->name('tiktok.connect');
+            Route::get('tiktok/callback', 'tiktokCallback')->name('tiktok.callback');
+            Route::post('{platform}/test', 'test')->where('platform', $p)->name('test');
+            Route::post('{platform}/disconnect', 'disconnect')->where('platform', $p)->name('disconnect');
         });
     });
 
@@ -186,58 +165,5 @@ Route::prefix('marketer')->middleware(['admin.locale:marketer', 'auth:marketer',
     Route::prefix('api-log')->name('api-log.')->middleware('can:marketing.audit.view')->controller(ApiLogController::class)->group(function () {
         Route::get('/', 'index')->name('index');
         Route::get('datatable', 'datatable')->name('datatable');
-    });
-});
-
-// Short-lived signed preview of a private library file (P6): for the MCP server / API consumers (URL from GET /api/internal/marketing/media/*).
-// No session: the signature (+ expiry, + version) is the authorisation. Responses are private, no-store, noindex.
-Route::get('marketer/media-preview/{id}', [MediaLibraryController::class, 'signedPreview'])->whereNumber('id')->middleware(['signed', 'throttle:60,1'])->name('marketing-media.preview');
-
-// AI Casting Studio (virtual models, casting sessions, ad workflow). Each route has its own ai_casting.* permission; files are streamed from the private disk only.
-Route::prefix('marketer/casting')->middleware(['admin.locale:marketer', 'auth:marketer', 'can:marketing.panel'])->name('marketer.casting.')->group(function () {
-    $c = \App\Http\Controllers\Marketer\CastingController::class;
-    $m = \App\Http\Controllers\Marketer\CastingModelController::class;
-    $s = \App\Http\Controllers\Marketer\CastingStudioController::class;
-    Route::get('/', [$c, 'index'])->middleware('can:ai_casting.view')->name('index');
-    Route::post('sessions', [$c, 'store'])->middleware(['can:ai_casting.create', 'throttle:10,1'])->name('sessions.store');
-    Route::get('sessions/{id}', [$c, 'show'])->whereNumber('id')->middleware('can:ai_casting.view')->name('show');
-    Route::get('sessions/{id}/status', [$c, 'status'])->whereNumber('id')->middleware('can:ai_casting.view')->name('status');
-    Route::prefix('candidates/{id}')->whereNumber('id')->group(function () use ($c) {
-        Route::get('image', [$c, 'image'])->middleware('can:ai_casting.view')->name('candidates.image');
-        Route::post('regenerate', [$c, 'regenerate'])->middleware(['can:ai_casting.edit', 'throttle:20,1'])->name('candidates.regenerate');
-        Route::put('/', [$c, 'update'])->middleware('can:ai_casting.edit')->name('candidates.update');
-        Route::post('reject', [$c, 'reject'])->middleware('can:ai_casting.edit')->name('candidates.reject');
-        Route::post('approve', [$c, 'approve'])->middleware('can:ai_casting.approve')->name('candidates.approve');
-    });
-    Route::prefix('models')->name('models.')->group(function () use ($m) {
-        Route::get('/', [$m, 'index'])->middleware('can:ai_casting.view')->name('index');
-        Route::get('create', [$m, 'create'])->middleware('can:ai_casting.create')->name('create');
-        Route::post('/', [$m, 'store'])->middleware('can:ai_casting.create')->name('store');
-        Route::prefix('{id}')->whereNumber('id')->group(function () use ($m) {
-            Route::get('/', [$m, 'show'])->middleware('can:ai_casting.view')->name('show');
-            Route::put('/', [$m, 'update'])->middleware('can:ai_casting.edit')->name('update');
-            Route::post('duplicate', [$m, 'duplicate'])->middleware('can:ai_casting.create')->name('duplicate');
-            Route::post('archive', [$m, 'archive'])->middleware('can:ai_casting.delete')->name('archive');
-            Route::post('restore', [$m, 'restore'])->middleware('can:ai_casting.delete')->name('restore');
-            Route::post('approve', [$m, 'approve'])->middleware('can:ai_casting.approve')->name('approve');
-            Route::post('references', [$m, 'addReference'])->middleware(['can:ai_casting.edit', 'throttle:20,1'])->name('references.store');
-            Route::get('references/{rid}/image', [$m, 'referenceImage'])->whereNumber('rid')->middleware('can:ai_casting.view')->name('references.image');
-            Route::delete('references/{rid}', [$m, 'deleteReference'])->whereNumber('rid')->middleware('can:ai_casting.edit')->name('references.destroy');
-        });
-    });
-    $v = \App\Http\Controllers\Marketer\CastingVideoController::class;
-    Route::get('video', [$v, 'index'])->middleware('can:ai_casting.view')->name('video');
-    Route::post('video', [$v, 'store'])->middleware(['can:ai_casting.create', 'throttle:10,1'])->name('video.store');
-    Route::post('video/prompt', [$v, 'prompt'])->middleware('can:ai_casting.view')->name('video.prompt');
-    Route::post('generations/{id}/retry', [$v, 'retry'])->whereNumber('id')->middleware(['can:ai_casting.create', 'throttle:10,1'])->name('generations.retry');
-    Route::get('generations/{id}/source', [$v, 'source'])->whereNumber('id')->middleware('can:ai_casting.view')->name('generations.source');
-    Route::get('studio', [$s, 'index'])->middleware('can:ai_casting.view')->name('studio');
-    Route::post('studio', [$s, 'store'])->middleware(['can:ai_casting.create', 'throttle:20,1'])->name('studio.store');
-    Route::prefix('generations/{id}')->whereNumber('id')->group(function () use ($s) {
-        Route::get('status', [$s, 'status'])->middleware('can:ai_casting.view')->name('generations.status');
-        Route::get('image', [$s, 'image'])->middleware('can:ai_casting.view')->name('generations.image');
-        Route::post('video', [$s, 'video'])->middleware(['can:ai_casting.create', 'throttle:10,1'])->name('generations.video');
-        Route::post('push-live', [$s, 'pushLive'])->middleware(['can:ai_casting.approve', 'can:ai_media.upload', 'throttle:10,1'])->name('generations.push-live');
-        Route::post('library', [$s, 'toLibrary'])->middleware(['can:ai_casting.approve', 'can:ai_media.upload'])->name('generations.library');
     });
 });

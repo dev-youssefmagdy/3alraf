@@ -3,6 +3,7 @@
 // Admin → Settings → System health: page, one JSON per check, permission gate, no external side effects.
 
 use App\Models\Admin;
+use App\Models\SocialAccount;
 use App\Services\Health\HealthService;
 use Database\Seeders\FoundationSeeder;
 use Illuminate\Support\Facades\Http;
@@ -31,14 +32,13 @@ it('runs each check without throwing and returns status, message and ms', functi
 });
 
 it('reports not-configured services as off and a failing service as fail, never as an exception', function () {
-    config(['meta.access_token' => null, 'broadcasting.default' => 'log', 'mail.default' => 'log']);
+    config(['broadcasting.default' => 'log', 'mail.default' => 'log']);
     $this->actingAs($this->admin, 'admin');
-    expect($this->getJson('/admin/health/meta')->json('status'))->toBe('off')
+    expect($this->getJson('/admin/health/social')->json('status'))->toBe('off')
         ->and($this->getJson('/admin/health/reverb')->json('status'))->toBe('off')
         ->and($this->getJson('/admin/health/mail')->json('status'))->toBe('warn');
-    Http::fake(['*' => Http::response('', 500)]);
-    config(['meta.access_token' => 'x', 'meta.ad_account_id' => '1']);
-    expect($this->getJson('/admin/health/meta')->json('status'))->toBe('fail');
+    SocialAccount::create(['platform' => 'facebook', 'status' => 'error', 'last_error' => 'Meta: token expired']);
+    expect($this->getJson('/admin/health/social')->json('status'))->toBe('fail');
 });
 
 it('is closed to guests and to staff without settings.view', function () {

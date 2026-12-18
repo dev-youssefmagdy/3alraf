@@ -49,8 +49,7 @@ const bodies = {
     seo: { title: 'SEO للمنتج', target_entity_type: 'product', target_entity_id: FIX.p1, payload: { meta_title: { ar: 'عنوان SEO تجريبي' }, meta_description: { ar: 'وصف ميتا تجريبي واضح ومفيد للعملاء يشرح المنتج ومميزاته بشكل مختصر' }, notes: { keywords: ['هدية'] } } },
     blog: { title: 'مقال: دليل الهدايا', payload: { title: { ar: 'دليل الهدايا للمناسبات' }, slug: 'smoke-gift-guide', content: { ar: '<h2>مقدمة</h2><p>نص المقال <a href="/ar/gift-finder">مستكشف الهدايا</a></p><script>alert(1)</script>' }, outline: ['مقدمة', 'أفكار'] } },
     seasonal_theme: { title: 'ثيم رمضان', payload: { key: 'ramadan', name: { ar: 'رمضان', en: 'Ramadan' }, tokens: { 'color-brand-600': '#1e5b4f', 'color-brand-700': '#174a40', 'color-brand-800': '#0f3d34', 'color-accent': '#d4a017' } } },
-    social_content: { title: 'ريل للمنتج', target_entity_type: 'product', target_entity_id: FIX.p1, payload: { platform: 'instagram', format: 'reel', caption: { ar: 'جربه الآن' }, hashtags: ['هدايا'] } },
-    media_asset: { title: 'صورة للمنتج', target_entity_type: 'product', target_entity_id: FIX.p1, payload: { asset_kind: 'image', brief: 'Flat lay on marble', aspect_ratio: '4:5' } },
+    social_content: { title: 'ريل للمنتج', target_entity_type: 'product', target_entity_id: FIX.p1, payload: { platform: 'instagram', format: 'reel', caption: { ar: 'جربه الآن' }, hashtags: ['هدايا'], media: ['https://cdn.3alraf.test/r.mp4'] } },
 };
 const ids = {};
 for (const [type, body] of Object.entries(bodies)) {
@@ -61,7 +60,7 @@ for (const [type, body] of Object.entries(bodies)) {
 const [stApprove] = await api('POST', `suggestions/${ids.product}/approve`, {});
 ok(stApprove === 404 || stApprove === 405, `API has no approve endpoint (${stApprove})`);
 const [stList, list] = await api('GET', 'suggestions?per_page=50');
-ok(stList === 200 && list.meta.total >= 10, `API list (${list.meta?.total})`);
+ok(stList === 200 && list.meta.total >= 9, `API list (${list.meta?.total})`);
 
 // ---------------------------------------------------------------- 2. sign in, pages ar/en × mobile/desktop
 await page.goto(`${site}/marketer/login`, { waitUntil: 'networkidle' });

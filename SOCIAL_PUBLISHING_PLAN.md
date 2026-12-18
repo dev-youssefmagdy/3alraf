@@ -1,6 +1,6 @@
 # 3alraf — Let Claude post to Facebook, Instagram and TikTok
 
-Status: **plan + external setup steps. Nothing built yet.**
+Status: **built (2026-12-13)**: see `backend/docs/marketing/SOCIAL_PUBLISHING.md`. The media library and Meta ads described below were removed.
 Rule (same as Meta ads): **Claude drafts → a person approves → Laravel publishes.** Claude never publishes directly; a wrong caption, price or
 image on a public page cannot be taken back.
 

@@ -39,8 +39,6 @@ final class SystemSettings
                 'media_signed_ttl' => ['int', ['media.signed_ttl_minutes'], 'MEDIA_SIGNED_TTL'],
                 'product_video_max_mb' => ['int', ['media.product_video.max_mb'], 'PRODUCT_VIDEO_MAX_MB'],
                 'product_video_max_per_product' => ['int', ['media.product_video.max_per_product'], 'PRODUCT_VIDEO_MAX_PER_PRODUCT'],
-                'social_media_image_max_kb' => ['int', ['marketing.media.image_max_kb'], 'SOCIAL_MEDIA_IMAGE_MAX_KB'],
-                'social_media_video_max_kb' => ['int', ['marketing.media.video_max_kb'], 'SOCIAL_MEDIA_VIDEO_MAX_KB'],
                 'image_webp_fallback' => ['bool', ['images.webp_fallback'], 'IMAGE_WEBP_FALLBACK'],
             ],
             'mail' => [
@@ -87,22 +85,6 @@ final class SystemSettings
                 'product_ai_cache_hours' => ['int', ['product_ai.cache_hours'], 'PRODUCT_AI_CACHE_HOURS'],
                 'product_ai_throttle_per_minute' => ['int', ['product_ai.throttle_per_minute'], 'PRODUCT_AI_THROTTLE'],
                 'product_ai_max_page_fetches' => ['int', ['product_ai.pages.max_per_run'], 'PRODUCT_AI_MAX_PAGE_FETCHES'],
-            ],
-            'meta' => [
-                'meta_graph_version' => ['string', ['meta.graph_version'], 'META_GRAPH_VERSION'],
-                'meta_graph_url' => ['string', ['meta.graph_url'], 'META_GRAPH_URL'],
-                'meta_access_token' => ['secret', ['meta.access_token'], 'META_ACCESS_TOKEN'],
-                'meta_app_id' => ['string', ['meta.app_id'], 'META_APP_ID'],
-                'meta_app_secret' => ['secret', ['meta.app_secret'], 'META_APP_SECRET'],
-                'meta_ad_account_id' => ['string', ['meta.ad_account_id'], 'META_AD_ACCOUNT_ID'],
-                'meta_page_id' => ['string', ['meta.page_id'], 'META_PAGE_ID'],
-                'meta_instagram_user_id' => ['string', ['meta.instagram_user_id'], 'META_INSTAGRAM_USER_ID'],
-                'meta_currency' => ['string', ['meta.default_currency'], 'META_CURRENCY'],
-                'meta_cache_minutes' => ['int', ['meta.cache_minutes'], 'META_CACHE_MINUTES'],
-                'meta_approval_valid_hours' => ['int', ['meta.approval_valid_hours'], 'META_APPROVAL_VALID_HOURS'],
-                'meta_min_daily_budget' => ['float', ['meta.min_daily_budget'], 'META_MIN_DAILY_BUDGET'],
-                'meta_max_daily_budget' => ['float', ['meta.max_daily_budget'], 'META_MAX_DAILY_BUDGET'],
-                'meta_max_lifetime_budget' => ['float', ['meta.max_lifetime_budget'], 'META_MAX_LIFETIME_BUDGET'],
             ],
         ];
     }

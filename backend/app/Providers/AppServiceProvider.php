@@ -16,7 +16,6 @@ use App\Observers\BundleEmbeddingObserver;
 use App\Observers\CatalogVisibilityObserver;
 use App\Observers\ImageEmbeddingObserver;
 use App\Services\Erp\Equity\ErpSettings;
-use App\Services\Marketing\Meta\MetaAudit;
 use App\Services\Push\LogPushDispatcher;
 use App\Services\Push\PushDispatcher;
 use App\Services\Whatsapp\Chat\MediaScanner;
@@ -41,7 +40,6 @@ class AppServiceProvider extends ServiceProvider
         $this->app->bind(MediaScanner::class, NullMediaScanner::class);
         $this->app->bind(PushDispatcher::class, LogPushDispatcher::class);
         $this->app->scoped(ErpSettings::class);
-        $this->app->scoped(MetaAudit::class);   // per-request acting user of the Meta audit log (P6)
     }
 
     /**

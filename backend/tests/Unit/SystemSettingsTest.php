@@ -3,15 +3,17 @@
 use App\Models\Setting;
 use App\Services\SystemSettingsService;
 use App\Support\SystemSettings;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Tests\TestCase;
 
 it('applies stored values over config and keeps secrets when left blank', function () {
-    Setting::put('sys_meta_max_daily_budget', 123.0, true);
-    Setting::put('sys_meta_access_token', 'tok', true);
+    Setting::put('sys_media_signed_ttl', 123, true);
+    Setting::put('sys_reverb_app_secret', 'tok', true);
     Setting::flush();
     SystemSettings::apply();
-    expect(config('meta.max_daily_budget'))->toBe(123.0)->and(config('meta.access_token'))->toBe('tok');
+    expect(config('media.signed_ttl_minutes'))->toBe(123)->and(config('broadcasting.connections.reverb.secret'))->toBe('tok');
 
-    app(SystemSettingsService::class)->update(['meta_access_token' => '', 'meta_page_id' => '42'], null);
+    app(SystemSettingsService::class)->update(['reverb_app_secret' => '', 'reverb_host' => 'ws.example.test'], null);
     SystemSettings::apply();
-    expect(config('meta.access_token'))->toBe('tok')->and(config('meta.page_id'))->toBe('42');
-})->uses(Tests\TestCase::class, Illuminate\Foundation\Testing\RefreshDatabase::class);
+    expect(config('broadcasting.connections.reverb.secret'))->toBe('tok')->and(config('broadcasting.connections.reverb.options.host'))->toBe('ws.example.test');
+})->uses(TestCase::class, RefreshDatabase::class);

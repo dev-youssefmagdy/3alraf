@@ -14,7 +14,7 @@
     $bottom = array_values(array_filter([
         $pick('marketer.dashboard', 'home', ['label' => $m('groups.overview')]), $pick('marketer.analytics.index', 'chart'),
         $pick('marketer.suggestions.index', 'sparkles', ['fab' => true, 'label' => $m('groups.suggestions')]),
-        $pick('marketer.banners.index', 'image') ?? $pick('marketer.media.index', 'image'),
+        $pick('marketer.banners.index', 'image'),
         ['label' => __('admin.menu'), 'href' => '#', 'icon' => 'menu', 'active' => false, 'menu' => true],
     ]));
     $quick = array_values(array_filter([$pick('marketer.suggestions.index', 'sparkles'), $pick('marketer.discount-codes.index', 'percent')]));

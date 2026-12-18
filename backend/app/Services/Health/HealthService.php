@@ -2,20 +2,22 @@
 
 namespace App\Services\Health;
 
+use App\Models\SocialAccount;
 use App\Services\Whatsapp\WhatsappService;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\Storage;
 
 /**
  * Connection health of everything the shop depends on (Admin → Settings → System health). One method per check, each returns
  * ['status' => ok|warn|fail|off, 'message' => string, 'ms' => int]. `off` = not configured / not used here (not an error).
- * Checks never throw and never send anything to customers (no WhatsApp message, no e-mail, no Meta write).
+ * Checks never throw and never send anything to customers (no WhatsApp message, no e-mail, no social post).
  */
 class HealthService
 {
-    public const CHECKS = ['database', 'cache', 'queue', 'storage', 'mail', 'whatsapp', 'reverb', 'meta', 'n8n', 'google', 'sentry'];
+    public const CHECKS = ['database', 'cache', 'queue', 'storage', 'mail', 'whatsapp', 'reverb', 'social', 'n8n', 'google', 'sentry'];
 
     public function run(string $key): array
     {
@@ -53,7 +55,7 @@ class HealthService
         if ($driver === 'sync') {
             return ['warn', __('health.msg.queue_sync')];
         }
-        $failed = \Illuminate\Support\Facades\Schema::hasTable('failed_jobs') ? DB::table('failed_jobs')->count() : 0;
+        $failed = Schema::hasTable('failed_jobs') ? DB::table('failed_jobs')->count() : 0;
 
         return $failed > 0 ? ['warn', __('health.msg.queue_failed', ['n' => $failed, 'driver' => $driver])] : ['ok', $driver];
     }
@@ -122,17 +124,17 @@ class HealthService
         return ['ok', $c['options']['host'].':'.$c['options']['port']];
     }
 
-    private function checkMeta(): array
+    /** Connected social accounts from the last connect / test (no network call: Test connection lives in the marketer panel). */
+    private function checkSocial(): array
     {
-        if (! config('meta.access_token') || ! config('meta.ad_account_id')) {
+        $accs = SocialAccount::query()->where('status', '!=', 'disconnected')->get(['platform', 'status', 'account_name', 'last_error']);
+        if ($accs->isEmpty()) {
             return ['off', __('health.msg.not_configured')];
         }
-        $r = Http::timeout(6)->get(rtrim((string) config('meta.graph_url'), '/').'/'.config('meta.graph_version').'/me', ['access_token' => config('meta.access_token')]);   // read-only
-        if ($r->successful()) {
-            return ['ok', (string) $r->json('name')];
-        }
+        $bad = $accs->where('status', 'error');
 
-        return ['fail', (string) ($r->json('error.message') ?: 'HTTP '.$r->status())];
+        return $bad->isNotEmpty() ? ['fail', $bad->map(fn ($a) => $a->platform.': '.$a->last_error)->implode(' · ')]
+            : ['ok', $accs->map(fn ($a) => $a->platform.' ('.$a->account_name.')')->implode(', ')];
     }
 
     private function checkN8n(): array

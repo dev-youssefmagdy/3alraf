@@ -42,7 +42,7 @@ export const readTools: AnyTool[] = [
   simple('get_sales_summary', 'Sales summary', `Sales per day, week or month. ${DATE_NOTE}`, 'sales-summary', { ...range, ...paging, group_by: z.enum(['day', 'week', 'month']).optional() }),
   simple('get_orders_summary', 'Orders summary', 'Aggregate order counts, cancellations, returns and channels. Contains no customer data.', 'orders-summary', range),
   simple('get_campaign_candidates', 'Campaign candidates', 'Products ranked by campaign suitability (velocity, margin, stock cover, recency) with an explanation.', 'campaign-candidates', { ...range, ...paging }),
-  simple('get_marketing_performance', 'Marketing performance', `Coupons, flash sales, channels, affiliates and conversion proxies. Ad spend is null here; see get_meta_campaign_insights. ${DATE_NOTE}`, 'marketing-metrics', range),
+  simple('get_marketing_performance', 'Marketing performance', `Coupons, flash sales, channels, affiliates and conversion proxies. Ad spend is not tracked here. ${DATE_NOTE}`, 'marketing-metrics', range),
   simple('get_bundles', 'Bundles', 'Bundles with price, savings, margin and items.', 'bundles', { ...range, ...paging, state: state.optional() }),
   simple('get_sliders', 'Sliders and banners', 'Homepage sliders and other banners.', 'banners', { ...paging, placement: z.enum(['home_hero', 'home_strip', 'category_tile', 'popup']).optional(), state: state.optional() }),
   simple('get_current_offers', 'Flash sales', 'Flash sales with item prices, margins and quantity limits.', 'offers', { ...paging, state: state.optional() }),

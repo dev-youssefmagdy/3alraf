@@ -6,9 +6,10 @@
 use App\Models\Admin;
 use App\Models\Product;
 use App\Models\ProductVideo;
-use App\Models\SocialMediaAsset;
+use App\Repositories\Contracts\ProductVideoRepositoryInterface;
 use App\Services\BarcodeService;
 use App\Services\ImageUploadService;
+use App\Services\ProductVideoService;
 use App\Services\Retention\SoftDeletePurger;
 use App\Services\Storefront\ProductGallery;
 use Database\Seeders\FoundationSeeder;
@@ -103,7 +104,7 @@ it('shows a clear error when the file is over the limit or PHP refused it', func
 
 it('never advertises more than PHP itself can accept', function () {
     config(['media.product_video.max_mb' => 1000000]);
-    expect(\App\Services\ProductVideoService::maxKb() * 1024)->toBeLessThanOrEqual((int) UploadedFile::getMaxFilesize());
+    expect(ProductVideoService::maxKb() * 1024)->toBeLessThanOrEqual((int) UploadedFile::getMaxFilesize());
 });
 
 it('caps the number of videos per product', function () {
@@ -187,7 +188,7 @@ it('adds images uploaded through the product form after the existing videos', fu
     $this->actingAs($this->owner, 'admin');
     ($this->addImage)($this->product, 1);
     $v = ($this->addVideo)($this->product, 5);
-    app(ImageUploadService::class)->attach($this->product, [UploadedFile::fake()->image('n.jpg', 500, 500)], 'products', app(\App\Repositories\Contracts\ProductVideoRepositoryInterface::class)->lastMediaOrder($this->product));
+    app(ImageUploadService::class)->attach($this->product, [UploadedFile::fake()->image('n.jpg', 500, 500)], 'products', app(ProductVideoRepositoryInterface::class)->lastMediaOrder($this->product));
 
     expect(app(ProductGallery::class)->items($this->product->fresh()->load(['images', 'videos']))->pluck('type')->all())->toBe(['image', 'video', 'image'])
         ->and($this->product->fresh()->images->last()->sort_order)->toBeGreaterThan($v->sort_order);
@@ -230,17 +231,6 @@ it('adds media[] to the product API and keeps images[] unchanged', function () {
 
 it('returns an empty media[] for a product without media', function () {
     expect($this->getJson('/api/v1/products/with-video')->assertOk()->json('data.media'))->toBe([]);
-});
-
-it('never leaks the private social-media library into media[] or the page', function () {
-    $v = ($this->addVideo)($this->product, 1);
-    Storage::disk(config('media.private_disk'))->put('social-media/secret.mp4', $this->mp4Bytes);
-    SocialMediaAsset::forceCreate(['product_id' => $this->product->id, 'kind' => 'video', 'title' => 'SECRET-TITLE', 'disk' => config('media.private_disk'), 'path' => 'social-media/secret.mp4', 'thumb_path' => 'social-media/secret_thumb.jpg',
-        'original_name' => 'secret.mp4', 'mime' => 'video/mp4', 'size_bytes' => 10, 'version' => 1, 'status' => 'approved', 'source' => 'manual']);
-
-    $api = $this->getJson('/api/v1/products/with-video')->assertOk();
-    expect($api->json('data.media'))->toHaveCount(1)->and($api->json('data.media.0.id'))->toBe($v->id)->and($api->getContent())->not->toContain('social-media')->not->toContain('SECRET-TITLE');
-    expect($this->get('/en/product/with-video')->assertOk()->getContent())->not->toContain('social-media/')->not->toContain('SECRET-TITLE');
 });
 
 it('keeps video files in the orphan sweep and removes them when the product is purged', function () {

@@ -4,7 +4,6 @@ namespace App\Services\Marketing\Suggestions;
 
 use App\Enums\Marketing\SuggestionTypeKey as K;
 use App\Services\Marketing\Suggestions\Contracts\SuggestionType;
-use App\Services\Marketing\Suggestions\Types;
 use Illuminate\Contracts\Container\Container;
 
 /** type key → handler (one explicit class per type, MCP.md §23). Adding a type = enum case + handler + an entry here. */
@@ -21,7 +20,6 @@ class SuggestionTypeRegistry
         'blog' => Types\BlogSuggestionType::class,
         'seasonal_theme' => Types\SeasonalThemeSuggestionType::class,
         'social_content' => Types\SocialContentSuggestionType::class,
-        'media_asset' => Types\MediaAssetSuggestionType::class,
         'category' => Types\CategorySuggestionType::class,
         'product_update' => Types\ProductUpdateSuggestionType::class,
     ];

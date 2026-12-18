@@ -9,6 +9,7 @@ use App\Models\Bundle;
 use App\Models\MarketingApiToken;
 use App\Models\Product;
 use App\Services\Marketing\MarketingTokenService;
+use App\Support\Marketing\SuggestionScopes;
 use Database\Seeders\FoundationSeeder;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
@@ -40,7 +41,7 @@ it('reports coverage with marketing:read', function () {
     ($this->call)('GET', 'image-embeddings/status', [], $tok)->assertOk()
         ->assertJsonPath('data.total', 4)->assertJsonPath('data.indexed', 0)->assertJsonPath('data.missing', 4)->assertJsonPath('data.images.total', 3)
         ->assertJsonPath('data.bundles.total', 1)->assertJsonPath('data.model', 'test-model@pad224')->assertJsonPath('data.embedder_reachable', true);
-    ($this->call)('GET', 'image-embeddings/status', [], ($this->mkToken)(['meta:read']))->assertForbidden()->assertJsonPath('error', 'forbidden_scope');
+    ($this->call)('GET', 'image-embeddings/status', [], ($this->mkToken)([SuggestionScopes::for('blog')]))->assertForbidden()->assertJsonPath('error', 'forbidden_scope');
 });
 
 it('queues only missing embeddings with embeddings:write and queues 0 on the second call', function () {

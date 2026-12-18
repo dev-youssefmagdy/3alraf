@@ -37,17 +37,10 @@ final class MarketerNav
                 ['marketer.suggestions.social', 'nav.suggestions_social', 'ai_suggestions.view', null, null],
                 ['marketer.suggestions.log', 'nav.suggestions_log', 'ai_suggestions.view', null, null],
             ]],
-            // P6: private social-media library + Meta campaign drafts — hidden until the routes exist
-            ['key' => 'social', 'icon' => 'M4 5h16v14H4zM4 15l4-4 4 4 3-3 5 5', 'items' => [
-                ['marketer.media.index', 'nav.media_library', 'ai_media.view', null, 'marketer.media.*'],
-                ['marketer.meta-ads.index', 'nav.meta_ads', 'meta_ads.view', null, 'marketer.meta-ads.*'],
-            ]],
-            // AI Casting Studio
-            ['key' => 'casting', 'icon' => 'M12 12a4 4 0 100-8 4 4 0 000 8zM4 21a8 8 0 0116 0', 'items' => [
-                ['marketer.casting.index', 'nav.casting_sessions', 'ai_casting.view', null, ['marketer.casting.index', 'marketer.casting.show']],
-                ['marketer.casting.models.index', 'nav.casting_models', 'ai_casting.view', null, 'marketer.casting.models.*'],
-                ['marketer.casting.studio', 'nav.casting_studio', 'ai_casting.view', null, 'marketer.casting.studio'],
-                ['marketer.casting.video', 'nav.casting_video', 'ai_casting.view', null, 'marketer.casting.video'],
+            // Social publishing: connected accounts (+ setup guides) and the publish log. Drafts / approval live in suggestions.social.
+            ['key' => 'social', 'icon' => 'M18 8a3 3 0 100-6 3 3 0 000 6zM6 15a3 3 0 100-6 3 3 0 000 6zm12 7a3 3 0 100-6 3 3 0 000 6zM8.6 13.5l6.8 4M15.4 6.5l-6.8 4', 'items' => [
+                ['marketer.social.accounts', 'nav.social_accounts', 'social.view', null, ['marketer.social.accounts', 'marketer.social.guide']],
+                ['marketer.social.posts', 'nav.social_posts', 'social.view', null, 'marketer.social.posts'],
             ]],
             ['key' => 'gift_finder', 'icon' => 'M20 12v9H4v-9M2 7h20v5H2zM12 21V7M12 7a3 3 0 100-4c-2 0-3 2-3 4M12 7a3 3 0 110-4c2 0 3 2 3 4', 'items' => [
                 ['marketer.gift-finder.index', 'nav.gift_finder', 'gift_finder.view', null, 'marketer.gift-finder.index'],

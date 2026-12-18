@@ -3,7 +3,7 @@ import { dataField, defineTool, reviewUrl, type AnyTool, type ToolContext, type 
 import * as s from './schemas.js';
 import { LaravelError, type LaravelSuccess, type Query } from '../laravel-client.js';
 
-const suggestionTypes = z.enum(['product', 'new_product', 'bundle', 'slider', 'offer', 'coupon', 'seo', 'blog', 'seasonal_theme', 'social_content', 'media_asset', 'category', 'product_update']);
+const suggestionTypes = z.enum(['product', 'new_product', 'bundle', 'slider', 'offer', 'coupon', 'seo', 'blog', 'seasonal_theme', 'social_content', 'category', 'product_update']);
 const statuses = z.enum(['pending', 'under_review', 'edited', 'approved', 'rejected', 'applying', 'applied', 'failed', 'expired', 'archived']);
 
 const reviewNote = (url: string): string =>
@@ -59,8 +59,7 @@ const CREATE_SPECS: CreateSpec[] = [
   },
   { type: 'blog', name: 'create_blog_suggestion', title: 'Suggest a blog post', description: `Suggest a blog post; applying it creates a draft post. ${REVIEW_LINE}`, payload: s.blogPayload },
   { type: 'seasonal_theme', name: 'create_seasonal_theme_suggestion', title: 'Suggest a seasonal theme', description: `Suggest a seasonal colour theme. Check get_current_theme for allowed tokens. ${REVIEW_LINE}`, payload: s.seasonalThemePayload },
-  { type: 'social_content', name: 'create_product_social_content_suggestion', title: 'Suggest social content', description: `Suggest a social post for a product. ${REVIEW_LINE}`, payload: s.socialContentPayload, target: required('product') },
-  { type: 'media_asset', name: 'create_media_asset_suggestion', title: 'Suggest a media asset', description: `Suggest an image or video brief for a product; no file is generated. ${REVIEW_LINE}`, payload: s.mediaAssetPayload, target: required('product') },
+  { type: 'social_content', name: 'create_social_post_suggestion', title: 'Suggest one social post', description: `Suggest ONE post for ONE platform (instagram, facebook or tiktok); for several platforms use create_social_posts. Optional target: the product it promotes. When a person approves it, it is published to that platform. ${REVIEW_LINE}`, payload: s.socialContentPayload, target: optional('product') },
 ];
 
 const updateName = (spec: CreateSpec): string => spec.name.replace(/^create_/, 'update_');

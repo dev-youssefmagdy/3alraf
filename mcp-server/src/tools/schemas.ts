@@ -23,10 +23,10 @@ export const localized = (max: number) => z.record(z.string().regex(/^[a-z]{2}$/
 export const money = z.union([z.number().nonnegative(), z.string().regex(/^\d+(\.\d{1,2})?$/)]);
 export const dateTime = z.string().min(4).max(40).describe('Date-time, e.g. 2027-03-25 00:00 (shop timezone).');
 const internalUrl = z.string().min(1).max(500).describe('Site-relative path (/ar/...) or absolute URL on the store host.');
-const canvaUrl = z.string().max(500).describe('https://www.canva.com/... link only.');
 const advisory = (max: number) => z.string().max(max);
 
-const platform = z.enum(['facebook', 'instagram', 'instagram_story', 'reels', 'tiktok', 'whatsapp', 'other']);
+export const socialPlatform = z.enum(['instagram', 'facebook', 'tiktok']);
+const httpsUrl = z.string().max(1000).regex(/^https:\/\//, 'https:// URL');
 
 const recipients = z.enum(['mother', 'partner', 'friend', 'sister', 'colleague', 'child', 'self', 'other']);
 const occasions = z.enum(['birthday', 'mothers_day', 'valentine', 'wedding', 'eid_fitr', 'eid_adha', 'ramadan', 'graduation', 'thanks', 'self']);
@@ -257,28 +257,24 @@ export const seasonalThemePayload = z.strictObject({
   slider: advisory(2000).optional(),
 });
 
+export const socialMedia = z
+  .array(httpsUrl)
+  .max(10)
+  .describe('Public HTTPS image (JPEG/PNG) or video (.mp4/.mov) URLs the platform downloads, e.g. product images from get_product_images. Instagram and TikTok need at least one.');
+
 export const socialContentPayload = z.strictObject({
-  platform,
-  format: z.enum(['post', 'story', 'reel', 'carousel', 'video']),
-  caption: localized(2200),
+  platform: socialPlatform,
+  format: z
+    .enum(['post', 'story', 'reel', 'carousel', 'video'])
+    .describe('instagram: post | carousel (2-10 media) | reel (1 video) | story (1 media). facebook: post | video. tiktok: video (1 video) | post (photos).'),
+  caption: localized(2200).describe('Post text per locale ({ar, en}); every given locale is published, ar first.'),
   hashtags: z.array(z.string().max(60)).max(30).optional(),
   cta: z.string().max(200).optional(),
-  media_brief: z.string().max(2000).optional(),
+  link: httpsUrl.optional().describe('Facebook text posts only: link preview, e.g. the product page.'),
+  media: socialMedia.optional(),
+  media_brief: z.string().max(2000).optional().describe('Note for the reviewer about the visuals.'),
   campaign: z.string().max(120).optional(),
-  suggested_publish_at: dateTime.optional(),
-  canva_url: canvaUrl.optional(),
-});
-
-export const mediaAssetPayload = z.strictObject({
-  asset_kind: z.enum(['image', 'video']),
-  brief: z.string().min(1).max(3000),
-  title: localized(200).optional(),
-  platform: platform.optional(),
-  aspect_ratio: z.enum(['1:1', '4:5', '9:16', '16:9']).optional(),
-  duration_seconds: z.number().int().min(1).max(600).optional(),
-  purpose: z.string().max(500).optional(),
-  tags: z.array(z.string().max(60)).max(20).optional(),
-  canva_url: canvaUrl.optional(),
+  suggested_publish_at: dateTime.optional().describe('Publish time once approved; empty or past = right after approval.'),
 });
 
 /** Fields shared by every create_*_suggestion tool. `source` and `source_meta.tool` are set by the server. */
@@ -295,86 +291,3 @@ export const suggestionCommon = {
   force_reason: z.string().min(10).max(500).optional().describe('Only to re-create a suggestion rejected in the last 30 days; say what changed.'),
   draft: z.boolean().optional().describe('true = keep as a draft until submit_suggestion_for_review is called.'),
 };
-
-const objective = z.enum(['OUTCOME_AWARENESS', 'OUTCOME_TRAFFIC', 'OUTCOME_ENGAGEMENT', 'OUTCOME_LEADS', 'OUTCOME_SALES']);
-const cta = z.enum(['SHOP_NOW', 'LEARN_MORE', 'ORDER_NOW', 'BUY_NOW', 'GET_OFFER', 'CONTACT_US', 'SEND_WHATSAPP_MESSAGE', 'SIGN_UP']);
-const optimizationGoal = z.enum(['REACH', 'IMPRESSIONS', 'LINK_CLICKS', 'LANDING_PAGE_VIEWS', 'POST_ENGAGEMENT', 'OFFSITE_CONVERSIONS']);
-
-/** Optional draft fields (identical for create and update). */
-const metaDraftOptional = {
-  end_at: z.string().max(40).nullable().optional().describe('Required for a lifetime budget; after start_at.'),
-  currency: z.string().regex(/^[A-Za-z]{3}$/).nullable().optional(),
-  audience: z
-    .strictObject({
-      description: z.string().max(1000).nullable().optional(),
-      age_min: z.number().int().min(13).max(65).nullable().optional(),
-      age_max: z.number().int().min(13).max(65).nullable().optional(),
-      genders: z.enum(['all', 'male', 'female']).nullable().optional(),
-      interests: z.array(z.string().max(100)).max(25).nullable().optional(),
-    })
-    .nullable()
-    .optional(),
-  locations: z
-    .strictObject({
-      countries: z.array(z.string().regex(/^[A-Za-z]{2}$/)).max(25).nullable().optional(),
-      cities: z.array(z.string().max(100)).max(50).nullable().optional(),
-    })
-    .nullable()
-    .optional(),
-  placements: z
-    .strictObject({
-      automatic: z.boolean().nullable().optional(),
-      publisher_platforms: z.array(z.enum(['facebook', 'instagram', 'messenger', 'audience_network'])).nullable().optional(),
-      facebook_positions: z.array(z.enum(['feed', 'story', 'facebook_reels', 'marketplace', 'video_feeds', 'search'])).nullable().optional(),
-      instagram_positions: z.array(z.enum(['stream', 'story', 'reels'])).nullable().optional(),
-    })
-    .nullable()
-    .optional(),
-  creative: z
-    .strictObject({
-      asset_ids: z.array(id).max(10).nullable().optional().describe('Library asset ids, see list_social_media_assets.'),
-      canva_url: canvaUrl.nullable().optional(),
-      notes: z.string().max(2000).nullable().optional(),
-    })
-    .nullable()
-    .optional(),
-  landing_url: internalUrl.nullable().optional(),
-  optimization_goal: optimizationGoal.nullable().optional(),
-  expected_kpis: z.record(z.string(), z.union([z.string().max(200), z.number(), z.boolean(), z.null()])).nullable().optional(),
-  risks: z.string().max(3000).nullable().optional(),
-  assumptions: z.string().max(3000).nullable().optional(),
-};
-
-const metaCopy = z.strictObject({
-  primary_text: z.string().max(2000),
-  headline: z.string().max(255).nullable().optional(),
-  description: z.string().max(255).nullable().optional(),
-});
-
-export const metaDraftCreate = {
-  name: z.string().min(3).max(200),
-  objective,
-  product_ids: z.array(id).min(1).max(20),
-  budget_type: z.enum(['daily', 'lifetime']),
-  budget_amount: z.number().min(1).max(10000000),
-  start_at: z.string().min(4).max(40),
-  copy: metaCopy,
-  cta,
-  ...metaDraftOptional,
-};
-
-export const metaDraftUpdate = {
-  name: metaDraftCreate.name.optional(),
-  objective: objective.optional(),
-  product_ids: metaDraftCreate.product_ids.optional(),
-  budget_type: metaDraftCreate.budget_type.optional(),
-  budget_amount: metaDraftCreate.budget_amount.optional(),
-  start_at: metaDraftCreate.start_at.optional(),
-  copy: metaCopy.partial().optional(),
-  cta: cta.optional(),
-  ...metaDraftOptional,
-};
-
-export const metaDatePreset = z.enum(['today', 'yesterday', 'last_7d', 'last_14d', 'last_30d', 'last_90d', 'this_month', 'last_month', 'maximum']);
-export const metaObjectId = z.string().regex(/^\d{1,30}$/);
-export const metaCursor = z.string().max(200).regex(/^[A-Za-z0-9_\-=]+$/);

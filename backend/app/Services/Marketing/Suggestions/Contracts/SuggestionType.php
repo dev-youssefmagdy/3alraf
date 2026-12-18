@@ -55,7 +55,7 @@ interface SuggestionType
     /** Extra permission needed to approve / apply (besides ai_suggestions.approve / .apply), e.g. ai_seo.approve. */
     public function approvePermission(): ?string;
 
-    /** False for schema-only types whose handler arrives later (P6: social_content, media_asset). */
+    /** False for schema-only types whose handler arrives later (none today). */
     public function applicable(): bool;
 
     /** Apply-time options shown on the apply form: name => ['kind' => 'bool', 'label' => lang key]. */

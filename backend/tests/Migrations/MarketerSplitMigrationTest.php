@@ -72,7 +72,7 @@ it('moves marketing admins and their history to marketers and back', function ()
 it('rolls back to admin ids', function () {
     $this->migration->down();
     $staff = Admin::create(['name' => 'Mona', 'email' => 'mona@egy.test', 'phone' => '201099999999', 'password' => 'password', 'is_active' => true]);
-    $staff->givePermissionTo(Permission::findOrCreate('ai_media.view', 'admin'));
+    $staff->givePermissionTo(Permission::findOrCreate('ai_suggestions.view', 'admin'));
     $sid = DB::table('marketing_suggestions')->insertGetId([
         'type' => 'product', 'title' => 'S', 'payload' => '{}', 'content_hash' => str_repeat('b', 64), 'version' => 1, 'status' => 'pending', 'source' => 'manual',
         'created_by_admin_id' => $staff->id, 'created_at' => now(), 'updated_at' => now(),

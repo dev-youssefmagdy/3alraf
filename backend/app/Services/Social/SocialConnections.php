@@ -1,0 +1,172 @@
+<?php
+
+namespace App\Services\Social;
+
+use App\Models\SocialAccount;
+use Illuminate\Http\Client\Response;
+use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Str;
+
+/**
+ * Connect, test, refresh and disconnect the three accounts. Every token is checked against the platform BEFORE it is saved, so a saved
+ * account is a working account. Meta: a long-lived (System User) token + Page id; Instagram reuses the Facebook token unless its own is given.
+ * TikTok: OAuth (Login Kit) with the app's client key / secret; access tokens last 24 h and are refreshed from the refresh token.
+ */
+class SocialConnections
+{
+    public function graph(string $path, array $query = [], string $method = 'get', ?string $token = null): array
+    {
+        $url = config('social.graph_url').'/'.config('social.graph_version').'/'.ltrim($path, '/');
+        $req = Http::timeout(config('social.timeout'))->acceptJson()->withToken((string) $token);
+        $r = $method === 'post' ? $req->asForm()->post($url, $query) : $req->get($url, $query);
+
+        return $this->json($r, 'Meta');
+    }
+
+    /** Facebook Page: verifies the token can see the Page, keeps the Page token when Meta returns one, finds the linked Instagram account. */
+    public function connectFacebook(string $pageId, string $token, ?int $by): SocialAccount
+    {
+        $page = $this->graph($pageId, ['fields' => 'id,name,access_token,instagram_business_account{id,username}'], token: $token);
+        $acc = SocialAccount::for('facebook');
+        $acc->fill(['status' => 'connected', 'account_id' => (string) $page['id'], 'account_name' => $page['name'] ?? null, 'connected_by' => $by,
+            'credentials' => ['access_token' => $page['access_token'] ?? $token, 'user_token' => $token],
+            'settings' => ['instagram_user_id' => $page['instagram_business_account']['id'] ?? null, 'instagram_username' => $page['instagram_business_account']['username'] ?? null],
+            'token_expires_at' => null, 'last_checked_at' => now(), 'last_error' => null])->save();
+
+        return $acc;
+    }
+
+    /** Instagram professional account linked to the Page. Id and token default to what the Facebook connection found. */
+    public function connectInstagram(?string $igUserId, ?string $token, ?int $by): SocialAccount
+    {
+        $fb = SocialAccount::for('facebook');
+        $token = $token ?: $fb->credential('user_token') ?: $fb->credential('access_token');
+        $igUserId = $igUserId ?: $fb->setting('instagram_user_id');
+        if (! $token || ! $igUserId) {
+            throw new SocialException(__('marketing.social.errors.instagram_needs_facebook'));
+        }
+        $ig = $this->graph($igUserId, ['fields' => 'id,username,name'], token: $token);
+        $acc = SocialAccount::for('instagram');
+        $acc->fill(['status' => 'connected', 'account_id' => (string) $ig['id'], 'account_name' => '@'.($ig['username'] ?? $ig['id']), 'connected_by' => $by,
+            'credentials' => ['access_token' => $token], 'settings' => [], 'token_expires_at' => null, 'last_checked_at' => now(), 'last_error' => null])->save();
+
+        return $acc;
+    }
+
+    /** Step 1 of TikTok OAuth: store the app keys (encrypted), return the TikTok consent URL with a one-time state. */
+    public function tiktokAuthorizeUrl(string $clientKey, string $clientSecret, array $settings, string $redirect): string
+    {
+        $state = Str::random(40);
+        $acc = SocialAccount::for('tiktok');
+        $acc->fill(['credentials' => [...($acc->credentials ?? []), 'client_key' => $clientKey, 'client_secret' => $clientSecret, 'state' => $state],
+            'settings' => $settings, 'status' => $acc->status ?: 'disconnected'])->save();
+
+        return config('social.tiktok_auth_url').'?'.http_build_query(['client_key' => $clientKey, 'scope' => config('social.tiktok_scopes'),
+            'response_type' => 'code', 'redirect_uri' => $redirect, 'state' => $state]);
+    }
+
+    /** Step 2: the callback exchanges the code for tokens (state must match, one use). */
+    public function tiktokCallback(string $code, string $state, string $redirect, ?int $by): SocialAccount
+    {
+        $acc = SocialAccount::for('tiktok');
+        $c = $acc->credentials ?? [];
+        if (! $acc->exists || ! isset($c['state']) || ! hash_equals($c['state'], $state)) {
+            throw new SocialException(__('marketing.social.errors.bad_state'));
+        }
+        unset($c['state']);
+        $acc->credentials = $c;
+        $acc->save();
+        $t = $this->tiktokToken(['client_key' => $c['client_key'], 'client_secret' => $c['client_secret'], 'code' => $code, 'grant_type' => 'authorization_code', 'redirect_uri' => $redirect]);
+        $this->storeTiktokToken($acc, $t, $by);
+
+        return $this->testTiktok($acc);
+    }
+
+    public function test(SocialAccount $acc): SocialAccount
+    {
+        try {
+            match ($acc->platform) {
+                'facebook' => $this->graph($acc->account_id, ['fields' => 'id,name'], token: $acc->credential('access_token')),
+                'instagram' => $this->graph($acc->account_id, ['fields' => 'id,username'], token: $acc->credential('access_token')),
+                'tiktok' => $this->testTiktok($acc),
+            };
+            $acc->fill(['status' => 'connected', 'last_error' => null]);
+        } catch (SocialException $e) {
+            $acc->fill(['status' => 'error', 'last_error' => $e->getMessage()]);
+        }
+        $acc->last_checked_at = now();
+        $acc->save();
+
+        return $acc;
+    }
+
+    public function disconnect(SocialAccount $acc): void
+    {
+        $acc->fill(['status' => 'disconnected', 'credentials' => null, 'token_expires_at' => null, 'last_error' => null])->save();
+    }
+
+    /** A valid TikTok access token, refreshed when it expires in the next 5 minutes. */
+    public function tiktokAccessToken(SocialAccount $acc): string
+    {
+        if ($acc->token_expires_at && $acc->token_expires_at->lte(now()->addMinutes(5))) {
+            $c = $acc->credentials ?? [];
+            $t = $this->tiktokToken(['client_key' => $c['client_key'] ?? '', 'client_secret' => $c['client_secret'] ?? '', 'grant_type' => 'refresh_token', 'refresh_token' => $c['refresh_token'] ?? '']);
+            $this->storeTiktokToken($acc, $t, $acc->connected_by);
+        }
+
+        return (string) $acc->credential('access_token');
+    }
+
+    public function tiktok(string $path, array $body, SocialAccount $acc): array
+    {
+        $r = Http::timeout(config('social.timeout'))->acceptJson()->withToken($this->tiktokAccessToken($acc))->asJson()
+            ->post(config('social.tiktok_url').'/'.ltrim($path, '/'), (object) $body);
+        $j = $this->json($r, 'TikTok');
+        if (($j['error']['code'] ?? 'ok') !== 'ok') {
+            throw new SocialException('TikTok: '.($j['error']['message'] ?? $j['error']['code']));
+        }
+
+        return $j['data'] ?? [];
+    }
+
+    private function testTiktok(SocialAccount $acc): SocialAccount
+    {
+        $r = Http::timeout(config('social.timeout'))->acceptJson()->withToken($this->tiktokAccessToken($acc))
+            ->get(config('social.tiktok_url').'/v2/user/info/', ['fields' => 'open_id,display_name']);
+        $u = $this->json($r, 'TikTok')['data']['user'] ?? [];
+        $acc->fill(['status' => 'connected', 'account_id' => $u['open_id'] ?? $acc->account_id, 'account_name' => $u['display_name'] ?? $acc->account_name,
+            'last_checked_at' => now(), 'last_error' => null])->save();
+
+        return $acc;
+    }
+
+    private function tiktokToken(array $form): array
+    {
+        $r = Http::timeout(config('social.timeout'))->asForm()->acceptJson()->post(config('social.tiktok_url').'/v2/oauth/token/', $form);
+        $j = $this->json($r, 'TikTok');
+        if (empty($j['access_token'])) {
+            throw new SocialException('TikTok: '.($j['error_description'] ?? $j['error'] ?? 'no access token'));
+        }
+
+        return $j;
+    }
+
+    private function storeTiktokToken(SocialAccount $acc, array $t, ?int $by): void
+    {
+        $acc->fill(['status' => 'connected', 'account_id' => $t['open_id'] ?? $acc->account_id, 'connected_by' => $by,
+            'credentials' => [...($acc->credentials ?? []), 'access_token' => $t['access_token'], 'refresh_token' => $t['refresh_token'] ?? $acc->credential('refresh_token')],
+            'token_expires_at' => now()->addSeconds((int) ($t['expires_in'] ?? 86400))])->save();
+    }
+
+    /** JSON body or a SocialException carrying the platform's own error text (tokens are never part of it). */
+    private function json(Response $r, string $who): array
+    {
+        $j = (array) $r->json();
+        if ($r->failed() || isset($j['error']['message']) && $who === 'Meta') {
+            $msg = $j['error']['message'] ?? $j['error_description'] ?? $j['error']['code'] ?? ('HTTP '.$r->status());
+            throw new SocialException($who.': '.(is_string($msg) ? $msg : json_encode($msg)));
+        }
+
+        return $j;
+    }
+}

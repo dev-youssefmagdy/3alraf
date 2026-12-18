@@ -26,7 +26,7 @@ beforeEach(function () {
     $this->engine = app(SuggestionEngine::class);
     $token = fn (array $scopes) => app(MarketingTokenService::class)->create(new MarketingTokenData('t', $scopes, null, null))[1];
     $this->writer = $token(['marketing:read', SuggestionScopes::for('product_update')]);
-    $this->mediaOnly = $token(['media:write']);
+    $this->mediaOnly = $token(['marketing:read']);
     $this->product = listProduct(Product::create(['type' => 'variable', 'name' => ['en' => 'Liner', 'ar' => 'قلم كحل'], 'description' => ['en' => 'x'], 'slug' => 'liner', 'sku' => 'RB-1',
         'barcode' => app(BarcodeService::class)->generateUnique()]), ['price' => '75', 'cost' => '42', 'is_active' => true]);
     $mk = fn (string $sku) => $this->product->variants()->create(['combination_hash' => $sku, 'sku' => $sku, 'barcode' => app(BarcodeService::class)->generateUnique(), 'is_active' => true, 'price' => 75, 'cost' => 42]);
@@ -91,8 +91,9 @@ it('refuses foreign variants, non-images, empty calls and the wrong scope', func
 });
 
 it('grants existing marketers every marketer permission and media:write tokens the product_update scope', function () {
-    $plain = makeMarketer(['ai_media.view'], null, 'plain@egy.test');
-    $studio = app(MarketingTokenService::class)->create(new MarketingTokenData('studio', ['media:write'], null, null))[0];
+    $plain = makeMarketer(['ai_suggestions.view'], null, 'plain@egy.test');
+    $studio = app(MarketingTokenService::class)->create(new MarketingTokenData('studio', ['marketing:read'], null, null))[0];
+    $studio->forceFill(['scopes' => ['media:write']])->save();   // scope of the removed studio upload, as old tokens still held it
     $readOnly = app(MarketingTokenService::class)->create(new MarketingTokenData('reader', ['marketing:read'], null, null))[0];
     (require database_path('migrations/2027_01_24_000000_grant_image_suggestion_permissions.php'))->up();
     expect($plain->fresh()->can('ai_products.approve'))->toBeTrue()->and($plain->fresh()->can('ai_suggestions.apply'))->toBeTrue()

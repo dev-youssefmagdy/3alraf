@@ -20,12 +20,8 @@ return [
         'suggestions:write:blog' => ['enabled' => true],
         'suggestions:write:seasonal_theme' => ['enabled' => true],
         'suggestions:write:social_content' => ['enabled' => true],
-        'suggestions:write:media_asset' => ['enabled' => true],
         'suggestions:write:category' => ['enabled' => true],      // category name / description / image (opt-in on existing tokens)
         'suggestions:write:product_update' => ['enabled' => true],   // existing product: catalog wording, brand, categories, status, prices, images (opt-in on existing tokens)
-        'meta:read' => ['enabled' => true],         // P6: Meta ad accounts / campaigns / ad sets / ads / insights (cached reads) + campaign drafts (read)
-        'meta:draft' => ['enabled' => true],        // P6: create / edit own Meta campaign drafts, submit for approval (never approve / publish)
-        'media:write' => ['enabled' => true],       // upload ONE generated image / video into a product's PRIVATE social library as pending review (never approve / publish); opt-in
         'embeddings:write' => ['enabled' => true],  // queue MISSING image-search embeddings (internal index only; never recomputes, no store content)
     ],
 
@@ -70,20 +66,6 @@ return [
         'theme_preview_minutes' => 60,        // signed storefront preview link lifetime
         'source_data_max_bytes' => 20000,     // max size of source_data (references the AI used) per suggestion
         'per_page_max' => 100,
-    ],
-
-    // Private product social-media library (P6, MCP.md §21; docs/marketing/SOCIAL_MEDIA_LIBRARY.md). Files live on media.private_disk only.
-    'media' => [
-        'dir' => 'social-media',                         // root folder on the private disk
-        'image_max_kb' => (int) env('SOCIAL_MEDIA_IMAGE_MAX_KB', 15360),   // 15 MB
-        'video_max_kb' => (int) env('SOCIAL_MEDIA_VIDEO_MAX_KB', 204800),  // 200 MB (PHP upload_max_filesize / post_max_size must allow it)
-        'image_mimes' => ['image/jpeg', 'image/png', 'image/webp'],
-        'video_mimes' => ['video/mp4', 'video/webm', 'video/quicktime'],
-        'max_dimension' => 10000,                        // px, images
-        'min_dimension' => 50,
-        'thumb_px' => 480,
-        'signed_preview_minutes' => 10,                  // API preview URL lifetime
-        'per_page' => 24,
     ],
 
     // Apply runs inside the web request: its own PHP time limit (seconds), above FPM's 30 s default.

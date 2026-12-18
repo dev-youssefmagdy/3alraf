@@ -9,7 +9,6 @@ const FORBIDDEN = /approv|reject|appl(y|ied|ication)|roll_?back|publish|activat/
 /** Names that match FORBIDDEN but do not perform the action. Additions here need a human reason. */
 const ALLOWLIST: Record<string, string> = {
   get_suggestion_application_result: 'read-only report of what a person applied',
-  submit_campaign_for_approval: 'hands the draft to a person; does not approve',
 };
 
 describe('tool registry', () => {
@@ -30,14 +29,14 @@ describe('tool registry', () => {
     const tools = await list();
     expect(tools.map((t) => t.name).sort()).toEqual(ALL_TOOLS.map((t) => t.name).sort());
     expect(new Set(tools.map((t) => t.name)).size).toBe(tools.length);
-    expect(tools.length).toBe(85);
+    expect(tools.length).toBe(69);
     for (const t of tools) expect(t.inputSchema.type).toBe('object');
   });
 
   it('pairs every create_*_suggestion tool with a typed update_*_suggestion tool', async () => {
     const names = (await list()).map((t) => t.name);
     const creates = names.filter((n) => /^create_.*_suggestion$/.test(n));
-    expect(creates.length).toBe(12);
+    expect(creates.length).toBe(11);
     for (const c of creates) expect(names).toContain(c.replace(/^create_/, 'update_'));
   });
 
