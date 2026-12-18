@@ -221,10 +221,12 @@ class MarketingCatalogService
         $counts = DB::table('category_product as cp')->join('products as p', 'p.id', '=', 'cp.product_id')->whereNull('p.deleted_at')->where('p.is_active', true)
             ->selectRaw('cp.category_id, COUNT(*) c')->groupBy('cp.category_id')->pluck('c', 'category_id');
         $page = Category::query()->orderBy('depth')->orderBy('sort_order')->orderBy('id')->paginate($q->perPage, ['*'], 'page', $q->page);
+        $qr = $this->qrCodes(Category::class, $page->getCollection()->modelKeys());
         $page->setCollection($page->getCollection()->map(fn (Category $c) => [
             'id' => $c->id, 'parent_id' => $c->parent_id, 'depth' => (int) $c->depth, 'path' => $c->path, 'slug' => $c->slug, 'name' => StoreText::names($c),
             'description' => StoreText::names($c, 'description', 500), 'active' => (bool) $c->is_active, 'image' => $c->image_url,
             'active_products' => (int) ($counts[$c->id] ?? 0), 'url' => $this->url('storefront.category.show', ['slug' => $c->slug]),
+            'qr' => $qr[$c->id] ?? null,
         ]));
 
         return $page;

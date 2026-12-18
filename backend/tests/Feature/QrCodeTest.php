@@ -1,16 +1,17 @@
 <?php
 
 use App\Enums\AffiliateStatus;
+use App\Models\Admin;
 use App\Models\Affiliate;
 use App\Models\Attribute;
+use App\Models\Category;
 use App\Models\Product;
 use App\Models\ProductVariant;
 use App\Models\QrCode;
-use App\Models\Admin;
 use App\Services\Affiliates\AffiliateService;
+use App\Services\CatalogService;
 use App\Services\Qr\QrCodeManager;
 use App\Services\QrCodeService;
-use App\Services\CatalogService;
 use Database\Seeders\FoundationSeeder;
 use Illuminate\Support\Facades\Storage;
 
@@ -43,7 +44,13 @@ it('builds a high-correction PNG with the centred logo that is a valid, larger-t
     expect(substr($png, 0, 8))->toBe("\x89PNG\r\n\x1a\n")->and(imagesx($img))->toBe(600)->and(imagesy($img))->toBe(600);
     // the centre shows the configured logo (config qr.logo_path), not the plain QR modules
     $logoPath = config('qr.logo_path');
-    $plain = (function () use ($logoPath) { config(['qr.logo_path' => '/nope']); $p = app(QrCodeService::class)->png('/ar/product/x'); config(['qr.logo_path' => $logoPath]); return $p; })();
+    $plain = (function () use ($logoPath) {
+        config(['qr.logo_path' => '/nope']);
+        $p = app(QrCodeService::class)->png('/ar/product/x');
+        config(['qr.logo_path' => $logoPath]);
+
+        return $p;
+    })();
     $centre = fn (string $bytes) => array_sum(array_map(fn ($xy) => imagecolorat(imagecreatefromstring($bytes), $xy[0], $xy[1]), [[300, 300], [290, 290], [310, 310], [300, 280], [280, 300]]));
     expect(strlen($png))->not->toBe(strlen($plain))->and($centre($png))->not->toBe($centre($plain));
     // a missing logo degrades to the plain code instead of failing
@@ -136,15 +143,15 @@ it('generates codes through the real flows: bulk enable, listing update, affilia
     expect(QrCode::where('owner_id', $tp->id)->whereNull('affiliate_id')->count())->toBe(1)->and(QrCode::where('affiliate_id', $this->aff->id)->count())->toBe(1);
 
     // deactivating the listing removes its codes
-    $this->putJson("{$this->t}/products/{$tp->id}", ['type' => 'simple', 'name' => ['ar' => 'بسيط'], 'sku' => $tp->sku, 'slug' => $tp->slug, 'category_ids' => [\App\Models\Category::firstOrCreate(['slug' => 'c'], ['name' => ['ar' => 'c'], 'path' => '1', 'depth' => 0])->id], 'price' => '10', 'cost' => '5', 'is_active' => 0])->assertOk();
+    $this->putJson("{$this->t}/products/{$tp->id}", ['type' => 'simple', 'name' => ['ar' => 'بسيط'], 'sku' => $tp->sku, 'slug' => $tp->slug, 'category_ids' => [Category::firstOrCreate(['slug' => 'c'], ['name' => ['ar' => 'c'], 'path' => '1', 'depth' => 0])->id], 'price' => '10', 'cost' => '5', 'is_active' => 0])->assertOk();
     expect(QrCode::count())->toBe(0);
-    $this->putJson("{$this->t}/products/{$tp->id}", ['type' => 'simple', 'name' => ['ar' => 'بسيط'], 'sku' => $tp->sku, 'slug' => $tp->slug, 'category_ids' => [\App\Models\Category::firstOrCreate(['slug' => 'c'], ['name' => ['ar' => 'c'], 'path' => '1', 'depth' => 0])->id], 'price' => '10', 'cost' => '5', 'is_active' => 1])->assertOk();
+    $this->putJson("{$this->t}/products/{$tp->id}", ['type' => 'simple', 'name' => ['ar' => 'بسيط'], 'sku' => $tp->sku, 'slug' => $tp->slug, 'category_ids' => [Category::firstOrCreate(['slug' => 'c'], ['name' => ['ar' => 'c'], 'path' => '1', 'depth' => 0])->id], 'price' => '10', 'cost' => '5', 'is_active' => 1])->assertOk();
     expect(QrCode::count())->toBe(2);
 
     // a product slug change refreshes its codes (queued job, sync in tests)
     $old = QrCode::pluck('path')->all();
-    $cat = \App\Models\Category::firstOrCreate(['slug' => 'c'], ['name' => ['ar' => 'c'], 'path' => '1', 'depth' => 0]);
-    $this->actingAs(\App\Models\Admin::first(), 'admin');
+    $cat = Category::firstOrCreate(['slug' => 'c'], ['name' => ['ar' => 'c'], 'path' => '1', 'depth' => 0]);
+    $this->actingAs(Admin::first(), 'admin');
     $this->putJson('/admin/products/'.$this->simple->id, ['type' => 'simple', 'name' => ['ar' => 'بسيط'], 'slug' => 'qr-slug-2', 'sku' => 'QS', 'category_ids' => [$cat->id], 'is_active' => 1, 'price' => '10', 'cost' => '5'])->assertOk();
     expect(QrCode::pluck('url')->all())->each->toContain('qr-slug-2');
     foreach ($old as $p) {
@@ -232,4 +239,25 @@ it('keeps a soft-deleted catalogue product codes and the storefront preselects ?
 
     $js = file_get_contents(resource_path('js/lib/storefront.js'));
     expect($js)->toContain("get('variant')");
+});
+
+it('gives an active category a QR code that opens its page, follows a slug change, and removes it when the category is hidden', function () {
+    $cat = Category::create(['name' => ['ar' => 'مكياج'], 'slug' => 'makeup', 'path' => '', 'depth' => 0, 'is_active' => true]);
+    $m = app(QrCodeManager::class);
+
+    $qr = $m->syncCategory($cat);
+    expect($qr->url)->toBe(($this->url)('/ar/category/makeup'))->and($this->media->exists($qr->path))->toBeTrue()
+        ->and($m->syncCategory($cat)->path)->toBe($qr->path);   // idempotent
+
+    $cat->update(['slug' => 'make-up']);
+    $new = $m->syncCategory($cat);
+    expect($new->url)->toBe(($this->url)('/ar/category/make-up'))->and($this->media->exists($qr->path))->toBeFalse()
+        ->and(QrCode::where('owner_type', Category::class)->count())->toBe(1);
+
+    $cat->update(['is_active' => false]);
+    expect($m->syncCategory($cat))->toBeNull()->and($this->media->exists($new->path))->toBeFalse()->and(QrCode::where('owner_type', Category::class)->count())->toBe(0);
+
+    $cat->update(['is_active' => true]);
+    $this->artisan('qr:rebuild')->assertSuccessful();
+    expect(QrCode::where('owner_type', Category::class)->where('owner_id', $cat->id)->exists())->toBeTrue();
 });

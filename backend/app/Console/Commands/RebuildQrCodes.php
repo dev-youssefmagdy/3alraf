@@ -3,6 +3,7 @@
 namespace App\Console\Commands;
 
 use App\Models\Bundle;
+use App\Models\Category;
 use App\Models\Product;
 use App\Models\QrCode;
 use App\Services\Qr\QrCodeManager;
@@ -12,7 +13,7 @@ class RebuildQrCodes extends Command
 {
     protected $signature = 'qr:rebuild {--force : regenerate even when the URL is unchanged}';
 
-    protected $description = 'Backfill / repair the stored QR PNGs (product, variant, affiliate x product/variant, bundle) so every code points at the current storefront URL. Idempotent.';
+    protected $description = 'Backfill / repair the stored QR PNGs (product, variant, affiliate x product/variant, bundle, category) so every code points at the current storefront URL. Idempotent.';
 
     public function handle(QrCodeManager $manager): int
     {
@@ -24,6 +25,7 @@ class RebuildQrCodes extends Command
             $n++;
         });
         Bundle::query()->orderBy('id')->each(fn ($b) => $manager->syncBundle($b, $force));
+        Category::query()->orderBy('id')->each(fn ($c) => $manager->syncCategory($c, $force));
         $this->info("{$n} products synced, ".QrCode::query()->count().' QR codes stored.');
 
         return self::SUCCESS;

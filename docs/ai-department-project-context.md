@@ -64,11 +64,16 @@ This is a house rule from the owner and applies to every image and video made fo
 
 - **The media contains the QR code of the item it promotes.** A post about a product carries that product's QR code; a post about a category, bundle, offer or blog post carries that item's QR code. Use the store's own QR code for the item (the store generates them with the logo in the centre and they point at the item's page). Never draw a QR code with an image model and never make one that points anywhere else: a generated "QR" does not scan.
 - **The post text contains the same link.** Put the item's page URL (the `url` the catalog tools return, for example `https://3alraf.com/ar/product/...`) in the caption. On Facebook text posts also set it as the `link`. Instagram and TikTok captions do not make links clickable, which is exactly why the QR code has to be in the picture.
-- **One item, one code.** If a post shows several products, use the QR code of the thing the post sells: the bundle, the category or the offer page, not a row of codes.
+- **One item, one code.** If a post shows several products, use the QR code of the thing the post sells: the bundle or the category, not a row of codes.
 - **Keep it scannable.** Place the code in a corner on a plain light background with a clear margin, at least about a fifth of the image width, and do not let text, the logo or the product overlap it. In a video, keep it on screen for at least the last 3 seconds; a code that flashes by cannot be scanned.
 - **Check before saving the post.** The QR code and the caption link must lead to the same page, and the item must be active and in stock.
 
-If the tools in front of you offer no way to get an item's QR code or to place it on the media, do not skip the rule silently and do not improvise a code: tell the owner what is missing and save nothing until he decides.
+How the tools support this:
+
+- Every sellable product, every active variant, every bundle and every active category has a QR code that the store generated and keeps up to date. Product codes open the product page, variant codes open the same page with that variant selected, bundle and category codes open their own pages.
+- `get_product_details` returns `qr` for the product and for each variant, `get_bundles` returns it for each bundle and `get_categories` for each category: `qr.image` is the stored QR picture and `qr.url` is the page it opens. Use `qr.url` as the link in the caption.
+- A creative job that has a `product_id` and runs through FFmpeg (a `preset` job: image or video) gets that product's QR code placed in the bottom-left corner automatically. So always pass `product_id`, and finish every product visual with an FFmpeg job, including images that came out of a ComfyUI workflow.
+- Only the product's code is placed automatically. For a post about one variant, a bundle or a category the code exists but the job cannot place it yet, and offers and blog posts have no code. In those cases, and whenever `qr` comes back empty (for example a hidden category or an unlisted product), do not skip the rule silently and do not improvise a code: tell the owner what is missing and save nothing until he decides.
 
 ## Creative studio: images and video
 

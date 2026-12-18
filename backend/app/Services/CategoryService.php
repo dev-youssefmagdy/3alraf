@@ -5,19 +5,22 @@ namespace App\Services;
 use App\DTOs\CategoryData;
 use App\Models\Category;
 use App\Repositories\Contracts\CategoryRepositoryInterface;
+use App\Services\Qr\QrCodeManager;
 use App\Support\Slug;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
 class CategoryService
 {
-    public function __construct(private CategoryRepositoryInterface $categories, private ImageUploadService $images) {}
+    public function __construct(private CategoryRepositoryInterface $categories, private ImageUploadService $images, private QrCodeManager $qr) {}
 
     public function create(CategoryData $dto): Category
     {
         return DB::transaction(function () use ($dto) {
             $cat = $this->categories->create($this->payload($dto) + ['path' => '', 'depth' => 0]);
             $this->place($cat, $dto->parentId);
+            DB::afterCommit(fn () => $this->qr->syncCategory($cat->refresh()));
 
             return $cat->refresh();
         });
@@ -32,6 +35,7 @@ class CategoryService
                 $this->place($cat, $dto->parentId);
                 $this->rebaseDescendants($cat, $oldPath);
             }
+            DB::afterCommit(fn () => $this->qr->syncCategory($cat->refresh()));
 
             return $cat->refresh();
         });
@@ -45,12 +49,13 @@ class CategoryService
         $this->images->deletePath($category->image);
         $this->categories->update($category, ['image' => null]);
         $this->categories->delete($category);
+        $this->qr->deleteForCategory($category);
     }
 
     /**
      * Store a new image for the category WITHOUT deleting the previous file (marketing suggestions keep it for rollback). Returns the old path.
      */
-    public function replaceImage(Category $category, \Illuminate\Http\UploadedFile $file): ?string
+    public function replaceImage(Category $category, UploadedFile $file): ?string
     {
         $old = $category->image;
         $this->categories->update($category, ['image' => $this->images->store($file, 'categories')['path']]);

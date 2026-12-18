@@ -6,15 +6,16 @@ use App\Enums\AffiliateStatus;
 use App\Jobs\SyncQrCodesJob;
 use App\Models\Affiliate;
 use App\Models\Bundle;
-use App\Models\QrCode;
+use App\Models\Category;
 use App\Models\Product;
 use App\Models\ProductVariant;
+use App\Models\QrCode;
 use App\Repositories\Contracts\QrCodeRepositoryInterface;
 use App\Services\ImageUploadService;
 use App\Services\QrCodeService;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\DB;
 
 /**
  * Keeps the stored QR PNGs (media disk) in step with the catalogue:
@@ -126,6 +127,25 @@ class QrCodeManager
     public function bundleCode(Bundle $bundle): ?QrCode
     {
         return $this->codes->findFor($bundle, null);
+    }
+
+    // ------------------------------------------------------------------ categories
+
+    /** Category code right after save (idempotent): opens the category page. A hidden or trashed category has none. */
+    public function syncCategory(Category $category, bool $force = false): ?QrCode
+    {
+        if ($category->trashed() || ! $category->is_active || ! $category->slug) {
+            $this->deleteForCategory($category);
+
+            return null;
+        }
+
+        return $this->writePage($category, url('/'.setting('default_locale', config('app.locale')).'/category/'.$category->slug), $this->codes->findFor($category, null), $force);
+    }
+
+    public function deleteForCategory(Category $category): void
+    {
+        $this->codes->query()->where('owner_type', Category::class)->where('owner_id', $category->id)->get()->each(fn ($q) => $this->remove($q));
     }
 
     // ------------------------------------------------------------------ manual regenerate
@@ -330,7 +350,12 @@ class QrCodeManager
 
     private function writeBundle(Bundle $bundle, ?QrCode $current, bool $force = false): QrCode
     {
-        $url = url('/'.setting('default_locale', config('app.locale')).'/bundle/'.$bundle->slug);
+        return $this->writePage($bundle, url('/'.setting('default_locale', config('app.locale')).'/bundle/'.$bundle->slug), $current, $force);
+    }
+
+    /** The plain code of an item that has one storefront page (bundle, category). */
+    private function writePage(Model $bundle, string $url, ?QrCode $current, bool $force = false): QrCode
+    {
         $hash = sha1($url);
         $disk = ImageUploadService::disk();
         if ($current && ! $force && $current->url_hash === $hash && $disk->exists($current->path)) {
@@ -342,7 +367,7 @@ class QrCodeManager
         $attrs = ['url' => $url, 'url_hash' => $hash, 'path' => $path];
         $qr = $current
             ? $this->codes->update($current, $attrs)
-            : $this->codes->create($attrs + ['owner_type' => Bundle::class, 'owner_id' => $bundle->id, 'affiliate_id' => null]);
+            : $this->codes->create($attrs + ['owner_type' => $bundle::class, 'owner_id' => $bundle->getKey(), 'affiliate_id' => null]);
         if ($old && $old !== $path) {
             $disk->delete($old);
         }
@@ -373,6 +398,7 @@ class QrCodeManager
         $prefix = match (true) {
             $owner instanceof ProductVariant => 'v',
             $owner instanceof Bundle => 'b',
+            $owner instanceof Category => 'c',
             default => 'p',
         };
 
