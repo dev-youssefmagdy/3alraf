@@ -14,6 +14,7 @@ use Illuminate\Http\Client\Request as HttpRequest;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Storage;
 
 beforeEach(function () {
     $this->seed(FoundationSeeder::class);
@@ -191,4 +192,32 @@ it('shows TikTok\'s error code next to its generic guidelines message', function
 
     $this->postJson("/marketer/suggestions/{$s->id}/approve")->assertOk();
     expect(SocialPost::query()->where('suggestion_id', $s->id)->value('error'))->toContain('[unaudited_client_can_only_post_to_private_accounts]');
+});
+
+it('deletes creative studio files 3 days after publishing, and keeps catalog images and files a newer or pending post uses', function () {
+    Storage::fake('media');
+    config(['filesystems.disks.media.url' => 'https://3alraf.test/media']);
+    $disk = Storage::disk('media');
+    foreach (['creative/old.jpg', 'creative/shared.jpg', 'creative/new.jpg', 'creative/pending.jpg', 'catalog/p.jpg'] as $f) {
+        $disk->put($f, 'x');
+    }
+    $u = fn (string $f) => 'https://3alraf.test/media/'.$f;
+    $post = function (array $media, ?int $daysAgo) {
+        $s = ($this->draft)(['platform' => 'facebook', 'format' => 'post', 'caption' => ['ar' => 'x'], 'media' => $media]);
+        if ($daysAgo !== null) {
+            $s->forceFill(['status' => 'applied'])->save();   // a published post's suggestion is applied, no longer open
+            SocialPost::create(['suggestion_id' => $s->id, 'platform' => 'facebook', 'status' => 'published', 'published_at' => now()->subDays($daysAgo)]);
+        }
+    };
+    $this->actingAs($this->owner, 'marketer');
+    $post([$u('creative/old.jpg'), $u('creative/shared.jpg'), $u('catalog/p.jpg')], 4);
+    $post([$u('creative/new.jpg'), $u('creative/shared.jpg')], 1);
+    $post([$u('creative/pending.jpg')], null);
+
+    $this->artisan('social:prune-media')->expectsOutput('Removed: 1')->assertSuccessful();
+
+    expect($disk->exists('creative/old.jpg'))->toBeFalse();
+    foreach (['creative/shared.jpg', 'creative/new.jpg', 'creative/pending.jpg', 'catalog/p.jpg'] as $f) {
+        expect($disk->exists($f))->toBeTrue();
+    }
 });

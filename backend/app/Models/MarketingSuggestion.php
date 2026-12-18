@@ -9,6 +9,7 @@ use App\Enums\Marketing\SuggestionTypeKey;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 
 /**
  * One reviewable marketing suggestion (P5, MCP.md §16/§26). `payload` is validated + normalised by the type handler
@@ -49,6 +50,12 @@ class MarketingSuggestion extends Model
     public function activity(): HasMany
     {
         return $this->hasMany(MarketingSuggestionActivityLog::class, 'suggestion_id')->latest('id');
+    }
+
+    /** The publication of a social_content suggestion (one row per suggestion). */
+    public function socialPost(): HasOne
+    {
+        return $this->hasOne(SocialPost::class, 'suggestion_id');
     }
 
     public function token(): BelongsTo

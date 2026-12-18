@@ -46,3 +46,5 @@ Schedule::command('embeddings:fill-missing')->dailyAt('03:45')->withoutOverlappi
 
 // AI department: engagement of published social posts (read-only on the platforms).
 Schedule::command('social:refresh-metrics')->dailyAt('05:15')->withoutOverlapping()->onOneServer();
+// Creative studio files of social posts are deleted 3 days after publishing (the platforms keep their own copy).
+Schedule::command('social:prune-media')->dailyAt('05:25')->withoutOverlapping()->onOneServer();

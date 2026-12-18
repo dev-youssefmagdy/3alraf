@@ -84,9 +84,9 @@ class FfmpegEngine
             $current = 'lo';
             $next++;
         }
-        $out = $outDir.'/result.'.($image ? 'png' : 'mp4');
+        $out = $outDir.'/result.'.($image ? 'jpg' : 'mp4');
         if ($image) {
-            $tail = ['-map', "[{$current}]", '-frames:v', '1', $out];
+            $tail = ['-map', "[{$current}]", '-frames:v', '1', '-q:v', '2', $out];
         } else {
             $filters[] = "[{$current}]format=yuv420p[v]";
             $tail = ['-map', '[v]'];
