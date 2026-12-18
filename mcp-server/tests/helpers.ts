@@ -55,7 +55,7 @@ export class MockLaravel {
   readonly fetch = (async (input: string | URL | Request, init?: RequestInit): Promise<Response> => {
     const url = new URL(String(input));
     const headers = Object.fromEntries(new Headers(init?.headers).entries());
-    this.calls.push({ method: init?.method ?? 'GET', url, headers, body: init?.body ? JSON.parse(String(init.body)) : undefined });
+    this.calls.push({ method: init?.method ?? 'GET', url, headers, body: init?.body instanceof FormData ? Object.fromEntries(init.body.entries()) : init?.body ? JSON.parse(String(init.body)) : undefined });
     const reply = this.queue.shift() ?? this.fallback;
     if (reply instanceof Error) throw reply;
     return new Response(reply.text ?? JSON.stringify(reply.json), { status: reply.status ?? 200, headers: reply.headers ?? {} });

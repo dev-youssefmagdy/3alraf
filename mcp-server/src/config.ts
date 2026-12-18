@@ -38,6 +38,8 @@ const envSchema = z.object({
   LARAVEL_GET_RETRIES: z.coerce.number().int().min(0).max(5).default(2),
   LARAVEL_RETRY_BASE_MS: z.coerce.number().int().min(0).default(300),
   MARKETER_PANEL_URL: optionalString.pipe(url.optional()),
+  // Folder on THIS computer that upload_creative_asset may read files from. Unset = the tool is off (a server on a VPS cannot see your files).
+  MCP_UPLOAD_DIR: optionalString,
 
   LOG_LEVEL: z.enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent']).default('info'),
 });
@@ -68,6 +70,7 @@ export interface Config {
     retryBaseMs: number;
   };
   panelUrl: string;
+  uploadDir?: string;
   logLevel: string;
 }
 
@@ -124,6 +127,7 @@ export function loadConfig(env: Record<string, string | undefined> = process.env
       retryBaseMs: e.LARAVEL_RETRY_BASE_MS,
     },
     panelUrl: trimSlash(e.MARKETER_PANEL_URL ?? e.LARAVEL_BASE_URL),
+    ...(e.MCP_UPLOAD_DIR ? { uploadDir: e.MCP_UPLOAD_DIR } : {}),
     logLevel: e.LOG_LEVEL,
   };
   if (e.MCP_BEARER_TOKEN) config.bearerToken = e.MCP_BEARER_TOKEN;

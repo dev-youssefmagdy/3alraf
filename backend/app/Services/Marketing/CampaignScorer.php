@@ -5,7 +5,8 @@ namespace App\Services\Marketing;
 /**
  * Campaign-candidate score (0..100) of a product for the date range (docs/marketing/API_DOCUMENTATION.md §campaign-candidates).
  *
- *   score = Wv·velocity + Wm·margin + Ws·stock_cover + Wr·recency          (weights config marketing.campaign.weights, default 35/30/20/15)
+ *   score = Wv·velocity + Wm·margin + Ws·stock_cover + Wr·recency          (weights(): setting `marketing.campaign_weights` saved in the panel,
+ *                                                                           else config marketing.campaign.weights, default 35/30/20/15)
  *
  *   velocity    = units_sold / max_units_sold among the eligible products of the same request (0 when nobody sold anything)
  *   margin      = clamp(margin% / margin_full_percent, 0, 1); margin% = (effective price − listing cost) / effective price × 100.
@@ -27,7 +28,7 @@ class CampaignScorer
     public function score(array $p, int $maxUnits, int $rangeDays): array
     {
         $cfg = (array) config('marketing.campaign');
-        $w = (array) ($cfg['weights'] ?? []);
+        $w = self::weights();
         $warnings = [];
 
         $velocity = $maxUnits > 0 ? min(1, $p['units'] / $maxUnits) : 0.0;
@@ -63,6 +64,21 @@ class CampaignScorer
         }
 
         return ['score' => round($score, 2), 'components' => $c, 'margin_percent' => $marginPct, 'stock_cover_days' => $cover, 'warnings' => $warnings];
+    }
+
+    /**
+     * The four weights in use: the ones saved in the panel (AI department → Product opportunities) when they are complete, else the config defaults.
+     *
+     * @return array{velocity:float,margin:float,stock_cover:float,recency:float}
+     */
+    public static function weights(): array
+    {
+        $default = (array) config('marketing.campaign.weights');
+        $saved = setting('marketing.campaign_weights');
+        $saved = is_string($saved) ? json_decode($saved, true) : $saved;
+        $use = is_array($saved) && ! array_diff_key($default, $saved) ? $saved : $default;
+
+        return array_map(floatval(...), array_intersect_key($use, $default));
     }
 
     /** Deterministic order: score desc, available desc, id asc. */

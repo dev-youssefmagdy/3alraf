@@ -60,7 +60,7 @@ function clientKey(req: Request, res: Response): string {
 
 export function createApp({ config, logger, fetchImpl }: AppDeps): BuiltApp {
   const laravel = new LaravelClient({ ...config.laravel, logger, ...(fetchImpl ? { fetchImpl } : {}) });
-  const toolContext = { laravel, logger, panelUrl: config.panelUrl };
+  const toolContext = { laravel, logger, panelUrl: config.panelUrl, ...(config.uploadDir ? { uploadDir: config.uploadDir } : {}) };
   const isLaravelReachable = healthProbe(laravel);
 
   const app = express();

@@ -114,6 +114,11 @@ export class LaravelClient {
     return this.request('POST', path, undefined, body ?? {});
   }
 
+  /** multipart/form-data POST (a file upload). */
+  upload(path: string, form: FormData): Promise<LaravelSuccess> {
+    return this.request('POST', path, undefined, form);
+  }
+
   patch(path: string, body: unknown): Promise<LaravelSuccess> {
     return this.request('PATCH', path, undefined, body);
   }
@@ -171,10 +176,12 @@ export class LaravelClient {
     const init: RequestInit = {
       method,
       headers,
-      signal: AbortSignal.timeout(this.options.timeoutMs),
+      signal: AbortSignal.timeout(body instanceof FormData ? Math.max(this.options.timeoutMs, 180_000) : this.options.timeoutMs),
       redirect: 'error', // never follow a redirect with the service token
     };
-    if (body !== undefined) {
+    if (body instanceof FormData) {
+      init.body = body; // fetch sets the multipart boundary itself
+    } else if (body !== undefined) {
       headers['Content-Type'] = 'application/json';
       init.body = JSON.stringify(body);
     }

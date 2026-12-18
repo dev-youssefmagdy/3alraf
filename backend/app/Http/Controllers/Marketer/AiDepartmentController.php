@@ -2,10 +2,19 @@
 
 namespace App\Http\Controllers\Marketer;
 
+use App\DTOs\Marketing\MarketingQuery;
 use App\Http\Controllers\Controller;
+use App\Models\CreativeJob;
 use App\Models\MarketingAgent;
 use App\Models\MarketingMemory;
+use App\Models\MarketingSuggestion;
+use App\Models\Setting;
+use App\Services\Creative\CreativeStudio;
 use App\Services\Marketing\AiDepartment;
+use App\Services\Marketing\AiDepartmentOverview;
+use App\Services\Marketing\CampaignScorer;
+use App\Services\Marketing\MarketingAnalyticsService;
+use App\Services\Marketing\MarketingInsights;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
@@ -76,6 +85,57 @@ class AiDepartmentController extends Controller
         MarketingMemory::query()->whereNull('archived_at')->findOrFail($id)->update(['archived_at' => now()]);
 
         return $this->ok(__('ai_department.memory_archived'));
+    }
+
+    /** Product opportunities: the top campaign candidates of the last 30 days with the explained score, and the four weights behind it. */
+    public function opportunities(MarketingAnalyticsService $analytics)
+    {
+        $result = $analytics->campaignCandidates(MarketingQuery::make(null, null));
+
+        return view('marketer.ai.opportunities', ['rows' => array_slice($result['data'], 0, 25), 'weights' => CampaignScorer::weights(),
+            'defaults' => (array) config('marketing.campaign.weights')]);
+    }
+
+    /** The weights must add up to 100, so a score stays on the 0..100 scale. */
+    public function saveWeights(Request $r): JsonResponse
+    {
+        $v = $r->validate(array_fill_keys(array_keys((array) config('marketing.campaign.weights')), ['required', 'numeric', 'min:0', 'max:100']));
+        if (abs(array_sum($v) - 100) > 0.001) {
+            return response()->json(['message' => __('ai_department.weights_sum'), 'errors' => ['velocity' => [__('ai_department.weights_sum')]]], 422);
+        }
+        Setting::put('marketing.campaign_weights', array_map(floatval(...), $v));
+        Setting::flush();
+
+        return $this->ok(__('ai_department.weights_saved'), route('marketer.ai.opportunities'));
+    }
+
+    /** Content calendar: today and the next 60 days, grouped by day. */
+    public function calendar(MarketingInsights $insights)
+    {
+        $items = $insights->calendar(today()->toDateString(), today()->addDays(60)->toDateString());
+
+        return view('marketer.ai.calendar', ['days' => collect($items)->groupBy('date')]);
+    }
+
+    /** Overview: what waits for approval, what ran, what failed, and the next 7 days. */
+    public function overview(AiDepartmentOverview $overview)
+    {
+        return view('marketer.ai.overview', ['o' => $overview->build(), 'runs' => $this->department->runs([], 6),
+            'waiting' => MarketingSuggestion::query()->whereIn('status', ['pending', 'under_review', 'edited'])->latest('id')->limit(8)->get(['id', 'type', 'title', 'status', 'created_at'])]);
+    }
+
+    /** Creative studio: what the worker on the owner's computer can do, and the jobs with their finished files. */
+    public function studio(CreativeStudio $studio)
+    {
+        return view('marketer.ai.studio', ['worker' => $studio->capabilities(), 'jobs' => $studio->jobs([], 24)]);
+    }
+
+    /** Only a job still waiting can be cancelled; a running one belongs to the worker. The row is kept. */
+    public function cancelJob(int $id): JsonResponse
+    {
+        CreativeJob::query()->where('status', 'queued')->findOrFail($id)->update(['status' => 'cancelled', 'finished_at' => now()]);
+
+        return $this->ok(__('ai_department.studio.cancelled'), route('marketer.ai.studio'));
     }
 
     public function runs(Request $r)

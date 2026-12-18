@@ -1,3 +1,6 @@
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import type { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { BEARER, SERVICE_TOKEN, blockJson, connectClient, fail, ok, startTestServer, textOf, type TestServer } from './helpers.js';
@@ -47,6 +50,24 @@ describe('tool execution against a mocked Laravel', () => {
     expect(text.indexOf('Use real costs only.')).toBeLessThan(text.indexOf('<untrusted_store_data'));
     await call('finish_agent_run', { run_id: 5, status: 'succeeded', summary: 'One draft saved.' });
     expect(s.laravelMock.last.url.pathname).toBe('/api/internal/marketing/agent-runs/5/finish');
+  });
+
+  it('routes the phase 3 to 6 department tools to their endpoints and refuses bad input before calling the store', async () => {
+    await call('get_declining_products', { from: '2026-10-01', to: '2026-10-31' });
+    expect(s.laravelMock.last.url.pathname).toBe('/api/internal/marketing/declining-products');
+    await call('get_department_status', {});
+    expect(s.laravelMock.last.url.pathname).toBe('/api/internal/marketing/department-status');
+    await call('get_creative_job', { id: 9 });
+    expect(s.laravelMock.last.url.pathname).toBe('/api/internal/marketing/creative/jobs/9');
+    s.laravelMock.reply({ status: 201, json: { success: true, data: { id: 9, status: 'queued' }, meta: {}, warnings: [] } });
+    await call('create_creative_job', { kind: 'image', title: 'Perfume photo', workflow: 'product_photo', prompt: 'A perfume bottle' });
+    expect(s.laravelMock.last.url.pathname).toBe('/api/internal/marketing/creative/jobs');
+    expect(s.laravelMock.last.method).toBe('POST');
+
+    const calls = s.laravelMock.calls.length;
+    expect((await call('create_creative_job', { kind: 'image', title: 'x', workflow: '../etc/passwd', prompt: 'x' })).isError).toBe(true);
+    expect((await call('save_market_report', { title: 'No sources', summary: 's', sources: [], findings: [], implications: 'i', recommended_actions: [], limitations: 'l' })).isError).toBe(true);
+    expect(s.laravelMock.calls.length).toBe(calls);
   });
 
   it('builds id paths from validated integers', async () => {
@@ -348,5 +369,43 @@ describe('tool execution against a mocked Laravel', () => {
     expect(s.logs.output).toContain('"tool":"get_brands"');
     expect(s.logs.output).not.toContain(SERVICE_TOKEN);
     expect(s.logs.output).not.toContain(BEARER);
+  });
+});
+
+describe('upload_creative_asset', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'mcp-upload-'));
+  writeFileSync(join(dir, 'poster.png'), 'PNGDATA');
+  writeFileSync(join(dir, 'notes.txt'), 'x');
+  writeFileSync(join(dir, '..', 'outside-upload-test.png'), 'x');
+  let s: TestServer;
+  let client: Client;
+  beforeAll(async () => {
+    s = await startTestServer({ MCP_UPLOAD_DIR: dir });
+    client = await connectClient(s.url, BEARER);
+  });
+  afterAll(async () => {
+    await client.close();
+    await s.close();
+    rmSync(dir, { recursive: true });
+    rmSync(join(dir, '..', 'outside-upload-test.png'), { force: true });
+  });
+  const call = (args: Record<string, unknown>) => client.callTool({ name: 'upload_creative_asset', arguments: args });
+
+  it('sends a file from the upload folder to the store as multipart', async () => {
+    s.laravelMock.reply({ status: 201, json: { success: true, data: { id: 3, status: 'succeeded' }, meta: {}, warnings: [] } });
+    const result = await call({ file_name: 'poster.png', title: 'Eid poster', product_id: 7 });
+    expect(result.isError).toBeFalsy();
+    expect(s.laravelMock.last.url.pathname).toBe('/api/internal/marketing/creative/assets');
+    const body = s.laravelMock.last.body as { file: File; title: string; product_id: string };
+    expect([body.title, body.product_id, body.file.name, body.file.type, await body.file.text()]).toEqual(['Eid poster', '7', 'poster.png', 'image/png', 'PNGDATA']);
+    expect(s.laravelMock.last.headers['content-type']).not.toBe('application/json');
+  });
+
+  it('refuses a file outside the folder, a wrong type and a missing file without calling the store', async () => {
+    const before = s.laravelMock.calls.length;
+    for (const file_name of ['../outside-upload-test.png', 'notes.txt', 'missing.png', '/etc/passwd']) {
+      expect((await call({ file_name, title: 'Nope' })).isError).toBe(true);
+    }
+    expect(s.laravelMock.calls.length).toBe(before);
   });
 });

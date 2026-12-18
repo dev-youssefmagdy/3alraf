@@ -7,6 +7,8 @@ export interface ToolContext {
   laravel: LaravelClient;
   logger: Logger;
   panelUrl: string;
+  /** Local folder upload_creative_asset may read from; undefined = uploads are off. */
+  uploadDir?: string;
 }
 
 export interface ToolOutcome {

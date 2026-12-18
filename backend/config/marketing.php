@@ -25,6 +25,8 @@ return [
         'embeddings:write' => ['enabled' => true],  // queue MISSING image-search embeddings (internal index only; never recomputes, no store content)
         'memory:write' => ['enabled' => true],      // save business memory notes (brand rules, preferences, reports); changes no store content
         'agents:run' => ['enabled' => true],        // open / close AI department agent runs (run history only)
+        'creative:write' => ['enabled' => true],    // queue creative studio jobs (makes image / video files only; changes no store content)
+        'creative:work' => ['enabled' => true],     // the local creative worker: claim jobs and upload their results (never give it to Claude)
     ],
 
     // Plain token = "{token_prefix}.{secret}" (prefix starts with `mkt_`); only sha256(plain token) is stored.
