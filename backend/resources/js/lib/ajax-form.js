@@ -96,8 +96,7 @@ $(document).on('submit', 'form[data-ajax-form]', function (e) {
     const vUrl = $form.data('validate-url');
     // wait for picked images to finish shrinking so both requests carry the small files
     pendingCompression().then(() => {
-        // no `return submit()`: a failed jqXHR returned here would reject this promise unhandled (handleFail already reported it)
-        if (!vUrl) { submit(); return; }
+        if (!vUrl) return submit();
         // validate routes are POST-only: drop the method spoof used for the real PUT/PATCH submit
         const vfd = payload($form, submitter);
         vfd.delete('_method');

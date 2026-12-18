@@ -158,24 +158,3 @@ it('keeps connecting and publishing to marketer-owner, and the API never exposes
     $r = ($this->api)('GET', 'social/accounts')->assertOk();
     expect(collect($r->json('data'))->firstWhere('platform', 'facebook'))->toMatchArray(['connected' => true, 'name' => '3alraf'])->and($r->getContent())->not->toContain('TOKEN');
 });
-
-it('follows TikTok Direct Post rules: asks creator_info first, sends the brand toggles, and refuses a privacy the creator cannot use', function () {
-    SocialAccount::for('tiktok')->fill(['status' => 'connected', 'account_id' => 'oid', 'account_name' => '3alraf', 'credentials' => ['access_token' => 'act'],
-        'settings' => ['mode' => 'direct', 'privacy_level' => 'PUBLIC_TO_EVERYONE'], 'token_expires_at' => now()->addDay()])->save();
-    $this->actingAs($this->owner, 'marketer');
-    $s = ($this->draft)(['platform' => 'tiktok', 'format' => 'post', 'caption' => ['ar' => 'صور'], 'media' => ['https://3alraf.test/m/a.jpg']]);
-    Http::fake(['open.tiktokapis.com/v2/post/publish/creator_info/query/' => Http::response(['data' => ['privacy_level_options' => ['SELF_ONLY']], 'error' => ['code' => 'ok']]),
-        'open.tiktokapis.com/v2/post/publish/content/init/' => Http::response(['data' => ['publish_id' => 'pub1'], 'error' => ['code' => 'ok']]),
-        'open.tiktokapis.com/v2/post/publish/status/fetch/' => Http::response(['data' => ['status' => 'PUBLISH_COMPLETE'], 'error' => ['code' => 'ok']])]);
-
-    $this->postJson("/marketer/suggestions/{$s->id}/approve")->assertOk();   // PUBLIC_TO_EVERYONE is not offered: refused before any upload
-    $post = SocialPost::query()->where('suggestion_id', $s->id)->firstOrFail();
-    expect($post->status)->toBe('failed')->and($post->error)->toContain('SELF_ONLY');
-    Http::assertNotSent(fn (HttpRequest $r) => str_contains($r->url(), 'content/init'));
-
-    SocialAccount::for('tiktok')->update(['settings' => ['mode' => 'direct', 'privacy_level' => 'SELF_ONLY']]);
-    $this->postJson("/marketer/social/posts/{$post->id}/retry")->assertOk();
-    expect($post->fresh()->status)->toBe('published');
-    Http::assertSent(fn (HttpRequest $r) => str_ends_with($r->url(), 'content/init/') && $r['post_info']['privacy_level'] === 'SELF_ONLY'
-        && $r['post_info']['brand_content_toggle'] === false && $r['post_info']['brand_organic_toggle'] === false && $r['post_mode'] === 'DIRECT_POST');
-});

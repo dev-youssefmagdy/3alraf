@@ -43,6 +43,3 @@ Schedule::command('erp:verify')->weeklyOn(1, '04:10')->withoutOverlapping()->onO
 
 // Image search (IMAGE_SEARCH_PLAN.md): nightly safety net, queues only missing / replaced image embeddings (queue `embeddings`).
 Schedule::command('embeddings:fill-missing')->dailyAt('03:45')->withoutOverlapping()->onOneServer();
-
-// AI department: engagement of published social posts (read-only on the platforms).
-Schedule::command('social:refresh-metrics')->dailyAt('05:15')->withoutOverlapping()->onOneServer();

@@ -82,7 +82,6 @@ class CatalogController extends Controller
                 'count' => $items->total(), 'label' => __('store.results_count', ['n' => $items->total()]),
             ]);
         }
-        abort_if($items->isEmpty() && $items->currentPage() > 1, 404);   // a page past the end is not an indexable empty listing
 
         return view('storefront.catalog', [
             'category' => $category, 'filter' => $filter, 'items' => $items, 'facets' => $this->search->facets($scope),

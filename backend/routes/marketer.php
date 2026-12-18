@@ -99,13 +99,7 @@ Route::prefix('marketer')->middleware(['admin.locale:marketer', 'auth:marketer',
     Route::prefix('ai')->name('ai.')->controller(AiDepartmentController::class)->group(function () {
         Route::get('agents', 'agents')->middleware('can:ai_agents.view')->name('agents');
         Route::post('agents/{key}', 'saveAgent')->where('key', '[a-z_]+')->middleware('can:ai_agents.manage')->name('agents.save');
-        Route::get('/', 'overview')->middleware('can:ai_agents.view')->name('overview');
         Route::get('runs', 'runs')->middleware('can:ai_agents.view')->name('runs');
-        Route::get('studio', 'studio')->middleware('can:ai_agents.view')->name('studio');
-        Route::post('studio/{id}/cancel', 'cancelJob')->whereNumber('id')->middleware('can:ai_agents.manage')->name('studio.cancel');
-        Route::get('calendar', 'calendar')->middleware('can:ai_memory.view')->name('calendar');
-        Route::get('opportunities', 'opportunities')->middleware('can:marketing.analytics')->name('opportunities');
-        Route::post('opportunities/weights', 'saveWeights')->middleware('can:ai_agents.manage')->name('opportunities.weights');
         Route::get('memory', 'memory')->middleware('can:ai_memory.view')->name('memory');
         Route::post('memory', 'storeMemory')->middleware('can:ai_memory.manage')->name('memory.store');
         Route::post('memory/{id}/archive', 'archiveMemory')->whereNumber('id')->middleware('can:ai_memory.manage')->name('memory.archive');

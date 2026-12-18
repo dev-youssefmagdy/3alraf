@@ -49,24 +49,6 @@ describe('tool execution against a mocked Laravel', () => {
     expect(s.laravelMock.last.url.pathname).toBe('/api/internal/marketing/agent-runs/5/finish');
   });
 
-  it('routes the phase 3 to 6 department tools to their endpoints and refuses bad input before calling the store', async () => {
-    await call('get_declining_products', { from: '2026-10-01', to: '2026-10-31' });
-    expect(s.laravelMock.last.url.pathname).toBe('/api/internal/marketing/declining-products');
-    await call('get_department_status', {});
-    expect(s.laravelMock.last.url.pathname).toBe('/api/internal/marketing/department-status');
-    await call('get_creative_job', { id: 9 });
-    expect(s.laravelMock.last.url.pathname).toBe('/api/internal/marketing/creative/jobs/9');
-    s.laravelMock.reply({ status: 201, json: { success: true, data: { id: 9, status: 'queued' }, meta: {}, warnings: [] } });
-    await call('create_creative_job', { kind: 'image', title: 'Perfume photo', workflow: 'product_photo', prompt: 'A perfume bottle' });
-    expect(s.laravelMock.last.url.pathname).toBe('/api/internal/marketing/creative/jobs');
-    expect(s.laravelMock.last.method).toBe('POST');
-
-    const calls = s.laravelMock.calls.length;
-    expect((await call('create_creative_job', { kind: 'image', title: 'x', workflow: '../etc/passwd', prompt: 'x' })).isError).toBe(true);
-    expect((await call('save_market_report', { title: 'No sources', summary: 's', sources: [], findings: [], implications: 'i', recommended_actions: [], limitations: 'l' })).isError).toBe(true);
-    expect(s.laravelMock.calls.length).toBe(calls);
-  });
-
   it('builds id paths from validated integers', async () => {
     await call('get_product_profitability', { product_id: 42, from: '2026-10-01', to: '2026-10-31' });
     expect(s.laravelMock.last.url.pathname).toBe('/api/internal/marketing/products/42/profitability');

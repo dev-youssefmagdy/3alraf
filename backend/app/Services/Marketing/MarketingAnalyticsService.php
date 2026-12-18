@@ -397,65 +397,7 @@ class MarketingAnalyticsService
         $noCost = count(array_filter($rows, fn ($r) => ! $r['data_completeness']['cost']));
 
         return ['data' => $rows, 'warnings' => $noCost ? [R::warning('missing_data', "{$noCost} candidate(s) have no purchase cost: their margin component is 0 (see each item's warnings).", ['field' => 'cost'])] : [],
-            'meta' => ['formula' => 'score = '.implode(' + ', array_map(fn ($k, $v) => rtrim(rtrim(number_format($v, 2, '.', ''), '0'), '.').'·'.$k, array_keys($weights = CampaignScorer::weights()), $weights))
-                .' (each 0..1); see docs/marketing/API_DOCUMENTATION.md', 'weights' => $weights]];
-    }
-
-    /**
-     * Products that sold fewer units in the range than in the equally long range just before it (docs/CALCULATIONS.md §Marketing analytics).
-     * Sorted by the biggest unit drop. A product with no sales in the previous range is not "declining" and is left out.
-     */
-    public function decliningProducts(MarketingQuery $q): array
-    {
-        $prevTo = CarbonImmutable::parse($q->from)->subDay();
-        $previous = MarketingQuery::make($prevTo->subDays($q->days() - 1)->toDateString(), $prevTo->toDateString());
-        $before = $this->repo->itemSales($previous->report());
-        [$sales, $products, $stock] = $this->productRows($q, array_map(intval(...), array_keys($before)));
-        $rows = [];
-        foreach ($before as $id => $b) {
-            $was = (int) ($b['units'] ?? 0);
-            $now = (int) ($sales[$id]['units'] ?? 0);
-            if ($was <= 0 || $now >= $was || ! ($p = $products->get((int) $id))) {
-                continue;
-            }
-            $rows[] = $this->productCard($p, $sales[$id] ?? [], $stock[$p->id] ?? [])
-                + ['previous_units_sold' => $was, 'previous_revenue' => (string) ($b['revenue'] ?? '0.00'), 'change_units' => $now - $was, 'change_percent' => round(($now - $was) / $was * 100, 2)];
-        }
-        usort($rows, fn ($a, $b) => [$a['change_units'], $a['product_id']] <=> [$b['change_units'], $b['product_id']]);
-
-        return ['data' => $rows, 'warnings' => $this->vatWarning(), 'meta' => ['previous_range' => $previous->range()]];
-    }
-
-    /**
-     * Sales per category in the range: units, item revenue, gross profit of costed lines and cost coverage (same definitions as the product figures).
-     * A product listed in several categories counts in each of them, so the rows do not add up to the store total.
-     */
-    public function categoryPerformance(MarketingQuery $q): array
-    {
-        $sales = array_filter($this->repo->itemSales($q->report()), fn ($s) => (int) ($s['units'] ?? 0) > 0);
-        $products = Product::with('categories:id,name')->whereIn('id', array_map(intval(...), array_keys($sales)))->get()->keyBy('id');
-        $rows = [];
-        $shared = 0;
-        foreach ($sales as $id => $s) {
-            $categories = $products->get((int) $id)?->categories ?? collect();
-            $shared += $categories->count() > 1 ? 1 : 0;
-            foreach ($categories as $c) {
-                $r = $rows[$c->id] ?? ['category_id' => $c->id, 'name' => StoreText::names($c), 'products_sold' => 0, 'units_sold' => 0, 'revenue' => '0.00', 'costed' => '0.00', 'cost' => '0.00'];
-                $rows[$c->id] = ['products_sold' => $r['products_sold'] + 1, 'units_sold' => $r['units_sold'] + (int) $s['units'], 'revenue' => Money::add($r['revenue'], $s['revenue'] ?? '0'),
-                    'costed' => Money::add($r['costed'], $s['revenue_costed'] ?? '0'), 'cost' => Money::add($r['cost'], $s['cost'] ?? '0')] + $r;
-            }
-        }
-        $rows = array_map(function (array $r) {
-            $coverage = self::coverage($r['revenue'], $r['costed']);
-            $out = $r + ['gross_profit' => ($coverage ?? 0) > 0 ? Money::sub($r['costed'], $r['cost']) : null, 'cost_coverage_percent' => $coverage];
-            unset($out['costed'], $out['cost']);
-
-            return $out;
-        }, array_values($rows));
-        usort($rows, fn ($a, $b) => [(float) $b['revenue'], $a['category_id']] <=> [(float) $a['revenue'], $b['category_id']]);
-        $warnings = $shared ? [R::warning('overlapping_categories', "{$shared} sold product(s) are listed in more than one category and count in each: category rows do not add up to the store total.")] : [];
-
-        return ['data' => $rows, 'warnings' => array_merge($warnings, $this->vatWarning())];
+            'meta' => ['formula' => 'score = 35·velocity + 30·margin + 20·stock_cover + 15·recency (each 0..1); see docs/marketing/API_DOCUMENTATION.md', 'weights' => config('marketing.campaign.weights')]];
     }
 
     // ---------------------------------------------------------------- marketing metrics

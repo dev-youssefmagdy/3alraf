@@ -5,7 +5,6 @@ use App\Http\Controllers\Api\Marketing\AiDepartmentController as AI;
 use App\Http\Controllers\Api\Marketing\AnalyticsController as A;
 use App\Http\Controllers\Api\Marketing\CatalogController as C;
 use App\Http\Controllers\Api\Marketing\ContentController as T;
-use App\Http\Controllers\Api\Marketing\CreativeController as CR;
 use App\Http\Controllers\Api\Marketing\ImageEmbeddingController as IE;
 use App\Http\Controllers\Api\Marketing\ImageSuggestionController as IS;
 use App\Http\Controllers\Api\Marketing\MerchandisingController as M;
@@ -35,15 +34,6 @@ Route::middleware('marketing.token:embeddings:write')->post('image-embeddings/fi
 
 // AI department: business memory notes and the agent run history. They store notes only and change no store data.
 Route::middleware('marketing.token:memory:write')->post('memory', [AI::class, 'remember'])->name('memory.store');
-Route::middleware('marketing.token:memory:write')->post('market-reports', [AI::class, 'marketReport'])->name('market-reports.store');
-Route::middleware('marketing.token:memory:write')->post('campaign-briefs', [AI::class, 'campaignBrief'])->name('campaign-briefs.store');
-// Creative studio: Claude queues a job (a file is made, nothing in the store changes); the worker on the owner's computer does it.
-Route::middleware('marketing.token:creative:write')->post('creative/jobs', [CR::class, 'store'])->name('creative.jobs.store');
-Route::middleware('marketing.token:creative:work')->prefix('creative/worker')->name('creative.worker.')->group(function () {
-    Route::post('claim', [CR::class, 'claim'])->name('claim');
-    Route::post('jobs/{id}/complete', [CR::class, 'complete'])->whereNumber('id')->name('complete');
-    Route::post('jobs/{id}/fail', [CR::class, 'fail'])->whereNumber('id')->name('fail');
-});
 Route::middleware('marketing.token:agents:run')->group(function () {
     Route::post('agent-runs', [AI::class, 'startRun'])->name('agent-runs.store');
     Route::post('agent-runs/{id}/finish', [AI::class, 'finishRun'])->whereNumber('id')->name('agent-runs.finish');
@@ -53,23 +43,12 @@ Route::middleware('marketing.token:marketing:read')->group(function () {
     Route::get('agents', [AI::class, 'agents'])->name('agents.index');
     Route::get('memory', [AI::class, 'memories'])->name('memory.index');
     Route::get('agent-runs', [AI::class, 'runs'])->name('agent-runs.index');
-    Route::get('department-status', [AI::class, 'status'])->name('department-status');
-    Route::get('campaigns', [AI::class, 'campaigns'])->name('campaigns.index');
-    Route::get('content-calendar', [AI::class, 'calendar'])->name('content-calendar');
-    Route::get('customer-insights', [AI::class, 'customerInsights'])->name('customer-insights');   // counts only, no customer data
-    Route::get('reviews', [AI::class, 'reviews'])->name('reviews.index');                             // review texts without the customer
-    Route::get('social-analytics', [AI::class, 'socialAnalytics'])->name('social-analytics');
-    Route::get('creative/capabilities', [CR::class, 'capabilities'])->name('creative.capabilities');
-    Route::get('creative/jobs', [CR::class, 'index'])->name('creative.jobs.index');
-    Route::get('creative/jobs/{id}', [CR::class, 'show'])->whereNumber('id')->name('creative.jobs.show');
     Route::get('social/accounts', [SocialController::class, 'accounts'])->name('social.accounts');   // connected platforms, no secrets
     Route::get('overview', [A::class, 'overview'])->name('overview');
     Route::get('sales-summary', [A::class, 'salesSummary'])->name('sales-summary');
     Route::get('orders-summary', [A::class, 'ordersSummary'])->name('orders-summary');
     Route::get('best-sellers', [A::class, 'bestSellers'])->name('best-sellers');
     Route::get('slow-moving', [A::class, 'slowMoving'])->name('slow-moving');
-    Route::get('declining-products', [A::class, 'decliningProducts'])->name('declining-products');
-    Route::get('category-performance', [A::class, 'categoryPerformance'])->name('category-performance');
     Route::get('low-stock', [A::class, 'lowStock'])->name('low-stock');
     Route::get('campaign-candidates', [A::class, 'campaignCandidates'])->name('campaign-candidates');
     Route::get('marketing-metrics', [A::class, 'marketingMetrics'])->name('marketing-metrics');

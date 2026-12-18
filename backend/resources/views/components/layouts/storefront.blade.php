@@ -17,8 +17,7 @@
     $desc = \Illuminate\Support\Str::limit(\App\Support\SafeHtml::text((string) $rawDesc), 158, '');
     $pageNo = (int) request()->query('page', 1);
     $canonical = url()->current().($pageNo > 1 ? '?page='.$pageNo : '');
-    // tracking parameters (affiliate / ad clicks) are not filters: the canonical already drops them, so the page stays indexable
-    $filtered = collect(request()->query())->except(['page', 'aff', 'gclid', 'fbclid', 'msclkid', 'ttclid'])->reject(fn ($v, $k) => str_starts_with((string) $k, 'utm_'))->filter(fn ($v) => $v !== null && $v !== '' && $v !== [])->isNotEmpty();
+    $filtered = collect(request()->query())->except('page')->filter(fn ($v) => $v !== null && $v !== '' && $v !== [])->isNotEmpty();
     $robots = ($noindex || ! $seo['indexable']) ? 'noindex,nofollow' : ($filtered ? 'noindex,follow' : 'index,follow,max-image-preview:large,max-snippet:-1,max-video-preview:-1');
     $abs = fn ($u) => $u ? (preg_match('#^https?://#', $u) ? $u : url($u)) : null;
     $ogImage = $abs($image ?: ($seo['default_og_image'] ?: asset('logo-512.png')));
