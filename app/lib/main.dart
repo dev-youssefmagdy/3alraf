@@ -6,6 +6,8 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'app.dart';
 import 'core/storage/preferences.dart';
 import 'core/storage/storage_providers.dart';
+import 'features/push/application/push_registrar.dart';
+import 'features/push/data/fcm_push.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -20,10 +22,18 @@ Future<void> main() async {
     return true;
   };
   final prefs = await SharedPreferences.getInstance();
+  final fcm = await initFirebase();
+  final container = ProviderContainer(
+    overrides: [
+      preferencesProvider.overrideWithValue(AppPreferences(prefs)),
+      if (fcm)
+        pushTokenProviderProvider.overrideWithValue(
+          const FcmPushTokenProvider(),
+        ),
+    ],
+  );
+  if (fcm) wireFcm(container);
   runApp(
-    ProviderScope(
-      overrides: [preferencesProvider.overrideWithValue(AppPreferences(prefs))],
-      child: const AlrafApp(),
-    ),
+    UncontrolledProviderScope(container: container, child: const AlrafApp()),
   );
 }

@@ -16,6 +16,7 @@ use App\Observers\BundleEmbeddingObserver;
 use App\Observers\CatalogVisibilityObserver;
 use App\Observers\ImageEmbeddingObserver;
 use App\Services\Erp\Equity\ErpSettings;
+use App\Services\Push\FcmPushDispatcher;
 use App\Services\Push\LogPushDispatcher;
 use App\Services\Push\PushDispatcher;
 use App\Services\Whatsapp\Chat\MediaScanner;
@@ -38,7 +39,7 @@ class AppServiceProvider extends ServiceProvider
     public function register(): void
     {
         $this->app->bind(MediaScanner::class, NullMediaScanner::class);
-        $this->app->bind(PushDispatcher::class, LogPushDispatcher::class);
+        $this->app->bind(PushDispatcher::class, fn () => app(config('mobile.push.driver') === 'fcm' ? FcmPushDispatcher::class : LogPushDispatcher::class));
         $this->app->scoped(ErpSettings::class);
     }
 

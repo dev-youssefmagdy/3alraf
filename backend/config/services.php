@@ -35,6 +35,21 @@ return [
         ],
     ],
 
+    // Firebase Cloud Messaging (push to the app and the website). `credentials` = path of the service-account JSON (secret, never committed).
+    // The `web` values are public by design: the browser needs them to ask Firebase for a push token.
+    'firebase' => [
+        'credentials' => env('FIREBASE_CREDENTIALS', storage_path('app/private/firebase-service-account.json')),
+        'vapid_key' => env('FIREBASE_VAPID_KEY', 'BHt7-aU6wAmlMHnS5D9tjtT9elqb3i_58G7v-zh0B2_svo6LF1lBF7A5h-xaKMHrlC5Qh8BeyfjDL2Rq-IdCvNY'),
+        'web' => [
+            'apiKey' => env('FIREBASE_WEB_API_KEY', 'AIzaSyAd7JejBC_9tHqpSxQErqPPBWhM2CEoTk8'),
+            'authDomain' => 'alraf-1ccbf.firebaseapp.com',
+            'projectId' => 'alraf-1ccbf',
+            'storageBucket' => 'alraf-1ccbf.firebasestorage.app',
+            'messagingSenderId' => '208843737916',
+            'appId' => env('FIREBASE_WEB_APP_ID', '1:208843737916:web:40bb9217312ff351902c39'),
+        ],
+    ],
+
     // "Continue with Google": ONE platform-level OAuth client; empty client id = feature off (button hidden, routes 404).
     // Redirect URI registered once in Google: {APP_URL}/auth/google/callback.
     'google' => [
@@ -43,7 +58,6 @@ return [
         // extra OAuth client ids accepted as the ID-token audience on POST api/v1/auth/google (Android / iOS clients), comma separated
         'mobile_client_ids' => array_filter(array_map('trim', explode(',', (string) env('GOOGLE_MOBILE_CLIENT_IDS', '')))),
     ],
-
 
     // Node WhatsApp gateway: infrastructure secrets only (URL + shared tokens). Business settings live in the database (auth_settings).
     'whatsapp' => [

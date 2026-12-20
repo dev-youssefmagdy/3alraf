@@ -30,6 +30,6 @@ return [
     // they picked ("egy") and namespace their tokens/cart by it: returning the same value keeps them logged in with no country picker.
     'legacy_store_slug' => env('MOBILE_LEGACY_STORE_SLUG', 'egy'),
 
-    // Push notifications: only token storage ships now; the dispatcher is a log-only no-op until FCM credentials exist.
+    // Push notifications: `fcm` sends through Firebase (needs the service-account file, config services.firebase); `log` is a no-op.
     'push' => ['driver' => env('MOBILE_PUSH_DRIVER', 'log')],
 ];

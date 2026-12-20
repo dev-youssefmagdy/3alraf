@@ -125,22 +125,14 @@ The app ships with a no-op `PushTokenProvider`; nothing is registered until you
 wire Firebase. The backend already stores tokens (`POST/DELETE /devices`) with
 a log-only `PushDispatcher`; **sending** is a backend follow-up.
 
-1. Create a Firebase project and add an Android app (`com.alraf.shop`) and an
-   iOS app (`com.alraf.shop`).
-2. Download `google-services.json` to `android/app/` and `GoogleService-Info.plist`
-   to `ios/Runner/` (add it to the Runner target in Xcode). Do not commit them
-   if the repo is public.
-3. `flutter pub add firebase_core firebase_messaging`, then
-   Android: add the `com.google.gms.google-services` plugin to
-   `android/settings.gradle.kts` and `android/app/build.gradle.kts`;
-   iOS: enable the Push Notifications and Background Modes (remote
-   notifications) capabilities and upload an APNs key in the Firebase console.
-4. Implement `PushTokenProvider` (`lib/features/push/data/push_service.dart`):
-   call `Firebase.initializeApp()`, request permission, return
-   `FirebaseMessaging.instance.getToken()`, and call
-   `PushRegistrar.register()` again on `onTokenRefresh`.
-5. Override the provider in `main.dart`:
-   `pushTokenProviderProvider.overrideWithValue(FcmPushTokenProvider())`.
+Push uses Firebase project `alraf-1ccbf` (Android, iOS and Web apps registered).
+The client ids are in `lib/firebase_options.dart`, so no `google-services.json`
+/ `GoogleService-Info.plist` is needed. `main.dart` starts Firebase and installs
+`FcmPushTokenProvider` + `wireFcm` (`lib/features/push/data/fcm_push.dart`):
+guests are registered too, a tapped notification opens its `url` in the app.
+iOS needs an APNs key uploaded in the Firebase console (Project settings >
+Cloud Messaging) and a signed archive (`Runner.entitlements`, done by the
+iOS release workflow). Notifications are written in Admin > Push notifications.
 
 Behaviour already in place: the token is registered after login / session
 restore / registration / Google sign-in, re-registered when the user changes

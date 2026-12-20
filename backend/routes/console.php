@@ -48,3 +48,6 @@ Schedule::command('embeddings:fill-missing')->dailyAt('03:45')->withoutOverlappi
 Schedule::command('social:refresh-metrics')->dailyAt('05:15')->withoutOverlapping()->onOneServer();
 // Creative studio files of social posts are deleted 3 days after publishing (the platforms keep their own copy).
 Schedule::command('social:prune-media')->dailyAt('05:25')->withoutOverlapping()->onOneServer();
+
+// Push notifications: announce flash sales / bundles / products that went live (once each; Admin → Push notifications switches them off).
+Schedule::command('push:auto')->everyTenMinutes()->withoutOverlapping()->onOneServer();

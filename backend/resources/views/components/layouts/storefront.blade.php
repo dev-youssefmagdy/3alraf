@@ -331,6 +331,10 @@
                             @endforeach
                         </ul>
                     @endif
+                    {{-- website push: shown by lib/push.js only when the browser supports it and has not decided yet --}}
+                    <button type="button" hidden data-push-enable="{{ json_encode(['firebase' => config('services.firebase.web'), 'vapidKey' => config('services.firebase.vapid_key')]) }}" data-done="{{ __('push.enabled') }}"
+                        class="mt-5 inline-flex min-h-11 items-center gap-2 rounded-full bg-sun-400 px-4 text-sm font-bold text-slate-950 hover:bg-sun-300">
+                        <svg class="size-5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 17h5l-1.4-1.4A2 2 0 0118 14.2V11a6 6 0 10-12 0v3.2a2 2 0 01-.6 1.4L4 17h5m6 0a3 3 0 11-6 0"/></svg>{{ __('push.enable') }}</button>
                 </div>
                 <div><h2 class="mb-3 text-base font-bold text-sun-400">{{ __('store.about') }}</h2>
                     <ul class="space-y-1 text-sm">@foreach ($footer['pages'] as $fp)<li><a class="inline-flex min-h-11 items-center text-white/85 lg:min-h-9 hover:text-white hover:underline" href="{{ route('storefront.pages.show', $fp['slug']) }}">{{ $fp['title'] }}</a></li>@endforeach @if ($footer['blog'] ?? false)<li><a class="inline-flex min-h-11 items-center text-white/85 lg:min-h-9 hover:text-white hover:underline" href="{{ route('storefront.blog.index') }}">{{ __('growth.blog') }}</a></li>@endif</ul></div>

@@ -16,6 +16,19 @@
 				<string>alraf</string>
 			</array>
 		</dict>
+		<dict>
+			<!-- Google sign-in callback: the reversed iOS OAuth client id -->
+			<key>CFBundleURLSchemes</key>
+			<array>
+				<string>com.googleusercontent.apps.208843737916-816mqn09m6k8sj7ndpakpuu5egk66vtm</string>
+			</array>
+		</dict>
+	</array>
+	<key>GIDClientID</key>
+	<string>208843737916-816mqn09m6k8sj7ndpakpuu5egk66vtm.apps.googleusercontent.com</string>
+	<key>UIBackgroundModes</key>
+	<array>
+		<string>remote-notification</string>
 	</array>
 	<key>NSPhotoLibraryUsageDescription</key>
 	<string>Choose a payment transfer receipt to upload with your order.</string>

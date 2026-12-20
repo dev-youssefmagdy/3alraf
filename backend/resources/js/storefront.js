@@ -12,3 +12,4 @@ window.toastr = toastr;
 // toasts: top-end on desktop, bottom-centre above the bottom bar on phones / tablets (design 21:1807)
 const rtl = document.documentElement.dir === 'rtl';
 toastr.options = { closeButton: true, progressBar: true, positionClass: matchMedia('(min-width: 1024px)').matches ? (rtl ? 'toast-top-left' : 'toast-top-right') : 'toast-bottom-center', timeOut: 4000, rtl };
+import './lib/push';

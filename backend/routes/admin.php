@@ -54,6 +54,7 @@ use App\Http\Controllers\Admin\ProductController;
 use App\Http\Controllers\Admin\ProductListController;
 use App\Http\Controllers\Admin\ProductVideoController;
 use App\Http\Controllers\Admin\PurchaseController;
+use App\Http\Controllers\Admin\PushCampaignController;
 use App\Http\Controllers\Admin\ReportController;
 use App\Http\Controllers\Admin\ReturnController;
 use App\Http\Controllers\Admin\ReviewController;
@@ -259,6 +260,9 @@ Route::prefix('admin')->middleware('admin.locale')->name('admin.')->group(functi
 
         Route::get('notification-settings', [NotificationSettingsController::class, 'edit'])->name('notification-settings.edit');
         Route::put('notification-settings', [NotificationSettingsController::class, 'update'])->name('notification-settings.update');
+        Route::get('push', [PushCampaignController::class, 'index'])->name('push.index');
+        Route::post('push', [PushCampaignController::class, 'store'])->middleware('throttle:6,1')->name('push.store');
+        Route::put('push/auto', [PushCampaignController::class, 'auto'])->name('push.auto');
         Route::get('seo', [SeoSettingsController::class, 'edit'])->name('seo.edit');
         Route::put('seo', [SeoSettingsController::class, 'update'])->name('seo.update');
         Route::post('seo/validate', [SeoSettingsController::class, 'validateForm'])->name('seo.validate');

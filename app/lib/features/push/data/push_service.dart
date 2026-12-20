@@ -3,17 +3,9 @@ import 'package:flutter/foundation.dart';
 
 import '../../../core/error/api_exception.dart';
 
-/// Source of the device's push token (FCM registration token).
-///
-/// The app ships with [NoopPushTokenProvider] because no Firebase config
-/// files (`android/app/google-services.json`, `ios/Runner/GoogleService-
-/// Info.plist`) exist in the repository. To enable push:
-///  1. add the two Firebase files and the `com.google.gms.google-services`
-///     Gradle plugin,
-///  2. `flutter pub add firebase_core firebase_messaging`,
-///  3. implement this interface with `FirebaseMessaging.instance.getToken()`
-///     (and `onTokenRefresh` -> `PushRegistrar.register`),
-///  4. override `pushTokenProviderProvider` in `main.dart`.
+/// Source of the device's push token (FCM registration token). The real one
+/// is `FcmPushTokenProvider` (`fcm_push.dart`), installed in `main.dart` when
+/// Firebase starts; tests and unsupported platforms keep the no-op.
 abstract class PushTokenProvider {
   /// The current token, or `null` when push is unavailable / not permitted.
   Future<String?> token();
