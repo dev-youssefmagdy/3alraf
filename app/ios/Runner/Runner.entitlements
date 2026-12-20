@@ -13,8 +13,6 @@
 	<key>com.apple.developer.associated-domains</key>
 	<array>
 		<string>applinks:3alraf.com</string>
-		<string>applinks:egy.3alraf.com</string>
-		<string>applinks:sa.3alraf.com</string>
 	</array>
 </dict>
 </plist>

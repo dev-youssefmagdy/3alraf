@@ -29,6 +29,18 @@ use Illuminate\Support\Facades\Route;
 Route::get('/', [HomeController::class, 'root'])->name('storefront.root');
 Route::get('sitemap.xml', SitemapController::class)->name('storefront.sitemap');
 Route::get('robots.txt', RobotsController::class)->name('storefront.robots');
+// iOS universal links: store links open the 3alraf app when it is installed (Android: public/.well-known/assetlinks.json).
+// Login, checkout, payment returns and back-office paths stay in the browser so a web checkout is never moved into the app mid-way.
+Route::get('.well-known/apple-app-site-association', fn () => response()->json(['applinks' => ['details' => [[
+    'appIDs' => [(config('services.apple.team_id') ?: '7858879WT7').'.com.alraf.shop'],
+    'components' => [
+        ...array_map(fn ($p) => ['/' => $p, 'exclude' => true], [
+            '/admin*', '/marketer*', '/api/*', '/internal/*', '/webhooks/*', '/storage/*', '/media/*', '/build/*', '/sanctum/*', '/auth/*', '/up', '/_boost*',
+            '/*/login*', '/*/register*', '/*/logout*', '/*/auth/*', '/*/checkout*', '/*/payments/*',
+        ]),
+        ['/' => '/*'],
+    ],
+]]]]))->name('storefront.aasa');
 // Google OAuth redirect URI (registered at Google; outside the locale prefix)
 Route::get('auth/google/callback', [GoogleAuthController::class, 'callback'])->middleware('throttle:auth')->name('storefront.google.callback');
 
