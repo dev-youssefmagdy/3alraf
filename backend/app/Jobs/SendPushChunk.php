@@ -15,6 +15,8 @@ class SendPushChunk implements ShouldQueue
 
     public int $tries = 1;   // never re-send a half-delivered chunk
 
+    public int $timeout = 600;   // 50 devices x 10 s worst case; the worker default (60 s) would kill a slow chunk half-way
+
     /** @param list<int> $deviceIds */
     public function __construct(public int $campaignId, public array $deviceIds) {}
 

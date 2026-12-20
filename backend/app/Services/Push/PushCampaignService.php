@@ -25,7 +25,7 @@ class PushCampaignService
         } catch (UniqueConstraintViolationException) {
             return null;   // this flash sale / bundle was already announced
         }
-        Device::query()->select('id')->chunkById(200, fn ($devices) => SendPushChunk::dispatch($c->id, $devices->modelKeys()));
+        Device::query()->select('id')->chunkById(50, fn ($devices) => SendPushChunk::dispatch($c->id, $devices->modelKeys()));
 
         return $c;
     }

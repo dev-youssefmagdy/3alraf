@@ -4,6 +4,7 @@ namespace App\Services\Push;
 
 use App\Models\Device;
 use Firebase\JWT\JWT;
+use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
@@ -16,19 +17,26 @@ class FcmPushDispatcher implements PushDispatcher
     {
         $sa = $this->serviceAccount();
         $url = $data['url'] ?? null;
-        $res = Http::withToken($this->accessToken($sa))->timeout(15)
-            ->post("https://fcm.googleapis.com/v1/projects/{$sa['project_id']}/messages:send", ['message' => array_filter([
-                'token' => $device->token,
-                'notification' => ['title' => $title, 'body' => $body],
-                'data' => $data ?: null,
-                'webpush' => $url ? ['fcm_options' => ['link' => $url]] : null,
-                'apns' => ['payload' => ['aps' => ['sound' => 'default']]],
-            ])]);
+        try {
+            $res = Http::withToken($this->accessToken($sa))->timeout(10)
+                ->post("https://fcm.googleapis.com/v1/projects/{$sa['project_id']}/messages:send", ['message' => array_filter([
+                    'token' => $device->token,
+                    'notification' => ['title' => $title, 'body' => $body],
+                    'data' => $data ?: null,
+                    'webpush' => $url ? ['fcm_options' => ['link' => $url]] : null,
+                    'apns' => ['payload' => ['aps' => ['sound' => 'default']]],
+                ])]);
+        } catch (ConnectionException $e) {
+            // one network blip must not abort the rest of the chunk
+            Log::warning('push.fcm_unreachable', ['device_id' => $device->id, 'error' => $e->getMessage()]);
+
+            return false;
+        }
         if ($res->successful()) {
             return true;
         }
-        // the app was uninstalled / the browser permission was revoked: the token is dead for good
-        if ($res->status() === 404 || $res->json('error.details.0.errorCode') === 'UNREGISTERED') {
+        // uninstalled app / revoked browser permission (404) or a junk token posted to the public devices API (400): dead for good
+        if (in_array($res->json('error.details.0.errorCode'), ['UNREGISTERED', 'INVALID_ARGUMENT'], true) || $res->status() === 404) {
             $device->delete();
         } else {
             Log::warning('push.fcm_failed', ['device_id' => $device->id, 'status' => $res->status(), 'error' => $res->json('error.message')]);

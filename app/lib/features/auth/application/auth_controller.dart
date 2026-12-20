@@ -125,6 +125,8 @@ class AuthController extends Notifier<AuthState> {
     await _repo.logout();
     await ref.read(sessionStorageProvider).clearAuthToken();
     state = AuthState.signedOut;
+    // back as a guest device: offers keep reaching this phone
+    unawaited(ref.read(pushRegistrarProvider).register());
   }
 
   /// `PUT /auth/me`. Pass the password trio to change the password.
@@ -158,6 +160,7 @@ class AuthController extends Notifier<AuthState> {
     await storage.clearAuthToken();
     await storage.clearCartToken();
     state = AuthState.signedOut;
+    unawaited(ref.read(pushRegistrarProvider).register());
   }
 
   void updateCustomer(Customer customer) =>
