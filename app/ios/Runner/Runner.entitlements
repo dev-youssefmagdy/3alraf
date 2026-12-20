@@ -3,6 +3,10 @@
 <plist version="1.0">
 <dict>
 	<!-- Push notifications; Xcode switches this to `production` when it signs for the App Store. -->
+	<key>com.apple.developer.applesignin</key>
+	<array>
+		<string>Default</string>
+	</array>
 	<key>aps-environment</key>
 	<string>development</string>
 	<!-- Universal links (need apple-app-site-association on each host). -->

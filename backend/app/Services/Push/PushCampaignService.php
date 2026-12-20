@@ -55,7 +55,8 @@ class PushCampaignService
             }
         }
         if ($on['bundle']) {
-            $bundles = Bundle::live()->where(fn ($q) => $q->where('starts_at', '>=', $since)->orWhere(fn ($q) => $q->whereNull('starts_at')->where('created_at', '>=', $since)))->get();
+            // no start date: switched on (or created) in the last day; the unique index stops a second announcement after later edits
+            $bundles = Bundle::live()->where(fn ($q) => $q->where('starts_at', '>=', $since)->orWhere(fn ($q) => $q->whereNull('starts_at')->where('updated_at', '>=', $since)))->get();
             foreach ($bundles as $b) {
                 $n += (int) (bool) $this->announce('bundle', $b->id, 'bundle', fn ($l) => trim((string) $b->getTranslation('name', $l)), $this->link('bundle.show', $b->slug));
             }

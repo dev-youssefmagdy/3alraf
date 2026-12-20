@@ -50,6 +50,15 @@ return [
         ],
     ],
 
+    // "Sign in with Apple" (iOS app). client_ids = accepted identity-token audiences (the app bundle id). The key (Apple Developer > Keys,
+    // with Sign in with Apple) is only needed to revoke the login on account deletion; without it sign-in still works.
+    'apple' => [
+        'client_ids' => array_values(array_filter(array_map('trim', explode(',', (string) env('APPLE_CLIENT_IDS', 'com.alraf.shop'))))),
+        'team_id' => env('APPLE_TEAM_ID'),
+        'key_id' => env('APPLE_KEY_ID'),
+        'private_key' => env('APPLE_PRIVATE_KEY_PATH', storage_path('app/private/apple-auth-key.p8')),
+    ],
+
     // "Continue with Google": ONE platform-level OAuth client; empty client id = feature off (button hidden, routes 404).
     // Redirect URI registered once in Google: {APP_URL}/auth/google/callback.
     'google' => [

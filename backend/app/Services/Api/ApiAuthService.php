@@ -6,10 +6,13 @@ use App\Enums\AffiliateStatus;
 use App\Http\Controllers\Concerns\GuardsLogins;
 use App\Models\Affiliate;
 use App\Models\Customer;
+use App\Services\Auth\AppleAuthService;
+use App\Services\Auth\GoogleAuthService;
 use App\Services\CustomerAccountService;
 use App\Services\Orders\CartService;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Http;
 use Illuminate\Validation\ValidationException;
 
 /** Credential checks and Sanctum token issuing for the two token types (customer / affiliate). Reuses the web login lockout. */
@@ -17,7 +20,7 @@ class ApiAuthService
 {
     use GuardsLogins;
 
-    public function __construct(private CustomerAccountService $accounts, private CartService $cart, private \App\Services\Auth\GoogleAuthService $google) {}
+    public function __construct(private CustomerAccountService $accounts, private CartService $cart, private GoogleAuthService $google, private AppleAuthService $apple) {}
 
     /** @return array{0:Customer,1:string} [customer, plain token] */
     public function registerCustomer(array $data, ?string $device): array
@@ -55,7 +58,7 @@ class ApiAuthService
         abort_unless($this->google->enabled(), 404);
         $claims = null;
         try {
-            $res = \Illuminate\Support\Facades\Http::timeout(8)->get('https://oauth2.googleapis.com/tokeninfo', ['id_token' => $idToken]);
+            $res = Http::timeout(8)->get('https://oauth2.googleapis.com/tokeninfo', ['id_token' => $idToken]);
             $claims = $res->successful() ? $res->json() : null;
         } catch (\Throwable) {
         }
@@ -70,6 +73,33 @@ class ApiAuthService
         ]);
         if (! $c) {
             throw ValidationException::withMessages(['id_token' => __('store.google.'.($error ?: 'failed'))]);
+        }
+        $this->adoptGuestCart($c);
+
+        return [$c, $this->token($c, 'customer', $device)];
+    }
+
+    /**
+     * iOS "Sign in with Apple": the app sends Apple's identity token (+ the one-time authorization code, and the name, which Apple shares
+     * only on the first sign-in). Same account rules as Google (match by apple_id, else link by verified e-mail, else create).
+     *
+     * @return array{0:Customer,1:string}
+     */
+    public function loginApple(string $idToken, ?string $code, ?string $name, ?string $device): array
+    {
+        $claims = $this->apple->verify($idToken);
+        if (! $claims) {
+            throw ValidationException::withMessages(['id_token' => __('store.apple.failed')]);
+        }
+        [$c, $error] = $this->google->resolve([
+            'sub' => (string) $claims['sub'], 'email' => $claims['email'] ?? null, 'name' => $name,
+            'email_verified' => filter_var($claims['email_verified'] ?? false, FILTER_VALIDATE_BOOLEAN),
+        ], 'apple_id');
+        if (! $c) {
+            throw ValidationException::withMessages(['id_token' => __('store.'.($error === 'other_account' ? 'apple.other_account' : 'google.'.($error ?: 'failed')))]);
+        }
+        if ($code && ($refresh = $this->apple->refreshToken($code))) {
+            $c->forceFill(['apple_refresh_token' => $refresh])->save();
         }
         $this->adoptGuestCart($c);
 

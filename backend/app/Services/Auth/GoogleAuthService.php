@@ -3,7 +3,6 @@
 namespace App\Services\Auth;
 
 use App\Models\Customer;
-use App\Services\Auth\SessionRevoker;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Str;
 
@@ -15,6 +14,7 @@ use Illuminate\Support\Str;
 class GoogleAuthService
 {
     public const STATE_TTL = 300;   // seconds a state is valid (shop -> Google -> callback)
+
     public const HANDOFF_TTL = 60;  // seconds a callback -> complete handoff is valid
 
     public function __construct(private SessionRevoker $sessions) {}
@@ -98,12 +98,12 @@ class GoogleAuthService
     // ---- accounts ---------------------------------------------------------------------------------------------------------------
 
     /**
-     * Resolves (or creates) the customer for a verified Google identity.
+     * Resolves (or creates) the customer for a verified Google identity; Sign in with Apple reuses it with $column = 'apple_id'.
      *
      * @param  array{sub:string,email:?string,email_verified:bool,name:?string,avatar:?string}  $g
      * @return array{0:?Customer,1:?string} [customer, error key under store.google.*]
      */
-    public function resolve(array $g): array
+    public function resolve(array $g, string $column = 'google_id'): array
     {
         $sub = (string) ($g['sub'] ?? '');
         if ($sub === '') {
@@ -111,7 +111,7 @@ class GoogleAuthService
         }
         $email = strtolower(trim((string) ($g['email'] ?? '')));
 
-        $c = Customer::where('google_id', $sub)->first();
+        $c = Customer::where($column, $sub)->first();
         if ($c) {
             return $c->is_active ? [$c, null] : [null, 'inactive'];
         }
@@ -127,11 +127,11 @@ class GoogleAuthService
             if (! $c->is_active || str_ends_with((string) $c->getRawOriginal('email'), '@anonymized.invalid')) {
                 return [null, 'inactive'];
             }
-            if ($c->google_id !== null && $c->google_id !== $sub) {
+            if ($c->{$column} !== null && $c->{$column} !== $sub) {
                 return [null, 'other_account'];
             }
             $wasUnverified = $c->email_verified_at === null;
-            $c->forceFill(['google_id' => $sub, 'avatar' => $c->avatar ?: ($g['avatar'] ?? null), 'email_verified_at' => $c->email_verified_at ?? now()]);
+            $c->forceFill([$column => $sub, 'avatar' => $c->avatar ?: ($g['avatar'] ?? null), 'email_verified_at' => $c->email_verified_at ?? now()]);
             if ($wasUnverified) {
                 // The address was never proven by whoever registered it (possible pre-registration by someone else): their password dies.
                 $c->forceFill(['password' => null]);
@@ -146,7 +146,7 @@ class GoogleAuthService
         }
 
         $c = new Customer(['name' => Str::limit(trim((string) ($g['name'] ?? '')) ?: Str::before($email, '@'), 120, ''), 'email' => $email, 'is_active' => true]);
-        $c->forceFill(['google_id' => $sub, 'avatar' => $g['avatar'] ?? null, 'password' => null, 'email_verified_at' => now()])->save();
+        $c->forceFill([$column => $sub, 'avatar' => $g['avatar'] ?? null, 'password' => null, 'email_verified_at' => now()])->save();
 
         return [$c, null];
     }

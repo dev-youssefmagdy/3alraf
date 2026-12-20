@@ -44,6 +44,15 @@ class AuthController extends ApiController
         return $this->respond($this->session($customer, $token), __('admin.welcome_back'));
     }
 
+    public function apple(Request $r): JsonResponse
+    {
+        $r->validate(['id_token' => ['required', 'string', 'max:4096'], 'authorization_code' => ['nullable', 'string', 'max:1024'],
+            'name' => ['nullable', 'string', 'max:120'], 'device_name' => ['nullable', 'string', 'max:60']]);
+        [$customer, $token] = $this->auth->loginApple($r->input('id_token'), $r->input('authorization_code'), $r->input('name'), $r->input('device_name'));
+
+        return $this->respond($this->session($customer, $token), __('admin.welcome_back'));
+    }
+
     public function logout(Request $r): JsonResponse
     {
         $this->auth->logout($r->user());

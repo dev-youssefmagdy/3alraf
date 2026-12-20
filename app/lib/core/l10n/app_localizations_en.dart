@@ -1098,7 +1098,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get deleteAccountNoPassword =>
-      'My account uses Google sign-in (no password)';
+      'My account uses Google or Apple sign-in (no password)';
 
   @override
   String get deleteAccountConfirmTitle => 'Delete your account?';
@@ -1570,4 +1570,10 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get contactHeroBody => 'Reach us on WhatsApp, by phone or by e-mail.';
+
+  @override
+  String get signInWithApple => 'Continue with Apple';
+
+  @override
+  String get appleFailed => 'Apple sign-in failed.';
 }

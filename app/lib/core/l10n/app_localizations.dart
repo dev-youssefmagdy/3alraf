@@ -2135,7 +2135,7 @@ abstract class AppLocalizations {
   /// No description provided for @deleteAccountNoPassword.
   ///
   /// In ar, this message translates to:
-  /// **'حسابي يستخدم تسجيل الدخول بجوجل (بدون كلمة مرور)'**
+  /// **'حسابي يستخدم تسجيل الدخول بجوجل أو Apple (بدون كلمة مرور)'**
   String get deleteAccountNoPassword;
 
   /// No description provided for @deleteAccountConfirmTitle.
@@ -2983,6 +2983,18 @@ abstract class AppLocalizations {
   /// In ar, this message translates to:
   /// **'تواصل معنا عبر واتساب أو الهاتف أو البريد الإلكتروني.'**
   String get contactHeroBody;
+
+  /// No description provided for @signInWithApple.
+  ///
+  /// In ar, this message translates to:
+  /// **'المتابعة باستخدام Apple'**
+  String get signInWithApple;
+
+  /// No description provided for @appleFailed.
+  ///
+  /// In ar, this message translates to:
+  /// **'تعذّر تسجيل الدخول عبر Apple.'**
+  String get appleFailed;
 }
 
 class _AppLocalizationsDelegate

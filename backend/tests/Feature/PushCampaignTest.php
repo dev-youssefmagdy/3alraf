@@ -2,9 +2,12 @@
 
 use App\Jobs\SendPushChunk;
 use App\Models\Admin;
+use App\Models\Bundle;
 use App\Models\Device;
 use App\Models\FlashSale;
+use App\Models\Product;
 use App\Models\PushCampaign;
+use App\Services\BarcodeService;
 use App\Services\Push\FcmPushDispatcher;
 use App\Services\Push\PushCampaignService;
 use App\Services\Push\PushDispatcher;
@@ -84,4 +87,20 @@ it('keeps sending the chunk when FCM is unreachable for one device', function ()
     ]);
     $c = app(PushCampaignService::class)->broadcast(['ar' => 'ع', 'en' => 'T'], ['ar' => 'ب', 'en' => 'B']);
     expect([$c->fresh()->sent_count, $c->fresh()->failed_count])->toBe([1, 1])->and(Device::count())->toBe(2);   // network failure keeps the token
+});
+
+it('announces a bundle switched on later and sends at most one new-products notice a day', function () {
+    Queue::fake();
+    ($this->device)('ar');
+    $push = app(PushCampaignService::class);
+    $old = Bundle::create(['name' => ['ar' => 'باقة', 'en' => 'Box'], 'slug' => 'box', 'price' => 100, 'is_active' => false]);
+    $old->forceFill(['created_at' => now()->subWeek()])->saveQuietly();
+    $old->update(['is_active' => true]);   // created a week ago, switched on now
+    foreach (['a', 'b'] as $sku) {
+        Product::create(['type' => 'simple', 'name' => ['ar' => 'منتج '.$sku, 'en' => 'Prod '.$sku], 'slug' => 'p-'.$sku, 'sku' => 'SKU-'.$sku, 'barcode' => app(BarcodeService::class)->generateUnique(), 'is_active' => true]);
+    }
+
+    expect($push->runAuto())->toBe(2)->and($push->runAuto())->toBe(0);
+    expect(PushCampaign::pluck('source')->sort()->values()->all())->toBe(['bundle', 'new_products'])
+        ->and(PushCampaign::where('source', 'new_products')->sole()->getTranslation('body', 'en'))->toContain('1 more');
 });

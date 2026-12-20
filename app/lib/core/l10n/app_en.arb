@@ -395,7 +395,7 @@
   "passwordChanged": "Password changed. Other devices were signed out.",
   "deleteAccountTitle": "Delete account",
   "deleteAccountWarning": "Deleting your account is permanent. Your personal data, addresses and wishlist are erased and you are signed out everywhere. Past orders are kept anonymously for accounting.",
-  "deleteAccountNoPassword": "My account uses Google sign-in (no password)",
+  "deleteAccountNoPassword": "My account uses Google or Apple sign-in (no password)",
   "deleteAccountConfirmTitle": "Delete your account?",
   "deleteAccountConfirmBody": "This cannot be undone.",
   "deleteAccountAction": "Delete my account",
@@ -594,5 +594,7 @@
   "blogBack": "Back to blog",
   "blogSubtitle": "Care tips and gift ideas",
   "contactHeroTitle": "We're happy to help",
-  "contactHeroBody": "Reach us on WhatsApp, by phone or by e-mail."
+  "contactHeroBody": "Reach us on WhatsApp, by phone or by e-mail.",
+  "signInWithApple": "Continue with Apple",
+  "appleFailed": "Apple sign-in failed."
 }

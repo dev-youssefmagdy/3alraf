@@ -12,6 +12,7 @@ import '../../push/application/push_registrar.dart';
 import '../data/auth_models.dart';
 import '../data/auth_repository.dart';
 import '../data/google_sign_in_service.dart';
+import 'package:sign_in_with_apple/sign_in_with_apple.dart';
 
 final authRepositoryProvider = Provider<AuthRepository>(
   (ref) => AuthRepository(ref.watch(dioProvider)),
@@ -90,6 +91,36 @@ class AuthController extends Notifier<AuthState> {
         phone: phone,
       ),
     );
+  }
+
+  /// Sign in with Apple (iOS). Returns `false` when the user cancelled.
+  Future<bool> loginWithApple() async {
+    final AuthorizationCredentialAppleID c;
+    try {
+      c = await SignInWithApple.getAppleIDCredential(
+        scopes: [
+          AppleIDAuthorizationScopes.email,
+          AppleIDAuthorizationScopes.fullName,
+        ],
+      );
+    } on SignInWithAppleAuthorizationException catch (e) {
+      if (e.code == AuthorizationErrorCode.canceled) return false;
+      rethrow;
+    }
+    final idToken = c.identityToken;
+    if (idToken == null || idToken.isEmpty) return false;
+    final name = [c.givenName, c.familyName]
+        .whereType<String>()
+        .where((p) => p.trim().isNotEmpty)
+        .join(' ');
+    await _finish(
+      await _repo.apple(
+        idToken: idToken,
+        authorizationCode: c.authorizationCode,
+        name: name.isEmpty ? null : name,
+      ),
+    );
+    return true;
   }
 
   /// Returns `false` when the user dismissed the Google dialog.

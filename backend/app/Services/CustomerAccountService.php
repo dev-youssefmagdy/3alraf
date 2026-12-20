@@ -3,6 +3,9 @@
 namespace App\Services;
 
 use App\Models\Customer;
+use App\Models\Device;
+use App\Models\WishlistItem;
+use App\Services\Auth\AppleAuthService;
 use App\Services\Auth\SessionRevoker;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -52,14 +55,15 @@ class CustomerAccountService
      */
     public function deleteAccount(Customer $c): void
     {
+        app(AppleAuthService::class)->revoke($c);   // best effort, outside the transaction (network call)
         DB::transaction(function () use ($c) {
             $c->tokens()->delete();
             $c->addresses()->delete();
-            \App\Models\WishlistItem::where('customer_id', $c->id)->delete();
-            \App\Models\Device::where('customer_id', $c->id)->delete();
+            WishlistItem::where('customer_id', $c->id)->delete();
+            Device::where('customer_id', $c->id)->delete();
             $c->forceFill([
                 'name' => 'Deleted customer', 'email' => 'deleted-'.$c->id.'@deleted.invalid', 'phone' => null, 'phone_country_code' => null,
-                'google_id' => null, 'avatar' => null, 'password' => Str::random(40), 'is_active' => false, 'email_verified_at' => null,
+                'google_id' => null, 'apple_id' => null, 'apple_refresh_token' => null, 'avatar' => null, 'password' => Str::random(40), 'is_active' => false, 'email_verified_at' => null,
             ])->save();
             $this->sessions->revoke($c);
             $c->delete();

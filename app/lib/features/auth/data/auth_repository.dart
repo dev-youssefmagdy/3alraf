@@ -60,6 +60,25 @@ class AuthRepository {
     return AuthResult.fromJson(_obj(r.data));
   });
 
+  /// `POST /auth/apple` (iOS). Apple shares the name only on the first
+  /// sign-in, so it is sent along when present.
+  Future<AuthResult> apple({
+    required String idToken,
+    String? authorizationCode,
+    String? name,
+  }) => _guard(() async {
+    final r = await _dio.post<Object?>(
+      '/auth/apple',
+      data: {
+        'id_token': idToken,
+        'authorization_code': ?authorizationCode,
+        'name': ?name,
+        'device_name': _deviceName,
+      },
+    );
+    return AuthResult.fromJson(_obj(r.data));
+  });
+
   Future<Customer> me() => _guard(() async {
     final r = await _dio.get<Object?>('/auth/me');
     return Customer.fromJson(_obj(r.data));
@@ -92,7 +111,7 @@ class AuthRepository {
     return Customer.fromJson(_obj(r.data));
   });
 
-  /// `DELETE /auth/me`: password, or `confirm: true` for Google-only accounts.
+  /// `DELETE /auth/me`: password, or `confirm: true` for Google / Apple-only accounts.
   Future<void> deleteAccount({String? password, bool confirm = false}) =>
       _guard(
         () => _dio.delete<Object?>(

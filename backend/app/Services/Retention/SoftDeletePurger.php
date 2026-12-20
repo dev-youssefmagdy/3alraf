@@ -3,12 +3,14 @@
 namespace App\Services\Retention;
 
 use App\Models\Branch;
+use App\Models\Bundle;
 use App\Models\Customer;
 use App\Models\Order;
 use App\Models\Product;
 use App\Models\ProductVariant;
 use App\Repositories\Contracts\RetentionRepositoryInterface;
 use App\Services\ImageUploadService;
+use App\Support\MediaPaths;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
@@ -42,7 +44,9 @@ use Illuminate\Support\Str;
 class SoftDeletePurger
 {
     public const PURGED = 'purged';
+
     public const ANONYMIZED = 'anonymized';
+
     public const RETAINED = 'retained';
 
     private bool $dry = false;
@@ -87,7 +91,7 @@ class SoftDeletePurger
             : DB::transaction(fn () => $this->{'purge'.Str::studly($key)}($row));
         if (! $this->dry) {
             if ($this->mediaFiles) {
-                ImageUploadService::disk()->delete(array_values(array_unique(array_merge(...array_map(\App\Support\MediaPaths::family(...), array_filter($this->mediaFiles))))));
+                ImageUploadService::disk()->delete(array_values(array_unique(array_merge(...array_map(MediaPaths::family(...), array_filter($this->mediaFiles))))));
             }
             if ($this->privateFiles) {
                 Storage::disk(config('media.private_disk'))->delete(array_values(array_unique($this->privateFiles)));
@@ -159,7 +163,7 @@ class SoftDeletePurger
         }
         DB::table('customers')->where('id', $c->id)->update([
             'name' => 'Anonymized customer', 'email' => 'c'.$c->id.'@anonymized.invalid', 'phone' => null,
-            'password' => Str::random(60), 'remember_token' => null, 'google_id' => null, 'avatar' => null, 'is_active' => false,
+            'password' => Str::random(60), 'remember_token' => null, 'google_id' => null, 'apple_id' => null, 'apple_refresh_token' => null, 'avatar' => null, 'is_active' => false,
         ]);
 
         return self::ANONYMIZED;
@@ -219,7 +223,7 @@ class SoftDeletePurger
         if ($b->image) {
             $this->mediaFiles[] = $b->image;
         }
-        $this->mediaFiles = array_merge($this->mediaFiles, $this->repo->detachQrCodes(\App\Models\Bundle::class, [$b->id]));
+        $this->mediaFiles = array_merge($this->mediaFiles, $this->repo->detachQrCodes(Bundle::class, [$b->id]));
         $this->repo->deleteWhere('cart_items', ['bundle_id' => $b->id]);
         $b->forceDelete(); // bundle_items cascade
 

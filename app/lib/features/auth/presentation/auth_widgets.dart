@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -355,7 +356,14 @@ String? safeReturnPath(String? from) {
   return from;
 }
 
-/// "Continue with Google" (hidden when Google is not configured).
+/// Whether "Sign in with Apple" is offered (iOS only; App Store rule 4.8
+/// requires it next to Google there). A provider so tests can turn it on.
+final appleSignInAvailableProvider = Provider<bool>(
+  (ref) => !kIsWeb && defaultTargetPlatform == TargetPlatform.iOS,
+);
+
+/// "Continue with Apple" (iOS) and "Continue with Google" (when Google is
+/// configured), under an "or" divider. Renders nothing when neither is on.
 class GoogleSignInButton extends ConsumerStatefulWidget {
   const GoogleSignInButton({super.key, required this.onSignedIn});
 
@@ -366,29 +374,36 @@ class GoogleSignInButton extends ConsumerStatefulWidget {
 }
 
 class _GoogleSignInButtonState extends ConsumerState<GoogleSignInButton> {
-  bool _busy = false;
+  String? _busy; // 'google' | 'apple'
 
-  Future<void> _go() async {
-    setState(() => _busy = true);
+  Future<void> _go(String provider) async {
+    final auth = ref.read(authControllerProvider.notifier);
+    setState(() => _busy = provider);
     try {
-      final done = await ref
-          .read(authControllerProvider.notifier)
-          .loginWithGoogle();
+      final done = provider == 'apple'
+          ? await auth.loginWithApple()
+          : await auth.loginWithGoogle();
       if (done && mounted) widget.onSignedIn();
     } on ApiException catch (e) {
       if (mounted) context.showSnack(errorMessage(context.l10n, e));
     } on Object {
-      if (mounted) context.showSnack(context.l10n.googleFailed);
+      if (mounted) {
+        context.showSnack(
+          provider == 'apple'
+              ? context.l10n.appleFailed
+              : context.l10n.googleFailed,
+        );
+      }
     } finally {
-      if (mounted) setState(() => _busy = false);
+      if (mounted) setState(() => _busy = null);
     }
   }
 
   @override
   Widget build(BuildContext context) {
-    if (!ref.watch(googleIdTokenProvider).isAvailable) {
-      return const SizedBox.shrink();
-    }
+    final google = ref.watch(googleIdTokenProvider).isAvailable;
+    final apple = ref.watch(appleSignInAvailableProvider);
+    if (!google && !apple) return const SizedBox.shrink();
     final l10n = context.l10n;
     return Column(
       children: [
@@ -409,14 +424,25 @@ class _GoogleSignInButtonState extends ConsumerState<GoogleSignInButton> {
           ],
         ),
         const SizedBox(height: AppSpacing.md),
-        AppButton(
-          label: l10n.signInWithGoogle,
-          icon: Icons.g_mobiledata_rounded,
-          variant: AppButtonVariant.outlined,
-          size: AppButtonSize.l,
-          loading: _busy,
-          onPressed: _go,
-        ),
+        if (apple)
+          AppButton(
+            label: l10n.signInWithApple,
+            icon: Icons.apple,
+            variant: AppButtonVariant.outlined,
+            size: AppButtonSize.l,
+            loading: _busy == 'apple',
+            onPressed: _busy == null ? () => _go('apple') : null,
+          ),
+        if (apple && google) const SizedBox(height: AppSpacing.sm),
+        if (google)
+          AppButton(
+            label: l10n.signInWithGoogle,
+            icon: Icons.g_mobiledata_rounded,
+            variant: AppButtonVariant.outlined,
+            size: AppButtonSize.l,
+            loading: _busy == 'google',
+            onPressed: _busy == null ? () => _go('google') : null,
+          ),
       ],
     );
   }

@@ -1080,7 +1080,7 @@ class AppLocalizationsAr extends AppLocalizations {
 
   @override
   String get deleteAccountNoPassword =>
-      'حسابي يستخدم تسجيل الدخول بجوجل (بدون كلمة مرور)';
+      'حسابي يستخدم تسجيل الدخول بجوجل أو Apple (بدون كلمة مرور)';
 
   @override
   String get deleteAccountConfirmTitle => 'حذف حسابك؟';
@@ -1548,4 +1548,10 @@ class AppLocalizationsAr extends AppLocalizations {
   @override
   String get contactHeroBody =>
       'تواصل معنا عبر واتساب أو الهاتف أو البريد الإلكتروني.';
+
+  @override
+  String get signInWithApple => 'المتابعة باستخدام Apple';
+
+  @override
+  String get appleFailed => 'تعذّر تسجيل الدخول عبر Apple.';
 }

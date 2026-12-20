@@ -76,6 +76,7 @@ return [
     'offline_proof_for' => 'Transfer details',
     'proof_client_type' => 'Only JPG, PNG, WEBP or PDF files are allowed.',
     'proof_client_size' => 'The file is larger than :mb MB.',
+    'apple' => ['continue' => 'Continue with Apple', 'failed' => 'Could not sign in with Apple. Please try again.', 'other_account' => 'This e-mail is already linked to a different Apple account.'],
     'google' => [
         'continue' => 'Continue with Google', 'or' => 'or',
         'denied' => 'Google sign-in was cancelled.', 'failed' => 'Could not sign in with Google. Please try again.',

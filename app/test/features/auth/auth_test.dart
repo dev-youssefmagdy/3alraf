@@ -1,6 +1,8 @@
+import 'package:app/app.dart';
 import 'package:app/features/shell/presentation/app_bottom_nav.dart';
 import 'package:app/core/network/network_providers.dart';
 import 'package:app/features/auth/application/auth_controller.dart';
+import 'package:app/features/auth/presentation/auth_widgets.dart';
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -39,6 +41,8 @@ ResponseBody? Function(RequestOptions) authApi({bool loginFails = false}) =>
                   'email': ['These credentials do not match.'],
                 })
               : envelope(authData());
+        case '/auth/apple':
+          return envelope(authData());
         case '/auth/register':
           return envelope(authData(), status: 201);
         case '/auth/me':
@@ -231,5 +235,43 @@ void main() {
     expect(env.secrets.data.containsKey('auth_token'), isFalse);
     expect(find.byType(AppBottomNav), findsNothing);
     expect(find.text('انتهت جلستك. سجّل الدخول مرة أخرى.'), findsOneWidget);
+  });
+
+  test('Apple sign-in sends the identity token, code and name', () async {
+    final env = TestEnv(extra: authApi());
+    final c = await env.container();
+    await bootStore(c);
+    final r = await c
+        .read(authRepositoryProvider)
+        .apple(idToken: 'id-tok', authorizationCode: 'code-1', name: 'Mona');
+    final sent = env.requestsTo('/auth/apple').single.data as Map;
+    expect(sent['id_token'], 'id-tok');
+    expect(sent['authorization_code'], 'code-1');
+    expect(sent['name'], 'Mona');
+    expect(r.token, '12|secret');
+  });
+
+  testWidgets('the Apple button shows on iPhone even without Google', (
+    tester,
+  ) async {
+    bigScreen(tester);
+    final env = TestEnv(prefs: {'onboarding_done': true}, extra: authApi());
+    await env.init();
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          ...env.overrides,
+          appleSignInAvailableProvider.overrideWithValue(true),
+        ],
+        child: const AlrafApp(),
+      ),
+    );
+    await settle(tester);
+    await tester.tap(find.text('حسابي').last);
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(FilledButton, 'تسجيل الدخول'));
+    await tester.pumpAndSettle();
+    expect(find.text('المتابعة باستخدام Apple'), findsOneWidget);
+    expect(find.text('المتابعة باستخدام Google'), findsNothing);
   });
 }

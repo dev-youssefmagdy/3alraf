@@ -76,6 +76,7 @@ return [
     'offline_proof_for' => 'بيانات التحويل',
     'proof_client_type' => 'الملفات المسموحة: JPG أو PNG أو WEBP أو PDF فقط.',
     'proof_client_size' => 'حجم الملف أكبر من :mb ميجا.',
+    'apple' => ['continue' => 'المتابعة باستخدام Apple', 'failed' => 'تعذّر تسجيل الدخول عبر Apple. حاول مرة أخرى.', 'other_account' => 'هذا البريد مرتبط بحساب Apple آخر.'],
     'google' => [
         'continue' => 'المتابعة باستخدام Google', 'or' => 'أو',
         'denied' => 'تم إلغاء تسجيل الدخول عبر Google.', 'failed' => 'تعذّر تسجيل الدخول عبر Google. حاول مرة أخرى.',

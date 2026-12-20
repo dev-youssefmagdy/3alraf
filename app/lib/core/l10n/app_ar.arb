@@ -495,7 +495,7 @@
   "passwordChanged": "تم تغيير كلمة المرور. تم تسجيل الخروج من الأجهزة الأخرى.",
   "deleteAccountTitle": "حذف الحساب",
   "deleteAccountWarning": "حذف الحساب نهائي. سيتم مسح بياناتك الشخصية وعناوينك ومفضلتك وتسجيل خروجك من كل الأجهزة. تبقى الطلبات السابقة بدون بياناتك لأغراض المحاسبة.",
-  "deleteAccountNoPassword": "حسابي يستخدم تسجيل الدخول بجوجل (بدون كلمة مرور)",
+  "deleteAccountNoPassword": "حسابي يستخدم تسجيل الدخول بجوجل أو Apple (بدون كلمة مرور)",
   "deleteAccountConfirmTitle": "حذف حسابك؟",
   "deleteAccountConfirmBody": "لا يمكن التراجع عن هذا الإجراء.",
   "deleteAccountAction": "احذف حسابي",
@@ -790,5 +790,7 @@
   "blogBack": "رجوع إلى المدونة",
   "blogSubtitle": "نصائح للعناية وأفكار للهدايا",
   "contactHeroTitle": "يسعدنا مساعدتك",
-  "contactHeroBody": "تواصل معنا عبر واتساب أو الهاتف أو البريد الإلكتروني."
+  "contactHeroBody": "تواصل معنا عبر واتساب أو الهاتف أو البريد الإلكتروني.",
+  "signInWithApple": "المتابعة باستخدام Apple",
+  "appleFailed": "تعذّر تسجيل الدخول عبر Apple."
 }
