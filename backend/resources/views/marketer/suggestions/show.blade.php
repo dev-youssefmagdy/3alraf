@@ -19,8 +19,13 @@
                 @if ($can['edit'] && in_array($st, [$S::PENDING, $S::EDITED], true))
                     <button type="button" class="btn btn-secondary btn-md" data-action="review" data-sugg-post="{{ route('marketer.suggestions.review', $s->id) }}">{{ $t('btn.review') }}</button>
                 @endif
-                @if ($can['approve'] && $sm($S::APPROVED) && $s->submitted_at && ! $check['errors'])
-                    <button type="button" class="btn btn-primary btn-md" data-action="approve" data-sugg-post="{{ route('marketer.suggestions.approve', $s->id) }}" data-confirm="{{ $t('confirm.approve') }}" data-note="{{ $t('note_placeholder') }}">{{ $t('btn.approve') }}</button>
+                {{-- a draft Claude never submitted can be approved here too: approving it sends it to review first (panel only) --}}
+                @if ($can['approve'] && $sm($S::APPROVED) && ! $check['errors'])
+                    @php $auto = in_array($s->type, [\App\Enums\Marketing\SuggestionTypeKey::SOCIAL_CONTENT, \App\Enums\Marketing\SuggestionTypeKey::PURCHASE_ORDER], true); @endphp
+                    @if ($can['apply'] && $handler->applicable() && ! $auto)
+                        <button type="button" class="btn btn-primary btn-md" data-action="approve-apply" data-sugg-post="{{ route('marketer.suggestions.approve', [$s->id, 'apply' => 1]) }}" data-confirm="{{ $t('confirm.approve_apply') }}">{{ $t('btn.approve_apply') }}</button>
+                    @endif
+                    <button type="button" class="btn {{ $can['apply'] && $handler->applicable() && ! $auto ? 'btn-secondary' : 'btn-primary' }} btn-md" data-action="approve" data-sugg-post="{{ route('marketer.suggestions.approve', $s->id) }}" data-confirm="{{ $t('confirm.approve') }}" data-note="{{ $t('note_placeholder') }}">{{ $t('btn.approve') }}</button>
                 @endif
                 @if ($can['reject'] && $sm($S::REJECTED))
                     <button type="button" class="btn btn-danger btn-md" data-action="reject" data-sugg-post="{{ route('marketer.suggestions.reject', $s->id) }}" data-confirm="{{ $t('confirm.reject') }}" data-note="{{ $t('note_placeholder') }}">{{ $t('btn.reject') }}</button>

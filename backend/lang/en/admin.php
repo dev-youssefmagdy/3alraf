@@ -543,7 +543,7 @@ return [
             'executions' => 'Execution log',
             'approvals' => 'Approvals & rejections',
             'stale' => 'The target changed since this suggestion was made. Review the comparison, then take a new snapshot (needs a new approval).',
-            'not_submitted' => 'Draft: not submitted for review by Claude yet.',
+            'not_submitted' => 'Draft: not submitted for review by Claude yet. You can approve it here directly.',
             'p6_note' => 'This type is stored, reviewed and approved now; applying it (private media library) arrives in the next phase.',
             'result_link' => 'Resulting entity',
             'purchase' => [
@@ -560,12 +560,12 @@ return [
             ],
             'approved_version' => 'Approved for version :v (valid until :at)',
             'btn' => [
-                'edit' => 'Edit', 'review' => 'Start review', 'approve' => 'Approve', 'reject' => 'Reject', 'apply' => 'Apply', 'archive' => 'Archive', 'rollback' => 'Roll back',
+                'edit' => 'Edit', 'review' => 'Start review', 'approve' => 'Approve', 'approve_apply' => 'Approve and apply', 'reject' => 'Reject', 'apply' => 'Apply', 'archive' => 'Archive', 'rollback' => 'Roll back',
                 'resnapshot' => 'Take new snapshot', 'publish' => 'Publish now', 'schedule' => 'Schedule', 'save' => 'Save changes', 'preview_store' => 'Preview on the store',
                 'cancel' => 'Cancel', 'activate' => 'Activate', 'revert' => 'Revert to previous', 'defaults' => 'Turn seasonal theme off',
             ],
             'confirm' => [
-                'approve' => 'Approve this version? Any later edit cancels the approval.', 'reject' => 'Reject this suggestion?', 'apply' => 'Apply this suggestion to the store now?',
+                'approve_apply' => 'Approve this suggestion and apply it to the store now?', 'approve' => 'Approve this version? Any later edit cancels the approval.', 'reject' => 'Reject this suggestion?', 'apply' => 'Apply this suggestion to the store now?',
                 'archive' => 'Archive this suggestion?', 'rollback' => 'Undo the changes this suggestion applied?', 'resnapshot' => 'Take a new snapshot of the current data? The suggestion will need a new approval.',
                 'publish' => 'Publish the article on the store now? Customers will see it immediately.', 'activate' => 'Activate this theme on the store?', 'revert' => 'Go back to the previous theme?',
                 'defaults' => 'Turn the seasonal theme off and use the default colours?',
@@ -574,7 +574,7 @@ return [
             'publish_at' => 'Publish at',
             'idempotency' => 'Execution key',
             'done' => [
-                'approved' => 'Approved.', 'rejected' => 'Rejected.', 'applied' => 'Applied successfully.', 'apply_failed' => 'Apply failed: :error', 'archived' => 'Archived.',
+                'approved' => 'Approved.', 'approved_applied' => 'Approved and applied.', 'rejected' => 'Rejected.', 'applied' => 'Applied successfully.', 'apply_failed' => 'Apply failed: :error', 'archived' => 'Archived.',
                 'rolled_back' => 'Rolled back.', 'saved' => 'Saved (version :v).', 'review' => 'Review started.', 'resnapshot' => 'New snapshot taken.', 'published' => 'Published.',
                 'scheduled' => 'Scheduled.', 'theme' => 'Theme updated.',
             ],

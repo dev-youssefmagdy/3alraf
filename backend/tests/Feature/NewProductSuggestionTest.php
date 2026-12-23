@@ -5,11 +5,13 @@
 
 use App\DTOs\Marketing\MarketingTokenData;
 use App\Models\Attribute;
+use App\Models\AttributeValue;
 use App\Models\Brand;
 use App\Models\Category;
 use App\Models\MarketingSuggestion;
 use App\Models\Product;
 use App\Models\Tag;
+use App\Services\BarcodeService;
 use App\Services\Marketing\MarketingTokenService;
 use App\Services\Marketing\Suggestions\SuggestionEngine;
 use App\Services\Marketing\Suggestions\SuggestionException;
@@ -20,6 +22,7 @@ use Database\Seeders\FoundationSeeder;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Storage;
+use Spatie\Permission\PermissionRegistrar;
 
 function pngBytes(int $w = 40, int $h = 30, array $rgb = [200, 30, 30]): string
 {
@@ -246,8 +249,8 @@ it('creates proposed attributes and values together with the product when it is 
 
     // rollback removes the product and what this suggestion created (nothing else uses them)
     $this->engine->rollback($s->fresh(), $this->owner);
-    expect(Attribute::query()->find($size->id))->toBeNull()->and(\App\Models\AttributeValue::query()->find($teal->id))->toBeNull()
-        ->and(\App\Models\AttributeValue::query()->find($this->black->id))->not->toBeNull();
+    expect(Attribute::query()->find($size->id))->toBeNull()->and(AttributeValue::query()->find($teal->id))->toBeNull()
+        ->and(AttributeValue::query()->find($this->black->id))->not->toBeNull();
 });
 
 it('refuses duplicates of what the store already has and unknown refs', function () {
@@ -281,7 +284,7 @@ it('keeps an attribute it created on rollback when another product already uses 
     $size = Attribute::query()->where('code', 'size')->with('values')->firstOrFail();
 
     $other = Product::create(['type' => 'variable', 'name' => ['en' => 'Other'], 'slug' => 'other', 'sku' => 'OTHER']);
-    $v = $other->variants()->create(['combination_hash' => (string) $size->values[0]->id, 'sku' => 'OTHER-1', 'barcode' => app(\App\Services\BarcodeService::class)->generateUnique()]);
+    $v = $other->variants()->create(['combination_hash' => (string) $size->values[0]->id, 'sku' => 'OTHER-1', 'barcode' => app(BarcodeService::class)->generateUnique()]);
     $v->values()->sync([$size->values[0]->id]);
 
     $exec = $this->engine->rollback($s->fresh(), $this->owner);
@@ -296,7 +299,31 @@ it('needs ai_products.approve to approve or apply a new product', function () {
     expect(fn () => $this->engine->approve($s->fresh(), $staff))->toThrow(SuggestionException::class);
 
     $staff->givePermissionTo('ai_products.approve');
-    app(\Spatie\Permission\PermissionRegistrar::class)->forgetCachedPermissions();
+    app(PermissionRegistrar::class)->forgetCachedPermissions();
     $this->engine->approve($s->fresh(), $staff->fresh());
     expect($this->engine->apply($s->fresh(), $staff->fresh())->status->value)->toBe('succeeded');
+});
+
+it('lets a person approve and apply a draft Claude never submitted, in one click from the panel', function () {
+    ($this->call)('POST', 'suggestions/new_product', ['title' => 'Reference only', 'payload' => ($this->payload)(['variants' => [], 'images' => []]), 'draft' => true])->assertCreated();
+    $s = MarketingSuggestion::query()->firstOrFail();
+    expect($s->submitted_at)->toBeNull()
+        ->and(fn () => $this->engine->approve($s->fresh(), $this->owner))->toThrow(SuggestionException::class); // the engine rule itself is unchanged
+
+    $this->flushHeaders()->actingAs($this->owner, 'marketer');
+    $this->get("/marketer/suggestions/{$s->id}")->assertOk()->assertSee('data-action="approve-apply"', false)->assertSee('data-action="approve"', false);
+    $this->postJson("/marketer/suggestions/{$s->id}/approve?apply=1")->assertOk()->assertJsonPath('message', __('marketing.suggestions.done.approved_applied'));
+
+    $s->refresh();
+    expect($s->status->value)->toBe('applied')->and($s->submitted_at)->not->toBeNull()
+        ->and(Product::query()->where('sku', 'CAS-EFR100')->firstOrFail()->is_draft)->toBeTrue();
+});
+
+it('only approves when the one-click button is not used', function () {
+    ($this->create)(($this->payload)(['variants' => []]))->assertCreated();
+    $s = MarketingSuggestion::query()->firstOrFail();
+
+    $this->flushHeaders()->actingAs($this->owner, 'marketer')->postJson("/marketer/suggestions/{$s->id}/approve")->assertOk();
+
+    expect($s->refresh()->status->value)->toBe('approved')->and(Product::query()->where('sku', 'CAS-EFR100')->exists())->toBeFalse();
 });

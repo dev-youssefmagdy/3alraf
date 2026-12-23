@@ -142,16 +142,26 @@ class SuggestionController extends Controller
             if ($s->type === SuggestionTypeKey::PURCHASE_ORDER && ! PurchaseOrderSuggestionType::lines((array) $s->payload)) {
                 return response()->json(['success' => false, 'message' => __('marketing.suggestions.errors.po_no_items')], 422);
             }
+            // a draft Claude never submitted: a person with the approve permission may send it to review themselves by approving it here
+            if ($s->submitted_at === null) {
+                $s = $this->engine->submit($s, SuggestionActor::marketer($r->user('marketer')));
+            }
             $this->engine->approve($s, $r->user('marketer'), $r->input('note'));
             // a social post is published as soon as it is approved (approve needs social.publish; apply re-checks the approval + content hash)
             // so is a purchase order from photos: approving it makes the DRAFT purchase order right away (edited and received in the admin panel)
-            if (in_array($s->type, [SuggestionTypeKey::SOCIAL_CONTENT, SuggestionTypeKey::PURCHASE_ORDER], true) && $r->user('marketer')->can('ai_suggestions.apply')) {
+            // ?apply=1 = the "Approve and apply" button: both steps from one click, for any type (apply options keep their defaults)
+            $auto = in_array($s->type, [SuggestionTypeKey::SOCIAL_CONTENT, SuggestionTypeKey::PURCHASE_ORDER], true);
+            if (($auto || $r->boolean('apply')) && $r->user('marketer')->can('ai_suggestions.apply')) {
                 $exec = $this->engine->apply($s->fresh(), $r->user('marketer'));
                 if ($exec->status === SuggestionExecutionStatus::FAILED) {
                     return response()->json(['success' => false, 'message' => __('marketing.suggestions.done.apply_failed', ['error' => Str::limit((string) $exec->error, 300)])], 422);
                 }
 
-                return $this->ok($s->type === SuggestionTypeKey::PURCHASE_ORDER ? __('marketing.suggestions.purchase.approved_drafted', ['number' => $exec->after['number'] ?? '']) : __('marketing.social.approved_published'));
+                return $this->ok(match (true) {
+                    $s->type === SuggestionTypeKey::PURCHASE_ORDER => __('marketing.suggestions.purchase.approved_drafted', ['number' => $exec->after['number'] ?? '']),
+                    $s->type === SuggestionTypeKey::SOCIAL_CONTENT => __('marketing.social.approved_published'),
+                    default => __('marketing.suggestions.done.approved_applied'),
+                });
             }
 
             return $this->ok(__('marketing.suggestions.done.approved'));
