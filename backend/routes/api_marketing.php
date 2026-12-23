@@ -6,6 +6,7 @@ use App\Http\Controllers\Api\Marketing\AnalyticsController as A;
 use App\Http\Controllers\Api\Marketing\CatalogController as C;
 use App\Http\Controllers\Api\Marketing\ContentController as T;
 use App\Http\Controllers\Api\Marketing\CreativeController as CR;
+use App\Http\Controllers\Api\Marketing\ImageCandidateController as IC;
 use App\Http\Controllers\Api\Marketing\ImageEmbeddingController as IE;
 use App\Http\Controllers\Api\Marketing\ImageSuggestionController as IS;
 use App\Http\Controllers\Api\Marketing\MerchandisingController as M;
@@ -30,6 +31,9 @@ Route::middleware('marketing.token:suggestions:write:{type}')->prefix('suggestio
 // Product / variant images uploaded in one call -> a `product_update` suggestion (pending review). Same scope as creating that suggestion type;
 // applying still happens only in the Suggestions Center (approve + apply, with rollback).
 Route::middleware('marketing.token:suggestions:write:product_update')->post('products/{id}/image-suggestion', [IS::class, 'store'])->whereNumber('id')->name('products.image-suggestion');
+// Image discovery (docs/IMAGE_DISCOVERY.md): pictures an agent found by reverse image search are queued for scoring and shown in
+// Admin > Image discovery. Nothing changes in the store: a person compares and applies there.
+Route::middleware('marketing.token:suggestions:write:product_update')->post('products/{id}/image-candidates', [IC::class, 'store'])->whereNumber('id')->name('products.image-candidates');
 Route::middleware('marketing.token:suggestions:write:slider')->post('banners/image-suggestion', [IS::class, 'banner'])->name('banners.image-suggestion');
 
 // Purchase order from product photos: a photo and / or its count goes into the ACTIVE purchase_order suggestion (a new one starts once the last was approved).

@@ -61,7 +61,8 @@ final class AdminNav
             ['admin.purchases.index', 'ops.purchases', 'M3 4h2l2 12h10l2-9H6', 'purchases.view'],
             ['admin.stock-transfers.index', 'ops.stock_transfers', 'M7 7h12l-3-3m3 13H7l3 3', 'stock_transfers.view'],
             ['admin.stock-adjustments.index', 'ops.stock_adjustments', 'M4 20h4L19 9l-4-4L4 16z', 'stock_adjustments.view'],
-            ['admin.products.index', 'products', 'M20 7l-8-4-8 4m16 0v10l-8 4m8-14l-8 4m0 10L4 17V7m8 14V11', 'products.view'],
+            ['admin.products.index', 'products', 'M20 7l-8-4-8 4m16 0v10l-8 4m8-14l-8 4m0 10L4 17V7m8 14V11', 'products.view', ['admin.products.*', '!admin.products.image-discovery.*']],
+            ['admin.products.image-discovery.index', 'image_discovery.title', 'M4 5h16v14H4zM4 15l4-4 4 4 3-3 5 5M15.5 9.5h.01', 'products.edit', 'admin.products.image-discovery.*'],
             ['admin.categories.index', 'categories', 'M4 6h16M4 12h10M4 18h6', 'categories.view'],
             ['admin.brands.index', 'brands', 'M7 7h.01M3 11V5a2 2 0 012-2h6l9 9-8 8-9-9z', 'brands.view'],
             ['admin.tags.index', 'tags', 'M7 7h.01M3 11V5a2 2 0 012-2h6l9 9-8 8-9-9z', 'tags.view'],
@@ -76,7 +77,7 @@ final class AdminNav
     {
         return [
             ['admin.nav.sales', 'M17 20v-2a4 4 0 00-4-4H7a4 4 0 00-4 4v2M10 10a4 4 0 100-8 4 4 0 000 8zM21 20v-2a4 4 0 00-3-3.9', ['admin.returns.index', 'admin.customers.index', 'admin.whatsapp.chat.index', 'admin.reviews.index']],
-            ['admin.nav.catalog', 'M20 7l-8-4-8 4m16 0v10l-8 4m8-14l-8 4m0 10L4 17V7m8 14V11', ['admin.products.index', 'admin.categories.index', 'admin.brands.index', 'admin.tags.index', 'admin.attributes.index', 'admin.product-lists.index']],
+            ['admin.nav.catalog', 'M20 7l-8-4-8 4m16 0v10l-8 4m8-14l-8 4m0 10L4 17V7m8 14V11', ['admin.products.index', 'admin.products.image-discovery.index', 'admin.categories.index', 'admin.brands.index', 'admin.tags.index', 'admin.attributes.index', 'admin.product-lists.index']],
             ['admin.nav.inventory', 'M3 7h18M5 7v12h14V7M9 11h6', ['admin.stock.index', 'admin.stock.low', 'admin.purchases.index', 'admin.suppliers.index', 'admin.stock-transfers.index', 'admin.stock-adjustments.index', 'admin.stock.movements', 'admin.stock-requests.index']],
             ['admin.nav.offers', 'M7 7h.01M3 11V5a2 2 0 012-2h6l9 9-8 8-9-9z', ['admin.discount-codes.index', 'admin.flash-sales.index', 'admin.bundles.index', 'admin.banners.index', 'admin.seo.edit']],
             ['admin.nav.affiliates', 'M12 3l2.9 6 6.6.9-4.8 4.6 1.2 6.5L12 17.8 6.1 21l1.2-6.5L2.5 9.9 9.1 9z', ['admin.affiliates.index', 'admin.affiliate-payouts.index', 'admin.affiliate-tiers.index']],

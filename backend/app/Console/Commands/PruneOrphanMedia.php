@@ -53,6 +53,12 @@ class PruneOrphanMedia extends Command
                 $paths[] = $p;
             }
         });
+        // originals replaced through image discovery: kept on disk until restored (docs/IMAGE_DISCOVERY.md)
+        DB::table('image_discovery_candidates')->whereNotNull('applied_at')->whereNull('restored_at')->pluck('backup')->each(function ($json) use (&$paths) {
+            foreach ((array) json_decode((string) $json, true) as $row) {
+                array_push($paths, ...array_filter([$row['path'] ?? null, $row['thumb_path'] ?? null]));
+            }
+        });
 
         return $paths;
     }

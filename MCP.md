@@ -222,6 +222,11 @@ Use the currently supported stable SDK and verify its current API before impleme
 
 The MCP server must expose clearly documented tools.
 
+## 1.2 Decision (2026-12-23): Image discovery candidates
+
+- Tool: `submit_image_candidates` (write, scope `suggestions:write:product_update`). API: `POST products/{id}/image-candidates`.
+- It only queues pictures an agent found by reverse image search for scoring. They show in Admin > Image discovery, where a person compares, confirms usage rights and applies one; the tool cannot apply anything. Details: `backend/docs/IMAGE_DISCOVERY.md`.
+
 ## Initial read-only tools
 
 1. get_store_overview

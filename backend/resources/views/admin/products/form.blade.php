@@ -123,6 +123,7 @@
                     @can('products.edit')
                         <x-slot:actions>
                             <button type="button" class="btn-sm btn-secondary" data-image-picker-open data-target-type="product" aria-haspopup="dialog" aria-controls="image-picker">{{ __('admin.image_picker.find_images') }}</button>
+                            <a class="btn-sm btn-secondary" href="{{ route('admin.products.image-discovery.index', ['product' => $product->id]) }}">{{ __('image_discovery.title') }}</a>
                         </x-slot:actions>
                     @endcan
                 @endif

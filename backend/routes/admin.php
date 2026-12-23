@@ -38,6 +38,7 @@ use App\Http\Controllers\Admin\ExpenseController;
 use App\Http\Controllers\Admin\FlashSaleController;
 use App\Http\Controllers\Admin\GeneralSettingsController;
 use App\Http\Controllers\Admin\HealthController;
+use App\Http\Controllers\Admin\ImageDiscoveryController;
 use App\Http\Controllers\Admin\ImagePickerController;
 use App\Http\Controllers\Admin\ImageSearchController;
 use App\Http\Controllers\Admin\LanguageController;
@@ -134,6 +135,15 @@ Route::prefix('admin')->middleware('admin.locale')->name('admin.')->group(functi
             ->controller(ImagePickerController::class)->group(function () {
                 Route::post('search', 'search')->middleware('throttle:image-picker')->name('search');
                 Route::post('import', 'import')->middleware('throttle:30,1')->name('import');
+            });
+        // Image discovery (docs/IMAGE_DISCOVERY.md): queued search for better pictures of the same product; apply / restore only by a click (products.edit)
+        Route::get('products/image-discovery', [ImageDiscoveryController::class, 'index'])->middleware('can:products.edit')->name('products.image-discovery.index');
+        Route::prefix('products/{product}/image-discovery')->whereNumber('product')->middleware('can:products.edit')->name('products.image-discovery.')
+            ->controller(ImageDiscoveryController::class)->group(function () {
+                Route::get('/', 'show')->middleware('throttle:120,1')->name('show');
+                Route::post('/', 'start')->middleware('throttle:product-ai')->name('start');
+                Route::post('{candidate}/apply', 'apply')->whereNumber('candidate')->middleware('throttle:30,1')->name('apply');
+                Route::post('{candidate}/restore', 'restore')->whereNumber('candidate')->middleware('throttle:30,1')->name('restore');
             });
         // AI tools (PRODUCT_AI_FREELLMAPI_PLAN.md): identify by photo, marketplace prices, title ideas through FreeLLMAPI (products.edit)
         Route::prefix('products/{product}/ai')->whereNumber('product')->middleware('can:products.edit')->name('products.ai.')
