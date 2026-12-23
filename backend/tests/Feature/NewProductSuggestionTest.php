@@ -273,6 +273,30 @@ it('refuses duplicates of what the store already has and unknown refs', function
     )->and($res->json('errors')['payload.new_values.0.value'][0])->toContain('#'.$this->black->id);
 });
 
+it('reuses an attribute an earlier suggestion already created instead of failing on its code', function () {
+    $make = fn (string $sku) => ($this->payload)([
+        'sku' => $sku, 'images' => [],
+        'new_attributes' => [['ref' => 'size', 'name' => ['en' => 'Size'], 'values' => [['ref' => 's1', 'value' => ['en' => 'S1']]]]],
+        'new_values' => [['attribute_id' => $this->dial->id, 'ref' => 'teal', 'value' => ['en' => 'Teal']]],
+        'variants' => [['values' => ['s1', 'teal'], 'sku' => $sku.'-1']],
+    ]);
+    ($this->create)($make('A'))->assertCreated();
+    ($this->create)($make('B'))->assertCreated();                      // both proposed before either was applied
+    [$first, $second] = MarketingSuggestion::query()->orderBy('id')->get()->all();
+    foreach ([$first, $second] as $s) {
+        $this->engine->approve($s->fresh(), $this->owner);
+        $exec = $this->engine->apply($s->fresh(), $this->owner);
+        expect($exec->status->value)->toBe('succeeded');
+    }
+
+    $size = Attribute::query()->where('code', 'size')->with('values')->get();
+    $teal = $this->dial->values()->get()->filter(fn ($v) => $v->getTranslation('value', 'en') === 'Teal');
+    expect($size)->toHaveCount(1)->and($size[0]->values)->toHaveCount(1)->and($teal)->toHaveCount(1)
+        ->and($exec->after['created_attribute_ids'])->toBe([])->and($exec->after['created_value_ids'])->toBe([])
+        ->and(Product::with('variants.values')->findOrFail($exec->after['product_id'])->variants[0]->values->pluck('id')->sort()->values()->all())
+        ->toBe(collect([$size[0]->values[0]->id, $teal->first()->id])->sort()->values()->all());
+});
+
 it('keeps an attribute it created on rollback when another product already uses it', function () {
     ($this->create)(($this->payload)([
         'new_attributes' => [['ref' => 'size', 'name' => ['en' => 'Size'], 'values' => [['ref' => 's1', 'value' => ['en' => 'S1']]]]],

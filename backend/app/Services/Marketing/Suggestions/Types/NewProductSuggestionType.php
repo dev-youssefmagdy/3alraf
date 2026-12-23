@@ -25,8 +25,10 @@ use App\Services\Marketing\Suggestions\SuggestionImages;
 use App\Services\ProductService;
 use App\Support\Money;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 
 /**
  * A whole NEW product proposed through MCP: wording, SEO, SKU / barcode, brand, categories, tags, prices, weight (grams), gift tags,
@@ -273,7 +275,7 @@ class NewProductSuggestionType extends AbstractSuggestionType
         $this->margin($payload['price'] ?? null, $payload['sale_price'] ?? null, $payload['cost'] ?? null, 'payload', $errors, $warnings);
 
         // attributes / values proposed with the product: ref => attribute key ("id:3" existing, "new:case_size" proposed)
-        $refs = $this->checkNewAttributes($payload, $errors, $warnings);
+        $refs = $this->checkNewAttributes($payload, $errors, $warnings, $s !== null);
 
         // variants
         $variants = (array) ($payload['variants'] ?? []);
@@ -451,7 +453,7 @@ class NewProductSuggestionType extends AbstractSuggestionType
             if ($a = Attribute::query()->find($aid)) {
                 try {
                     $this->attributes->delete($a);
-                } catch (\Illuminate\Validation\ValidationException) {
+                } catch (ValidationException) {
                     $kept[] = 'attribute#'.$aid;
                 }
             }
@@ -536,8 +538,11 @@ class NewProductSuggestionType extends AbstractSuggestionType
         return ['ref' => $this->ref($v['ref'] ?? null), 'value' => $this->plainLocales($v['value'] ?? null), 'color_hex' => $color ? $hex : null];
     }
 
-    /** Validate new_attributes / new_values; returns ref => attribute key for the variant checks. */
-    private function checkNewAttributes(array $payload, array &$errors, array &$warnings): array
+    /**
+     * Validate new_attributes / new_values; returns ref => attribute key for the variant checks.
+     * A saved suggestion ($saved) may propose what another suggestion created meanwhile: it is reused when applied, not refused.
+     */
+    private function checkNewAttributes(array $payload, array &$errors, array &$warnings, bool $saved = false): array
     {
         $refs = [];
         $seenRef = function (?string $ref, string $path) use (&$refs, &$errors): bool {
@@ -565,7 +570,7 @@ class NewProductSuggestionType extends AbstractSuggestionType
             $code = $a['code'] ?? null;
             if ($code === null) {
                 $errors["$p.code"] = __('validation.required', ['attribute' => $this->label('code')]);
-            } elseif (isset($codes[$code]) || Attribute::query()->where('code', $code)->exists()) {
+            } elseif (isset($codes[$code]) || (Attribute::query()->where('code', $code)->exists() && ! ($saved && $this->existingTwin($a) !== null))) {
                 $errors["$p.code"] = __('marketing.suggestions.errors.attribute_code_taken', ['code' => $code]);
             }
             $codes[(string) $code] = true;
@@ -612,7 +617,8 @@ class NewProductSuggestionType extends AbstractSuggestionType
             $mine = $texts((array) ($v['value'] ?? []));
             $dup = $attr->values->first(fn ($e) => array_intersect($mine, $texts($e->getTranslations('value'))) !== []);
             if ($dup) {   // the store already has it: use its id instead of creating a twin
-                $errors["$p.value"] = __('marketing.suggestions.errors.value_exists', ['value' => $dup->value, 'id' => $dup->id, 'attribute' => $attr->name]);
+                $message = __('marketing.suggestions.errors.value_exists', ['value' => $dup->value, 'id' => $dup->id, 'attribute' => $attr->name]);
+                $saved ? $warnings[] = $message : $errors["$p.value"] = $message;
             }
             if ($seenRef($v['ref'] ?? null, "$p.ref")) {
                 $refs[$v['ref']] = 'id:'.$attr->id;
@@ -620,6 +626,36 @@ class NewProductSuggestionType extends AbstractSuggestionType
         }
 
         return $refs;
+    }
+
+    /**
+     * A proposed attribute the store already has: same code, and every proposed value is already one of its values.
+     *
+     * @return array<string,int>|null ref => existing value id, or null when it is not such a twin
+     */
+    private function existingTwin(array $a): ?array
+    {
+        $attr = Attribute::query()->where('code', $a['code'] ?? '')->where('is_draft', false)->with('values')->first();
+        if (! $attr) {
+            return null;
+        }
+        $map = [];
+        foreach ((array) ($a['values'] ?? []) as $v) {
+            $mine = $this->texts((array) ($v['value'] ?? []));
+            $hit = $attr->values->first(fn ($e) => array_intersect($mine, $this->texts($e->getTranslations('value'))) !== []);
+            if (! $hit || ! isset($v['ref'])) {
+                return null;
+            }
+            $map[$v['ref']] = $hit->id;
+        }
+
+        return $map;
+    }
+
+    /** @return list<string> the lowercased, trimmed texts of a translated value */
+    private function texts(array $value): array
+    {
+        return array_values(array_filter(array_map(fn ($t) => mb_strtolower(trim((string) $t)), $value)));
     }
 
     private function attributeNamed(array $names): ?Attribute
@@ -642,6 +678,11 @@ class NewProductSuggestionType extends AbstractSuggestionType
         $valueIds = [];
         $sort = (int) Attribute::query()->max('sort_order');
         foreach ((array) ($p['new_attributes'] ?? []) as $a) {
+            if (($twin = $this->existingTwin($a)) !== null) {   // an earlier suggestion already created it: reuse its values
+                $map += $twin;
+
+                continue;
+            }
             $rows = array_map(fn ($v, $i) => ['id' => null, 'value' => $v['value'], 'color_hex' => $v['color_hex'] ?? null, 'sort_order' => $i], $a['values'], array_keys($a['values']));
             $attr = $this->attributes->create(new AttributeData($a['name'], $a['code'], $a['type'], ++$sort, $rows, false));
             $created = $attr->values()->get()->values();
@@ -651,7 +692,14 @@ class NewProductSuggestionType extends AbstractSuggestionType
             $attrIds[] = $attr->id;
         }
         foreach ((array) ($p['new_values'] ?? []) as $v) {
-            $value = $this->attributes->addValue(Attribute::query()->findOrFail($v['attribute_id']), $v['value'], $v['color_hex'] ?? null);
+            $attr = Attribute::query()->with('values')->findOrFail($v['attribute_id']);
+            $mine = $this->texts((array) $v['value']);
+            if ($same = $attr->values->first(fn ($e) => array_intersect($mine, $this->texts($e->getTranslations('value'))) !== [])) {
+                $map[$v['ref']] = $same->id;   // created meanwhile by another suggestion: reuse it
+
+                continue;
+            }
+            $value = $this->attributes->addValue($attr, $v['value'], $v['color_hex'] ?? null);
             $map[$v['ref']] = $value->id;
             $valueIds[] = $value->id;
         }
@@ -693,7 +741,7 @@ class NewProductSuggestionType extends AbstractSuggestionType
 
         return Product::query()->where(function ($q) use ($names) {
             foreach ($this->locales() as $l) {
-                $q->orWhereIn(\Illuminate\Support\Facades\DB::raw("LOWER(JSON_UNQUOTE(JSON_EXTRACT(name, '$.\"$l\"')))"), $names);
+                $q->orWhereIn(DB::raw("LOWER(JSON_UNQUOTE(JSON_EXTRACT(name, '$.\"$l\"')))"), $names);
             }
         })->first(['id', 'sku']);
     }
