@@ -55,11 +55,11 @@ $(() => {
             items += line;
             $(this).find('[data-po-line]').text(money(line));
         });
-        const shipping = Number($form.find('[name=shipping_cost]').val()) || 0, other = Number($form.find('[name=other_cost]').val()) || 0;
+        let expenses = 0;
+        $form.find('[data-po-expense]').each(function () { expenses += Number(this.value) || 0; });
         $root.find('[data-po-sum=items]').text(money(items));
-        $root.find('[data-po-sum=shipping]').text(money(shipping));
-        $root.find('[data-po-sum=other]').text(money(other));
-        $root.find('[data-po-sum=total]').text(money(items + shipping + other));
+        $root.find('[data-po-sum=expenses]').text(money(expenses));
+        $root.find('[data-po-sum=total]').text(money(items + expenses));
         $root.find('[data-po-items-count]').text(fill(t.items_count, { count: $all.length }));
         $root.find('[data-po-none]').prop('hidden', $all.length > 0);
     }
@@ -160,7 +160,7 @@ $(() => {
         const value = $root.find('[data-po-profit-all]').val();
         if (value !== '') $rows.find('[data-po-profit]').val(value).trigger('input');
     });
-    $form.on('input', '[data-po-extra]', recalc);
+    $form.on('input', '[data-po-expense]', recalc).on('repeater:changed', '[data-po-expenses]', recalc);
 
     ($root.data('rows') || []).forEach(addRow);
     recalc();

@@ -281,6 +281,17 @@ it('fills a purchase order from the image picker with invoice details, a new sel
     expect($po->fresh()->invoice_file)->toBeNull();
     Storage::disk(config('media.private_disk'))->assertMissing($file);
 
+    // expenses list: the sum is the order's extra cost (other_cost), kept as a breakdown; an empty list clears it
+    $this->putJson("{$this->t}/purchases/{$po->id}", ['expenses_list' => 1, 'expenses' => [['label' => 'Shipping', 'amount' => 12.5], ['label' => 'Customs', 'amount' => 7.5]],
+        'items' => [['item' => $item, 'quantity' => 3, 'unit_cost' => 10]]] + array_diff_key($body, ['invoice_file' => 1]))->assertOk();
+    expect($po->fresh()->only(['shipping_cost', 'other_cost', 'total_cost']))->toBe(['shipping_cost' => '0.00', 'other_cost' => '20.00', 'total_cost' => '50.00'])
+        ->and($po->fresh()->expenses)->toBe([['label' => 'Shipping', 'amount' => '12.50'], ['label' => 'Customs', 'amount' => '7.50']]);
+    $this->get("{$this->t}/purchases/{$po->id}")->assertOk()->assertSee('Customs');
+    $this->get("{$this->t}/purchases/{$po->id}/edit")->assertOk()->assertSee('Customs');
+    $this->postJson("{$this->t}/purchases/validate/{$po->id}", ['expenses_list' => 1, 'expenses' => [['label' => '', 'amount' => -1]]] + $body)->assertJsonValidationErrors(['expenses.0.label', 'expenses.0.amount']);
+    $this->putJson("{$this->t}/purchases/{$po->id}", ['expenses_list' => 1, 'items' => [['item' => $item, 'quantity' => 3, 'unit_cost' => 10]]] + array_diff_key($body, ['invoice_file' => 1]))->assertOk();
+    expect($po->fresh()->total_cost)->toBe('30.00')->and($po->fresh()->expenses)->toBe([]);
+
     // quick-add modals: the saved supplier comes back with its id and name
     $this->postJson("{$this->t}/suppliers", ['name' => 'Quick supplier', 'is_active' => 1])->assertOk()->assertJsonPath('data.name', 'Quick supplier')->assertJsonPath('data.id', Supplier::latest('id')->value('id'));
 });

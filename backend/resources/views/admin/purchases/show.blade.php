@@ -34,8 +34,9 @@
                     </tbody>
                     <tfoot class="border-t border-panel-border text-sm">
                         <tr><td colspan="3" class="py-1 text-end text-panel-text-subtle">{{ __('ops.items_section') }}</td><td>{{ number_format($po->items_total, 2) }}</td></tr>
-                        <tr><td colspan="3" class="py-1 text-end text-panel-text-subtle">{{ __('ops.fields.shipping_cost') }}</td><td>{{ number_format($po->shipping_cost, 2) }}</td></tr>
-                        <tr><td colspan="3" class="py-1 text-end text-panel-text-subtle">{{ __('ops.fields.other_cost') }}</td><td>{{ number_format($po->other_cost, 2) }}</td></tr>
+                        @foreach ($po->expenseLines() as $e)
+                            <tr><td colspan="3" class="py-1 text-end text-panel-text-subtle">{{ $e['label'] }}</td><td>{{ number_format((float) $e['amount'], 2) }}</td></tr>
+                        @endforeach
                         <tr class="font-semibold"><td colspan="3" class="py-1 text-end">{{ __('ops.fields.total') }}</td><td>{{ number_format($po->total_cost, 2) }}</td></tr>
                     </tfoot>
                 </x-ui.table>

@@ -184,7 +184,7 @@ class PurchaseService
         return [
             'supplier_id' => $dto->supplierId, 'branch_id' => $dto->branchId, 'ordered_at' => $dto->orderedAt, 'note' => $dto->note,
             'supplier_invoice_number' => $dto->supplierInvoiceNumber, 'supplier_invoice_date' => $dto->supplierInvoiceDate,
-            'shipping_cost' => $dto->shippingCost, 'other_cost' => $dto->otherCost,
+            'shipping_cost' => $dto->shippingCost, 'other_cost' => $dto->otherCost, 'expenses' => $dto->expenses,
             'items_total' => $items, 'total_cost' => Money::add($items, $dto->shippingCost, $dto->otherCost),
         ];
     }

@@ -36,6 +36,7 @@ return [
         'order_items' => 'أصناف الأمر', 'items_count' => ':count أصناف', 'none' => 'لا توجد أصناف بعد. اختر المنتجات لإضافتها هنا.',
         'remove' => 'حذف الصنف', 'increase' => 'زيادة الكمية', 'decrease' => 'تقليل الكمية', 'items_total' => 'الأصناف',
         'price_hint' => 'تغييره يحدّث السعر في المتجر عند الحفظ.', 'error' => 'تعذر تحميل المنتجات. حاول مرة أخرى.',
+        'expenses_hint' => 'الشحن والجمارك والتحميل وأي تكلفة أخرى لهذا الأمر. تدخل ضمن إجمالي الأمر.', 'add_expense' => 'إضافة مصروف', 'expense_placeholder' => 'مثال: شحن', 'no_expenses' => 'لا توجد مصروفات.',
         'profit_all' => 'نسبة الربح لكل الأصناف', 'apply_all' => 'تطبيق على الكل',
         'add_supplier' => 'إضافة مورد', 'add_branch' => 'إضافة فرع', 'view_invoice' => 'عرض الفاتورة الحالية', 'remove_invoice' => 'حذف ملف الفاتورة',
     ],
@@ -80,7 +81,7 @@ return [
     'no_items' => 'لا توجد أصناف',
     'history_note' => 'المرجع',
     'fields' => [
-        'supplier_invoice_number' => 'رقم فاتورة المورد', 'supplier_invoice_date' => 'تاريخ فاتورة المورد', 'invoice_file' => 'فاتورة المورد (صورة أو PDF)', 'selling_price' => 'سعر البيع',
+        'supplier_invoice_number' => 'رقم فاتورة المورد', 'supplier_invoice_date' => 'تاريخ فاتورة المورد', 'invoice_file' => 'فاتورة المورد (صورة أو PDF)', 'selling_price' => 'سعر البيع', 'expense_label' => 'المصروف',
         'cod_extra_fee_enabled' => 'تفعيل رسوم إضافية للدفع عند الاستلام', 'cod_extra_fee_type' => 'نوع الرسوم', 'cod_extra_fee_fixed' => 'المبلغ الثابت', 'cod_extra_fee_percent' => 'النسبة (%)',
         'cod_extra_fee_min' => 'الحد الأدنى للرسوم', 'cod_extra_fee_max' => 'الحد الأقصى للرسوم', 'cod_extra_fee_free_over' => 'مجانا عندما تبلغ قيمة الطلب', 'cod_extra_fee_bearer' => 'من يتحمل الرسوم',
         'cod_extra_fee_city_fixed' => 'رسوم ثابتة لكل مدينة (تستبدل المعادلة لتلك المدينة)', 'cod_extra_fee_label' => 'اسم الرسوم الظاهر للعميل',

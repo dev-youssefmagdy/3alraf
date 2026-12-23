@@ -138,7 +138,7 @@ class PurchaseController extends Controller implements HasMiddleware
         $described = $this->catalog->describe(array_filter(array_column($rows, 'item')));
 
         return view('admin.purchases.form', [
-            'po' => $po, 'editing' => $po->exists,
+            'po' => $po, 'editing' => $po->exists, 'expenses' => array_values((array) old('expenses', $po->expenseLines())),
             'rows' => array_values(array_map(fn ($r) => $r + ($described[$r['item'] ?? ''] ?? ['name' => '', 'label' => '', 'sku' => null, 'image' => null, 'price' => null]), $rows)),
             'categories' => app(CategoryRepositoryInterface::class)->flatTree()->mapWithKeys(fn ($c) => [$c->id => str_repeat('— ', (int) $c->depth).$c->name])->all(),
             'brands' => Brand::orderBy('sort_order')->get()->pluck('name', 'id')->all(),

@@ -36,6 +36,7 @@ return [
         'order_items' => 'Order items', 'items_count' => ':count items', 'none' => 'No items yet. Choose products to add them here.',
         'remove' => 'Remove item', 'increase' => 'Increase quantity', 'decrease' => 'Decrease quantity', 'items_total' => 'Items',
         'price_hint' => 'Changing it updates the price in the store when you save.', 'error' => 'Could not load the products. Try again.',
+        'expenses_hint' => 'Shipping, customs, loading and any other cost of this order. They are part of the order total.', 'add_expense' => 'Add expense', 'expense_placeholder' => 'e.g. Shipping', 'no_expenses' => 'No expenses added.',
         'profit_all' => 'Profit % for all items', 'apply_all' => 'Apply to all',
         'add_supplier' => 'Add supplier', 'add_branch' => 'Add branch', 'view_invoice' => 'View current invoice', 'remove_invoice' => 'Remove the invoice file',
     ],
@@ -80,7 +81,7 @@ return [
     'no_items' => 'No items',
     'history_note' => 'Reference',
     'fields' => [
-        'supplier_invoice_number' => 'Supplier invoice number', 'supplier_invoice_date' => 'Supplier invoice date', 'invoice_file' => 'Supplier invoice (image or PDF)', 'selling_price' => 'Selling price',
+        'supplier_invoice_number' => 'Supplier invoice number', 'supplier_invoice_date' => 'Supplier invoice date', 'invoice_file' => 'Supplier invoice (image or PDF)', 'selling_price' => 'Selling price', 'expense_label' => 'Expense',
         'cod_extra_fee_enabled' => 'Charge a COD extra fee', 'cod_extra_fee_type' => 'Fee type', 'cod_extra_fee_fixed' => 'Fixed amount', 'cod_extra_fee_percent' => 'Percentage (%)',
         'cod_extra_fee_min' => 'Minimum fee', 'cod_extra_fee_max' => 'Maximum fee (cap)', 'cod_extra_fee_free_over' => 'Free when order value is at least', 'cod_extra_fee_bearer' => 'Who pays the fee',
         'cod_extra_fee_city_fixed' => 'Per-city fixed fee (replaces the formula for that city)', 'cod_extra_fee_label' => 'Fee label shown to customers',

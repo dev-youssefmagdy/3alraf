@@ -27,10 +27,23 @@
                 </div>
             @endif
         </div>
-        <x-ui.input name="shipping_cost" type="number" step="0.01" min="0" :label="__('ops.fields.shipping_cost')" :value="$po->shipping_cost ?? 0" data-po-extra />
-        <x-ui.input name="other_cost" type="number" step="0.01" min="0" :label="__('ops.fields.other_cost')" :value="$po->other_cost ?? 0" data-po-extra />
     </div>
     <x-ui.textarea name="note" :label="__('ops.fields.note')" :value="$po->note" />
+
+    {{-- Extra costs as a list (replaces the shipping / other cost amounts); rows post as expenses[n][label|amount] --}}
+    <div data-repeater data-po-expenses class="space-y-2 border-t border-panel-border pt-4">
+        <input type="hidden" name="expenses_list" value="1">
+        <div class="flex items-center justify-between gap-3">
+            <div><h3 class="text-panel-h4 font-bold text-panel-text">{{ __('ops.expenses') }}</h3><p class="text-sm text-panel-text-muted">{{ __('ops.picker.expenses_hint') }}</p></div>
+            <button type="button" data-repeater-add class="btn-sm btn-secondary shrink-0"><x-ui.icon name="plus" class="size-4" /> {{ __('ops.picker.add_expense') }}</button>
+        </div>
+        <div data-repeater-list class="space-y-2">
+            @foreach ($expenses as $k => $e)
+                @include('admin.purchases._expense-row', ['i' => $k, 'e' => $e])
+            @endforeach
+        </div>
+        <template data-repeater-template>@include('admin.purchases._expense-row', ['i' => '__INDEX__', 'e' => null])</template>
+    </div>
 
     {{-- Image picker (left) + chosen items (right); behaviour in resources/js/lib/purchase-picker.js. Rows post as items[n][item|quantity|unit_cost|price]. --}}
     <div data-po-picker data-url="{{ route('admin.purchases.picker') }}" data-rows='@json($rows)' data-t='@json($t)' data-can-price="{{ $canPrice ? 1 : 0 }}"
@@ -83,12 +96,12 @@
             @if ($canPrice)<p class="text-xs text-panel-text-subtle">{{ __('ops.fields.selling_price') }}: {{ __('ops.picker.price_hint') }}</p>@endif
             <dl class="space-y-1 border-t border-panel-border pt-3 text-sm">
                 <div class="flex justify-between"><dt class="text-panel-text-muted">{{ __('ops.picker.items_total') }}</dt><dd data-po-sum="items">0.00</dd></div>
-                <div class="flex justify-between"><dt class="text-panel-text-muted">{{ __('ops.fields.shipping_cost') }}</dt><dd data-po-sum="shipping">0.00</dd></div>
-                <div class="flex justify-between"><dt class="text-panel-text-muted">{{ __('ops.fields.other_cost') }}</dt><dd data-po-sum="other">0.00</dd></div>
+                <div class="flex justify-between"><dt class="text-panel-text-muted">{{ __('ops.expenses') }}</dt><dd data-po-sum="expenses">0.00</dd></div>
                 <div class="flex justify-between border-t border-panel-border pt-2 text-base font-bold text-panel-text"><dt>{{ __('ops.fields.total') }}</dt><dd data-po-sum="total">0.00</dd></div>
             </dl>
         </section>
     </div>
+    <datalist id="po-expense-labels"><option value="{{ __('ops.fields.shipping_cost') }}"></option><option value="{{ __('ops.fields.other_cost') }}"></option></datalist>
     @can('purchases.receive')<x-ui.checkbox name="receive" :label="__('ops.save_and_receive')" :checked="false" />@endcan
 
     <x-slot:after>
