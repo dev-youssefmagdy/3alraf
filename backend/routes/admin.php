@@ -333,7 +333,9 @@ Route::prefix('admin')->middleware('admin.locale')->name('admin.')->group(functi
             Route::get("$uri/datatable", [$ctl, 'datatable'])->name("$uri.datatable");
             Route::post("$uri/validate/{id?}", [$ctl, 'validateForm'])->name("$uri.validate");
         }
+        Route::get('purchases/picker', [PurchaseController::class, 'picker'])->name('purchases.picker');
         Route::resource('purchases', PurchaseController::class)->parameters(['purchases' => 'id']);
+        Route::get('purchases/{id}/photos/{sha}', [PurchaseController::class, 'photo'])->whereNumber('id')->where('sha', '[a-f0-9]{64}')->name('purchases.photo');
         Route::post('purchases/{id}/receive', [PurchaseController::class, 'receive'])->name('purchases.receive');
         Route::post('purchases/{id}/cancel', [PurchaseController::class, 'cancel'])->name('purchases.cancel');
         Route::resource('stock-transfers', StockTransferController::class)->parameters(['stock-transfers' => 'id']);

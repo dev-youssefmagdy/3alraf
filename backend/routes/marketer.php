@@ -10,6 +10,7 @@ use App\Http\Controllers\Marketer\GiftFinderController;
 use App\Http\Controllers\Marketer\IntegrationClientController;
 use App\Http\Controllers\Marketer\MarketerAccountController;
 use App\Http\Controllers\Marketer\MarketingTokenController;
+use App\Http\Controllers\Marketer\PurchasePhotoController;
 use App\Http\Controllers\Marketer\SocialController;
 use App\Http\Controllers\Marketer\SuggestionController;
 use App\Http\Controllers\Marketer\SupportController;
@@ -55,6 +56,7 @@ Route::prefix('marketer')->middleware(['admin.locale:marketer', 'auth:marketer',
         }
         // images downloaded for a new_product suggestion (private disk, by content hash): reviewers only, never public
         Route::get('image/{sha}', 'image')->where('sha', '[a-f0-9]{64}')->middleware('can:ai_suggestions.view')->name('image');
+        Route::post('purchases/photos', [PurchasePhotoController::class, 'store'])->middleware('can:ai_suggestions.edit')->name('purchases.photos');
         Route::post('themes/revert', 'themeRevert')->middleware('can:ai_theme.approve')->name('themes.revert');
         Route::post('themes/off', 'themeOff')->middleware('can:ai_theme.approve')->name('themes.off');
         Route::post('themes/{id}/activate', 'themeActivate')->whereNumber('id')->middleware('can:ai_theme.approve')->name('themes.activate');

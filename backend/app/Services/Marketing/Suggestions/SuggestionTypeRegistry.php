@@ -22,6 +22,7 @@ class SuggestionTypeRegistry
         'social_content' => Types\SocialContentSuggestionType::class,
         'category' => Types\CategorySuggestionType::class,
         'product_update' => Types\ProductUpdateSuggestionType::class,
+        'purchase_order' => Types\PurchaseOrderSuggestionType::class,
     ];
 
     private array $resolved = [];

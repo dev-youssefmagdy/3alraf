@@ -2,15 +2,23 @@
 
 use App\Enums\PaymentProvider;
 use App\Enums\StockMovementType as T;
+use App\Models\Admin;
+use App\Models\Banner;
 use App\Models\Branch;
 use App\Models\City;
+use App\Models\Expense;
+use App\Models\ExpenseCategory;
 use App\Models\PaymentMethod;
 use App\Models\Product;
+use App\Models\PurchaseOrder;
+use App\Models\ShippingCompany;
 use App\Models\StockLevel;
 use App\Models\StockMovement;
+use App\Models\StockTransfer;
 use App\Models\Supplier;
-use App\Models\Admin;
+use App\Services\Payments\Drivers\PaymobGateway;
 use App\Services\Payments\PaymentGatewayFactory;
+use App\Services\PurchaseService;
 use App\Services\Stock\StockLedger;
 use Database\Seeders\FoundationSeeder;
 use Illuminate\Http\UploadedFile;
@@ -84,7 +92,7 @@ it('runs purchase, transfer and adjustment flows through the admin', function ()
     $this->postJson("{$this->t}/purchases/validate", [])->assertStatus(422)->assertJsonValidationErrors(['supplier_id', 'items']);
     $this->postJson("{$this->t}/purchases/validate", ['supplier_id' => $supplier->id, 'branch_id' => $this->branch->id, 'ordered_at' => '2026-10-01', 'items' => [['item' => '999-0', 'quantity' => 1, 'unit_cost' => 1]]])->assertJsonValidationErrors(['items.0.item']);
     $this->postJson("{$this->t}/purchases", ['supplier_id' => $supplier->id, 'branch_id' => $this->branch->id, 'ordered_at' => '2026-10-01', 'shipping_cost' => 5, 'items' => [['item' => $item, 'quantity' => 10, 'unit_cost' => 10]]])->assertOk();
-    $po = \App\Models\PurchaseOrder::first();
+    $po = PurchaseOrder::first();
     expect($po->number)->toBe(sprintf('PO-%06d', $po->id))->and((string) $po->total_cost)->toBe('105.00')->and($po->isDraft())->toBeTrue()
         ->and($this->ledger->onHand($this->branch->id, $this->product->id))->toBe(0);
     $this->postJson("{$this->t}/purchases/{$po->id}/receive")->assertOk();
@@ -99,7 +107,7 @@ it('runs purchase, transfer and adjustment flows through the admin', function ()
     // transfer: draft -> in transit -> received, cost carried
     $this->postJson("{$this->t}/stock-transfers", ['from_branch_id' => $this->branch->id, 'to_branch_id' => $this->branch->id, 'items' => [['item' => $item, 'quantity' => 1]]])->assertJsonValidationErrors(['to_branch_id']);
     $this->postJson("{$this->t}/stock-transfers", ['from_branch_id' => $this->branch->id, 'to_branch_id' => $b2->id, 'items' => [['item' => $item, 'quantity' => 50]]])->assertOk();
-    $tr = \App\Models\StockTransfer::first();
+    $tr = StockTransfer::first();
     $this->postJson("{$this->t}/stock-transfers/{$tr->id}/send")->assertStatus(422);           // insufficient
     expect($tr->fresh()->status->value)->toBe('draft')->and($this->ledger->onHand($this->branch->id, $this->product->id))->toBe(20);
     $this->putJson("{$this->t}/stock-transfers/{$tr->id}", ['from_branch_id' => $this->branch->id, 'to_branch_id' => $b2->id, 'items' => [['item' => $item, 'quantity' => 8]]])->assertOk();
@@ -139,7 +147,7 @@ it('manages cities, branches, suppliers, shipping prices, expenses and banners',
     $dup = ['name' => ['ar' => 'ش'], 'rates' => [['city_id' => $city->id, 'price' => 30], ['city_id' => $city->id, 'price' => 31]]];
     $this->postJson("{$this->t}/shipping-companies/validate", $dup)->assertJsonValidationErrors(['rates.0.city_id']);
     $this->postJson("{$this->t}/shipping-companies", ['name' => ['ar' => 'بوسطة'], 'is_active' => 1, 'rates' => [['city_id' => $city->id, 'price' => 30, 'cost' => 22, 'free_over' => 500, 'eta_min_days' => 2, 'eta_max_days' => 4, 'supports_cod' => 1]]])->assertOk();
-    $co = \App\Models\ShippingCompany::latest('id')->first();
+    $co = ShippingCompany::latest('id')->first();
     expect($co->rates)->toHaveCount(1)->and((string) $co->rates[0]->free_over)->toBe('500.00')->and($co->rates[0]->etaLabel())->toBe('2-4');
     $this->get("{$this->t}/shipping-companies/{$co->id}/edit")->assertOk();
     $this->putJson("{$this->t}/shipping-companies/{$co->id}", ['name' => ['ar' => 'بوسطة'], 'rates' => []])->assertOk();
@@ -160,9 +168,9 @@ it('manages cities, branches, suppliers, shipping prices, expenses and banners',
 
     // expenses
     $this->postJson("{$this->t}/expense-categories", ['name' => ['ar' => 'صيانة']])->assertOk();
-    $cat = \App\Models\ExpenseCategory::where('name->ar', 'صيانة')->first();
+    $cat = ExpenseCategory::where('name->ar', 'صيانة')->first();
     $this->post("{$this->t}/expenses", ['expense_category_id' => $cat->id, 'amount' => '150.50', 'expense_date' => '2026-10-05', 'attachment' => UploadedFile::fake()->create('r.pdf', 20, 'application/pdf')], ['Accept' => 'application/json'])->assertOk();
-    $exp = \App\Models\Expense::first();
+    $exp = Expense::first();
     expect((string) $exp->amount)->toBe('150.50');
     Storage::disk('private')->assertExists($exp->attachment);
     $this->deleteJson("{$this->t}/expense-categories/{$cat->id}")->assertStatus(422);
@@ -174,9 +182,9 @@ it('manages cities, branches, suppliers, shipping prices, expenses and banners',
     $this->postJson("{$this->t}/banners/validate", ['placement' => 'home_hero'])->assertJsonValidationErrors(['images']);
     $this->post("{$this->t}/banners", ['placement' => 'home_hero', 'title' => ['ar' => 'عرض'], 'images' => ['ar' => UploadedFile::fake()->image('b.jpg', 800, 300)], 'starts_at' => '2026-10-02 10:00', 'ends_at' => '2026-10-01 10:00'], ['Accept' => 'application/json'])->assertJsonValidationErrors(['ends_at']);
     $this->post("{$this->t}/banners", ['placement' => 'home_hero', 'title' => ['ar' => 'عرض'], 'images' => ['ar' => UploadedFile::fake()->image('b.jpg', 800, 300)], 'is_active' => 1], ['Accept' => 'application/json'])->assertOk();
-    $banner = \App\Models\Banner::first();
+    $banner = Banner::first();
     Storage::disk('media')->assertExists($banner->images['ar']);
-    expect(\App\Models\Banner::live()->count())->toBe(1)->and($banner->imageUrl('ar'))->not->toBeNull();
+    expect(Banner::live()->count())->toBe(1)->and($banner->imageUrl('ar'))->not->toBeNull();
     $this->get("{$this->t}/banners/{$banner->id}/edit")->assertOk();
     $this->get("{$this->t}/banners")->assertOk();
 
@@ -214,7 +222,7 @@ it('stores payment gateway credentials encrypted and routes webhooks through the
     $body = json_encode(['type' => 'TRANSACTION', 'obj' => $obj]);
     $url = "/webhooks/payments/{$pm->id}";
     $this->call('POST', $url.'?hmac=bad', [], [], [], ['CONTENT_TYPE' => 'application/json'], $body)->assertStatus(400);
-    $good = \App\Services\Payments\Drivers\PaymobGateway::hmac($obj, 'topsecret');
+    $good = PaymobGateway::hmac($obj, 'topsecret');
     $this->call('POST', $url.'?hmac='.$good, [], [], [], ['CONTENT_TYPE' => 'application/json'], $body)->assertOk()->assertJson(['ignored' => true]); // unknown order: acked, nothing settled
 
     $this->get("{$this->t}/payment-methods")->assertOk();
@@ -231,9 +239,48 @@ it('lists received purchase costs and their quantity-weighted average on the pro
     $po(30, 20, true);
     $po(5, 99, false); // draft: not a real purchase yet
 
-    $h = app(\App\Services\PurchaseService::class)->costHistory($this->product->id);
+    $h = app(PurchaseService::class)->costHistory($this->product->id);
     expect($h['items'])->toHaveCount(2)->and($h['quantity'])->toBe(40)->and($h['total'])->toBe('700.00')->and($h['average'])->toBe('17.50');
 
     $this->get("{$this->t}/products/{$this->product->id}/edit")->assertOk()
         ->assertSee(__('admin.cost_history.title'))->assertSee('17.50')->assertDontSee('99.00');
+});
+
+it('fills a purchase order from the image picker with invoice details, a new selling price and quick-added supplier', function () {
+    actAsEgy();
+    $supplier = Supplier::first();
+    $item = $this->product->id.'-0';
+    $other = listProduct(Product::create(['type' => 'simple', 'name' => ['ar' => 'صابون'], 'slug' => 'p2', 'sku' => 'SOAP-9', 'barcode' => '2000000000015']), ['price' => 50, 'cost' => 20, 'is_active' => true]);
+    $this->ledger->record($this->branch->id, $other->id, 0, T::PURCHASE_IN, 40, '20.00');
+
+    // picker: every stockable product with its pickable item, and the filters
+    $this->getJson("{$this->t}/purchases/picker")->assertOk()->assertJsonPath('total', 2)->assertJsonPath('data.0.items.0.key', $other->id.'-0')->assertJsonPath('data.0.items.0.price', '50.00')->assertJsonPath('data.0.stock', 'in');
+    $this->getJson("{$this->t}/purchases/picker?q=SOAP")->assertJsonPath('total', 1)->assertJsonPath('data.0.id', $other->id);
+    $this->getJson("{$this->t}/purchases/picker?stock=out")->assertJsonPath('total', 1)->assertJsonPath('data.0.id', $this->product->id);
+    $this->getJson("{$this->t}/purchases/picker?supplier_id={$supplier->id}")->assertJsonPath('total', 0);
+
+    $body = ['supplier_id' => $supplier->id, 'branch_id' => $this->branch->id, 'ordered_at' => '2026-10-01', 'supplier_invoice_number' => 'INV-77', 'supplier_invoice_date' => '2026-09-30',
+        'invoice_file' => UploadedFile::fake()->image('invoice.jpg'), 'items' => [['item' => $item, 'quantity' => 3, 'unit_cost' => 10, 'price' => 130]]];
+    $this->post("{$this->t}/purchases", $body, ['Accept' => 'application/json'])->assertOk();
+    $po = PurchaseOrder::latest('id')->first();
+    expect($po->supplier_invoice_number)->toBe('INV-77')->and($po->supplier_invoice_date->toDateString())->toBe('2026-09-30')
+        ->and($this->product->fresh()->price)->toBe('130.00');
+    Storage::disk(config('media.private_disk'))->assertExists($po->invoice_file);
+    $this->getJson("{$this->t}/purchases/picker?supplier_id={$supplier->id}")->assertJsonPath('total', 1)->assertJsonPath('data.0.id', $this->product->id);
+    $this->get("{$this->t}/purchases/{$po->id}")->assertOk()->assertSee('INV-77');
+    $this->get("{$this->t}/purchases/{$po->id}/edit")->assertOk()->assertSee('INV-77')->assertSee('data-po-picker', false);
+
+    // a selling price at or below the running sale price is refused, and nothing is saved
+    $this->product->update(['sale_price' => 120]);
+    $this->postJson("{$this->t}/purchases", ['items' => [['item' => $item, 'quantity' => 1, 'unit_cost' => 10, 'price' => 110]]] + $body)->assertStatus(422)->assertJsonValidationErrors(['items']);
+    expect($this->product->fresh()->price)->toBe('130.00')->and(PurchaseOrder::count())->toBe(1);
+
+    // removing the invoice file on edit deletes it
+    $file = $po->invoice_file;
+    $this->putJson("{$this->t}/purchases/{$po->id}", ['remove_invoice_file' => 1, 'items' => [['item' => $item, 'quantity' => 3, 'unit_cost' => 10]]] + array_diff_key($body, ['invoice_file' => 1]))->assertOk();
+    expect($po->fresh()->invoice_file)->toBeNull();
+    Storage::disk(config('media.private_disk'))->assertMissing($file);
+
+    // quick-add modals: the saved supplier comes back with its id and name
+    $this->postJson("{$this->t}/suppliers", ['name' => 'Quick supplier', 'is_active' => 1])->assertOk()->assertJsonPath('data.name', 'Quick supplier')->assertJsonPath('data.id', Supplier::latest('id')->value('id'));
 });

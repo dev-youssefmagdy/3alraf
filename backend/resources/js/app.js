@@ -6,6 +6,7 @@ import './lib/datatable';
 import './lib/repeater';
 import './lib/product-form';
 import './lib/ops-form';
+import './lib/purchase-picker';
 import './lib/orders-form';
 import './lib/growth-form';
 import './lib/reports';

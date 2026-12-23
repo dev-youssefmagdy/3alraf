@@ -16,10 +16,12 @@ use App\Models\MarketingSuggestionActivityLog;
 use App\Models\MarketingTheme;
 use App\Models\SocialAccount;
 use App\Repositories\Contracts\MarketingSuggestionRepositoryInterface;
+use App\Services\Marketing\PurchasePhotoIntake;
 use App\Services\Marketing\Suggestions\SuggestionActor;
 use App\Services\Marketing\Suggestions\SuggestionEngine;
 use App\Services\Marketing\Suggestions\SuggestionException;
 use App\Services\Marketing\Suggestions\SuggestionImages;
+use App\Services\Marketing\Suggestions\Types\PurchaseOrderSuggestionType;
 use App\Services\Marketing\ThemeService;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\JsonResponse;
@@ -54,6 +56,9 @@ class SuggestionController extends Controller
             'dtUrl' => route('marketer.suggestions.datatable', array_filter(['page' => $page === 'overview' ? null : $page]))];
         if ($page === 'overview') {
             $data['recent'] = MarketingSuggestionActivityLog::query()->with('suggestion:id,title,type')->latest('id')->limit(12)->get();
+        }
+        if ($page === 'purchases') {
+            $data['activePurchase'] = app(PurchasePhotoIntake::class)->active();
         }
         if ($page === 'themes') {
             $data['themeVersions'] = MarketingTheme::query()->latest('id')->limit(30)->get();
@@ -134,15 +139,19 @@ class SuggestionController extends Controller
             if ($platform !== null && ! SocialAccount::for($platform)->isConnected()) {
                 return response()->json(['success' => false, 'message' => __('marketing.social.errors.not_connected', ['platform' => $platform])], 422);
             }
+            if ($s->type === SuggestionTypeKey::PURCHASE_ORDER && ! PurchaseOrderSuggestionType::lines((array) $s->payload)) {
+                return response()->json(['success' => false, 'message' => __('marketing.suggestions.errors.po_no_items')], 422);
+            }
             $this->engine->approve($s, $r->user('marketer'), $r->input('note'));
             // a social post is published as soon as it is approved (approve needs social.publish; apply re-checks the approval + content hash)
-            if ($s->type === SuggestionTypeKey::SOCIAL_CONTENT && $r->user('marketer')->can('ai_suggestions.apply')) {
+            // so is a purchase order from photos: approving it makes the DRAFT purchase order right away (edited and received in the admin panel)
+            if (in_array($s->type, [SuggestionTypeKey::SOCIAL_CONTENT, SuggestionTypeKey::PURCHASE_ORDER], true) && $r->user('marketer')->can('ai_suggestions.apply')) {
                 $exec = $this->engine->apply($s->fresh(), $r->user('marketer'));
                 if ($exec->status === SuggestionExecutionStatus::FAILED) {
                     return response()->json(['success' => false, 'message' => __('marketing.suggestions.done.apply_failed', ['error' => Str::limit((string) $exec->error, 300)])], 422);
                 }
 
-                return $this->ok(__('marketing.social.approved_published'));
+                return $this->ok($s->type === SuggestionTypeKey::PURCHASE_ORDER ? __('marketing.suggestions.purchase.approved_drafted', ['number' => $exec->after['number'] ?? '']) : __('marketing.social.approved_published'));
             }
 
             return $this->ok(__('marketing.suggestions.done.approved'));

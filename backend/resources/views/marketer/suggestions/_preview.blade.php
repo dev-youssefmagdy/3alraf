@@ -102,6 +102,45 @@
             <p class="mt-1 text-sm text-panel-accent-text">{{ implode(' ', $p['hashtags'] ?? []) }}</p>
         </div>
         @break
+    @case('purchase_order')
+        @php
+            $lines = $handler->describe($p);
+            $names = collect($lines)->mapWithKeys(fn ($l) => [$l['product_id'].'-'.$l['variant_id'] => $l['name']]);
+        @endphp
+        <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-3" data-captures>
+            @foreach ($p['captures'] ?? [] as $n => $c)
+                <figure class="rounded-lg border border-panel-border p-2 text-sm" data-capture="{{ $c['id'] }}">
+                    @if (isset($c['image']['sha256']))
+                        <a href="{{ route('marketer.suggestions.image', $c['image']['sha256']) }}" target="_blank" rel="noopener"><img src="{{ route('marketer.suggestions.image', $c['image']['sha256']) }}" alt="{{ $t('purchase.photo') }} {{ $n + 1 }}" class="aspect-[4/3] w-full rounded object-cover" loading="lazy"></a>
+                    @else
+                        <div class="flex aspect-[4/3] w-full items-center justify-center gap-2 rounded border border-dashed border-panel-border text-panel-text-subtle"><x-ui.icon name="camera" /> {{ $t('purchase.no_photo') }}</div>
+                    @endif
+                    <figcaption class="mt-2 space-y-1">
+                        <div class="flex items-center justify-between gap-2"><b>{{ $t('purchase.photo') }} {{ $n + 1 }}</b><span class="text-xs text-panel-text-muted" dir="ltr">{{ $c['at'] ?? '' }}</span></div>
+                        @forelse ($c['items'] ?? [] as $i)
+                            <div class="flex justify-between gap-2"><span class="min-w-0 truncate">{{ $names[$i['product_id'].'-'.$i['variant_id']] ?? '#'.$i['product_id'] }}</span><b dir="ltr">× {{ $i['quantity'] }}</b></div>
+                        @empty
+                            <x-ui.badge tone="warning" size="sm">{{ $t('purchase.uncounted') }}</x-ui.badge>
+                        @endforelse
+                        @if (! empty($c['note']))<p class="text-xs text-panel-text-muted">{{ $c['note'] }}</p>@endif
+                    </figcaption>
+                </figure>
+            @endforeach
+        </div>
+        @if ($lines)
+            <p class="mb-1 mt-4 text-sm font-semibold text-panel-text">{{ $t('purchase.lines') }}</p>
+            <x-ui.table data-po-lines>
+                <thead><tr><th>{{ $t('purchase.item') }}</th><th>{{ $t('purchase.quantity') }}</th><th>{{ $t('purchase.unit_cost') }}</th><th>{{ $t('purchase.total') }}</th></tr></thead>
+                <tbody>
+                @foreach ($lines as $l)
+                    <tr><td data-label="">{{ $l['name'] }} @if ($l['sku'])<span class="text-xs text-panel-text-subtle" dir="ltr">{{ $l['sku'] }}</span>@endif</td><td data-label="{{ $t('purchase.quantity') }}">{{ $l['quantity'] }}</td>
+                        <td data-label="{{ $t('purchase.unit_cost') }}">{{ number_format((float) $l['unit_cost'], 2) }}</td><td data-label="{{ $t('purchase.total') }}">{{ number_format($l['quantity'] * (float) $l['unit_cost'], 2) }}</td></tr>
+                @endforeach
+                </tbody>
+                <tfoot class="border-t border-panel-border font-semibold"><tr><td>{{ $t('purchase.total') }}</td><td>{{ array_sum(array_column($lines, 'quantity')) }}</td><td></td><td>{{ number_format(collect($lines)->sum(fn ($l) => $l['quantity'] * (float) $l['unit_cost']), 2) }}</td></tr></tfoot>
+            </x-ui.table>
+        @endif
+        @break
     @default
         @include('marketer.suggestions._value', ['value' => $p])
 @endswitch

@@ -71,6 +71,7 @@ final class Icons
             'copy' => '<rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V5a1 1 0 00-1-1H5a1 1 0 00-1 1v10a1 1 0 001 1h3"/>',
             'download' => '<path d="M12 4v11M7 11l5 5 5-5M5 20h14"/>',
             'upload' => '<path d="M12 16V5M7 9l5-5 5 5M5 20h14"/>',
+            'camera' => '<path d="M4 8h3l2-3h6l2 3h3a1 1 0 011 1v9a1 1 0 01-1 1H4a1 1 0 01-1-1V9a1 1 0 011-1z"/><circle cx="12" cy="13" r="3.5"/>',
             'image' => '<rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="1.6"/><path d="M21 16l-5-5-9 9"/>',
             'filter' => '<path d="M4 5h16l-6 8v6l-4-2v-4z"/>',
             'calendar' => '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/>',

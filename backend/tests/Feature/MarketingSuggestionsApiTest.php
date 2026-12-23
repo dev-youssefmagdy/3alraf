@@ -228,7 +228,7 @@ it('converts existing tokens to the per-type scopes without widening partial one
     $full = $make(['marketing:read', 'suggestions:write']);
     $readOnly = $make(['marketing:read']);
     $migration->up();
-    expect($full->fresh()->scopes)->toBe(['marketing:read', ...array_values(array_diff(SuggestionScopes::all(), [SuggestionScopes::for('new_product'), SuggestionScopes::for('category'), SuggestionScopes::for('product_update')])), 'suggestions:write:media_asset']) /* types added later (new_product, category, product_update) are opt-in; media_asset existed then and is removed by 2027_01_26 */ ->and($readOnly->fresh()->scopes)->toBe(['marketing:read']);
+    expect($full->fresh()->scopes)->toBe(['marketing:read', ...array_values(array_diff(SuggestionScopes::all(), [SuggestionScopes::for('new_product'), SuggestionScopes::for('category'), SuggestionScopes::for('product_update'), SuggestionScopes::for('purchase_order')])), 'suggestions:write:media_asset']) /* types added later (new_product, category, product_update, purchase_order) are opt-in; media_asset existed then and is removed by 2027_01_26 */ ->and($readOnly->fresh()->scopes)->toBe(['marketing:read']);
 
     $partial = $make(['marketing:read', 'suggestions:write:bundle']);
     $migration->down();

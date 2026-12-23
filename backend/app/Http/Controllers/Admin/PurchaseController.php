@@ -7,11 +7,18 @@ use App\DTOs\PurchaseOrderData;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Admin\PurchaseOrderRequest;
 use App\Models\Branch;
+use App\Models\Brand;
+use App\Models\City;
+use App\Models\Language;
+use App\Models\MarketingSuggestion;
 use App\Models\PurchaseOrder;
 use App\Models\Supplier;
+use App\Repositories\Contracts\CategoryRepositoryInterface;
+use App\Services\Marketing\Suggestions\SuggestionImages;
 use App\Services\PurchaseService;
 use App\Services\Stock\StockItemCatalog;
 use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
 use Illuminate\Routing\Controllers\HasMiddleware;
 use Illuminate\Routing\Controllers\Middleware;
 
@@ -22,7 +29,7 @@ class PurchaseController extends Controller implements HasMiddleware
     public static function middleware(): array
     {
         return [
-            new Middleware('can:purchases.view', only: ['index', 'datatable', 'show']),
+            new Middleware('can:purchases.view', only: ['index', 'datatable', 'show', 'photo', 'picker']),
             new Middleware('can:purchases.create', only: ['create', 'store']),
             new Middleware('can:purchases.edit', only: ['edit', 'update', 'cancel']),
             new Middleware('can:purchases.delete', only: ['destroy']),
@@ -55,7 +62,32 @@ class PurchaseController extends Controller implements HasMiddleware
 
     public function show(int $id)
     {
-        return view('admin.purchases.show', ['po' => $this->service->find($id)]);
+        return view('admin.purchases.show', ['po' => $this->service->find($id), 'photos' => $this->photos($id)]);
+    }
+
+    /** One of the product photos the order was counted from (private disk; only photos of THIS order's suggestion). */
+    public function photo(int $id, string $sha)
+    {
+        $image = collect($this->photos($id))->pluck('image')->firstWhere('sha256', $sha);
+        $images = app(SuggestionImages::class);
+        abort_unless($image && $images->exists($image), 404);
+
+        return response(SuggestionImages::disk()->get($images->path($sha, $image['mime'])), 200, ['Content-Type' => $image['mime'], 'Cache-Control' => 'private, max-age=600',
+            'X-Content-Type-Options' => 'nosniff', 'Content-Security-Policy' => "default-src 'none'"]);
+    }
+
+    /** Photo captures (with a staged image) of the purchase_order suggestion this order came from; [] for an order typed by hand. */
+    private function photos(int $id): array
+    {
+        $s = MarketingSuggestion::query()->where('result_entity_type', 'purchase_order')->where('result_entity_id', $id)->latest('id')->first();
+
+        return array_values(array_filter((array) ($s?->payload['captures'] ?? []), fn ($c) => isset($c['image']['sha256'])));
+    }
+
+    /** Products for the image picker on the form (search + category / brand / stock / supplier filters, paged). */
+    public function picker(Request $request): JsonResponse
+    {
+        return response()->json($this->catalog->picker($request->only(['q', 'category_id', 'brand_id', 'stock', 'supplier_id']), max(1, (int) $request->integer('page', 1))));
     }
 
     public function store(PurchaseOrderRequest $request): JsonResponse
@@ -102,8 +134,16 @@ class PurchaseController extends Controller implements HasMiddleware
     {
         $po->loadMissing('items');
 
+        $rows = old('items', $po->items->map(fn ($i) => ['item' => $i->product_id.'-'.$i->product_variant_id, 'quantity' => $i->quantity, 'unit_cost' => $i->unit_cost])->all());
+        $described = $this->catalog->describe(array_filter(array_column($rows, 'item')));
+
         return view('admin.purchases.form', [
-            'po' => $po, 'editing' => $po->exists, 'items' => $this->catalog->options(),
+            'po' => $po, 'editing' => $po->exists,
+            'rows' => array_values(array_map(fn ($r) => $r + ($described[$r['item'] ?? ''] ?? ['name' => '', 'label' => '', 'sku' => null, 'image' => null, 'price' => null]), $rows)),
+            'categories' => app(CategoryRepositoryInterface::class)->flatTree()->mapWithKeys(fn ($c) => [$c->id => str_repeat('— ', (int) $c->depth).$c->name])->all(),
+            'brands' => Brand::orderBy('sort_order')->get()->pluck('name', 'id')->all(),
+            'cities' => City::where('is_active', true)->orderBy('sort_order')->get()->mapWithKeys(fn ($c) => [$c->id => $c->name])->all(),
+            'languages' => Language::activeList(),
             'suppliers' => Supplier::where('is_active', true)->orderBy('name')->pluck('name', 'id')->all(),
             'branches' => Branch::where('is_active', true)->get()->mapWithKeys(fn ($b) => [$b->id => $b->name])->all(),
         ]);

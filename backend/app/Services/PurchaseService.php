@@ -5,11 +5,18 @@ namespace App\Services;
 use App\DTOs\PurchaseOrderData;
 use App\Enums\PurchaseStatus;
 use App\Enums\StockMovementType;
+use App\Events\Erp\PurchaseCancelled;
+use App\Events\Erp\PurchaseReceived;
+use App\Models\Product;
 use App\Models\PurchaseOrder;
 use App\Repositories\Contracts\PurchaseOrderRepositoryInterface;
+use App\Services\Erp\Accounting\PeriodGuard;
+use App\Services\Erp\Equity\ErpSettings;
 use App\Services\Stock\StockLedger;
 use App\Support\Money;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\ValidationException;
 
 /** Purchase orders: draft -> received (stock_in at line cost, weighted avg per CALCULATIONS.md) | cancelled. */
@@ -26,7 +33,7 @@ class PurchaseService
      * Purchase cost history of a product (received POs only, line unit cost as entered on the PO).
      * Average = quantity-weighted: Σ(qty × unit_cost) / Σ qty, overall and per variant (key 0 = simple product).
      *
-     * @return array{items: \Illuminate\Support\Collection, quantity: int, total: string, average: ?string, variants: array<int, array{label: string, quantity: int, total: string, average: string}>}
+     * @return array{items: Collection, quantity: int, total: string, average: ?string, variants: array<int, array{label: string, quantity: int, total: string, average: string}>}
      */
     public function costHistory(int $productId): array
     {
@@ -51,7 +58,7 @@ class PurchaseService
     public function create(PurchaseOrderData $dto): PurchaseOrder
     {
         return DB::transaction(function () use ($dto) {
-            $po = $this->orders->create($this->header($dto) + ['status' => PurchaseStatus::DRAFT, 'created_by' => auth('admin')->id()]);
+            $po = $this->orders->create($this->header($dto) + $this->invoiceFile($dto) + ['status' => PurchaseStatus::DRAFT, 'created_by' => auth('admin')->id()]);
             $po->update(['number' => sprintf('PO-%06d', $po->id)]);
             $this->syncItems($po, $dto);
             if ($dto->receive) {
@@ -67,7 +74,7 @@ class PurchaseService
         $this->ensureDraft($po);
 
         return DB::transaction(function () use ($po, $dto) {
-            $this->orders->update($po, $this->header($dto));
+            $this->orders->update($po, $this->header($dto) + $this->invoiceFile($dto, $po));
             $this->syncItems($po, $dto);
             if ($dto->receive) {
                 $this->receive($po);
@@ -81,7 +88,7 @@ class PurchaseService
     {
         $this->ensureDraft($po);
 
-        \App\Services\Erp\Accounting\PeriodGuard::assertOpen(now()->toDateString(), 'record');
+        PeriodGuard::assertOpen(now()->toDateString(), 'record');
 
         return DB::transaction(function () use ($po) {
             $items = $po->items()->get();
@@ -91,7 +98,7 @@ class PurchaseService
             }
 
             $po = $this->orders->update($po, ['status' => PurchaseStatus::RECEIVED, 'received_at' => now()]);
-            event(new \App\Events\Erp\PurchaseReceived($po)); // ERP: Dr Inventory / Cr Payable
+            event(new PurchaseReceived($po)); // ERP: Dr Inventory / Cr Payable
 
             return $po;
         });
@@ -106,20 +113,20 @@ class PurchaseService
     private function landedUnitCosts(PurchaseOrder $po, $items): array
     {
         $out = $items->mapWithKeys(fn ($i) => [$i->id => (string) $i->unit_cost])->all();
-        $landed = \App\Support\Money::add((string) $po->shipping_cost, (string) $po->other_cost);
-        if (app(\App\Services\Erp\Equity\ErpSettings::class)->get('landed_costs') !== 'capitalise' || \App\Support\Money::cmp($landed, '0') <= 0) {
+        $landed = Money::add((string) $po->shipping_cost, (string) $po->other_cost);
+        if (app(ErpSettings::class)->get('landed_costs') !== 'capitalise' || Money::cmp($landed, '0') <= 0) {
             return $out;
         }
-        $total = $items->reduce(fn ($c, $i) => \App\Support\Money::add($c, \App\Support\Money::mul((string) $i->unit_cost, $i->quantity)), '0');
-        if (\App\Support\Money::cmp($total, '0') <= 0) {
+        $total = $items->reduce(fn ($c, $i) => Money::add($c, Money::mul((string) $i->unit_cost, $i->quantity)), '0');
+        if (Money::cmp($total, '0') <= 0) {
             return $out;
         }
         $left = $landed;
         foreach ($items->values() as $n => $i) {
-            $value = \App\Support\Money::mul((string) $i->unit_cost, $i->quantity);
-            $share = $n === $items->count() - 1 ? $left : \App\Support\Money::round(bcdiv(bcmul($landed, $value, 8), $total, 8));
-            $left = \App\Support\Money::sub($left, $share);
-            $out[$i->id] = \App\Support\Money::round(bcdiv(\App\Support\Money::add($value, $share), (string) $i->quantity, 8));
+            $value = Money::mul((string) $i->unit_cost, $i->quantity);
+            $share = $n === $items->count() - 1 ? $left : Money::round(bcdiv(bcmul($landed, $value, 8), $total, 8));
+            $left = Money::sub($left, $share);
+            $out[$i->id] = Money::round(bcdiv(Money::add($value, $share), (string) $i->quantity, 8));
         }
 
         return $out;
@@ -130,7 +137,7 @@ class PurchaseService
         $this->ensureDraft($po);
 
         $po = $this->orders->update($po, ['status' => PurchaseStatus::CANCELLED]);
-        event(new \App\Events\Erp\PurchaseCancelled($po));
+        event(new PurchaseCancelled($po));
 
         return $po;
     }
@@ -141,6 +148,26 @@ class PurchaseService
             throw ValidationException::withMessages(['record' => __('ops.document_locked')]);
         }
         $this->orders->delete($po);
+        $po->invoice_file && Storage::disk(config('media.private_disk'))->delete($po->invoice_file);
+    }
+
+    /** Supplier invoice file on the private disk (same handling as an expense attachment): the new file is stored before the old one goes. */
+    private function invoiceFile(PurchaseOrderData $dto, ?PurchaseOrder $po = null): array
+    {
+        $disk = Storage::disk(config('media.private_disk'));
+        if ($dto->invoiceFile) {
+            $path = $dto->invoiceFile->store('purchases', config('media.private_disk'));
+            $po?->invoice_file && $disk->delete($po->invoice_file);
+
+            return ['invoice_file' => $path];
+        }
+        if ($dto->removeInvoiceFile && $po?->invoice_file) {
+            $disk->delete($po->invoice_file);
+
+            return ['invoice_file' => null];
+        }
+
+        return [];
     }
 
     private function ensureDraft(PurchaseOrder $po): void
@@ -156,6 +183,7 @@ class PurchaseService
 
         return [
             'supplier_id' => $dto->supplierId, 'branch_id' => $dto->branchId, 'ordered_at' => $dto->orderedAt, 'note' => $dto->note,
+            'supplier_invoice_number' => $dto->supplierInvoiceNumber, 'supplier_invoice_date' => $dto->supplierInvoiceDate,
             'shipping_cost' => $dto->shippingCost, 'other_cost' => $dto->otherCost,
             'items_total' => $items, 'total_cost' => Money::add($items, $dto->shippingCost, $dto->otherCost),
         ];
@@ -169,6 +197,27 @@ class PurchaseService
                 'product_id' => $i['product_id'], 'product_variant_id' => $i['variant_id'], 'quantity' => $i['quantity'],
                 'unit_cost' => $i['unit_cost'], 'line_total' => Money::mul($i['quantity'], $i['unit_cost']),
             ]);
+            if (isset($i['price'])) {
+                $this->applySellingPrice($i['product_id'], $i['variant_id'], $i['price']);
+            }
         }
+    }
+
+    /**
+     * New selling price typed on a purchase line: saved on the variant when it is a variant line, else on the product. Unchanged prices are left alone
+     * (a variant that follows its product's price stays that way). A running sale price must stay below the new price.
+     */
+    private function applySellingPrice(int $productId, int $variantId, string $price): void
+    {
+        $product = Product::findOrFail($productId);
+        $target = $variantId ? $product->variants()->findOrFail($variantId) : $product;
+        if (Money::cmp((string) ($target->price ?? $product->price), $price) === 0) {
+            return;
+        }
+        $sale = $target->price !== null || ! $variantId ? $target->sale_price : ($target->sale_price ?? $product->sale_price);
+        if ($sale !== null && Money::cmp((string) $sale, $price) >= 0) {
+            throw ValidationException::withMessages(['items' => __('ops.price_below_sale', ['name' => $product->name, 'sale' => $sale])]);
+        }
+        $target->update(['price' => $price]);
     }
 }

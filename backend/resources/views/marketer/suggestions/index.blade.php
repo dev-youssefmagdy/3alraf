@@ -45,6 +45,23 @@
             </div>
         @endif
 
+        @if ($page === 'purchases')
+            <x-ui.card :title="$t('purchase.take_photo')" data-purchase-photos>
+                <p class="mb-3 text-sm text-panel-text-muted">{{ $t('purchase.take_photo_hint') }}</p>
+                <div class="flex flex-wrap items-center gap-3">
+                    @can('ai_suggestions.edit')
+                        <label class="btn btn-primary btn-md cursor-pointer"><x-ui.icon name="camera" /> {{ $t('purchase.take_photo') }}
+                            <input type="file" accept="image/*" capture="environment" multiple class="sr-only" data-photo-input data-url="{{ route('marketer.suggestions.purchases.photos') }}"></label>
+                    @endcan
+                    @if ($activePurchase)
+                        <a class="text-sm text-panel-accent-text hover:underline" href="{{ route('marketer.suggestions.show', $activePurchase->id) }}">{{ $t('purchase.active') }}: #{{ $activePurchase->id }} · {{ count($activePurchase->payload['captures'] ?? []) }} {{ $t('purchase.photos') }}</a>
+                    @else
+                        <span class="text-sm text-panel-text-muted">{{ $t('purchase.none_active') }}</span>
+                    @endif
+                </div>
+            </x-ui.card>
+        @endif
+
         @if ($page === 'themes')
             <x-ui.card :title="$t('themes.versions')">
                 <div class="mb-3 flex flex-wrap items-center gap-2 text-sm">
@@ -115,6 +132,16 @@
         };
         f.addEventListener('submit', (e) => { e.preventDefault(); reload(); });
         f.addEventListener('reset', () => setTimeout(reload, 0));
+        document.querySelector('[data-photo-input]')?.addEventListener('change', async (e) => {
+            const fd = new FormData();
+            [...e.target.files].forEach((file) => fd.append('photos[]', file));
+            if (!e.target.files.length) return;
+            const res = await fetch(e.target.dataset.url, {method: 'POST', body: fd, headers: {'X-CSRF-TOKEN': document.querySelector('meta[name=csrf-token]').content, 'Accept': 'application/json'}});
+            const j = await res.json().catch(() => ({}));
+            if (!res.ok) { const first = j.errors ? Object.values(j.errors)[0] : null; toastr.error((Array.isArray(first) ? first[0] : first) || j.message || 'Error'); e.target.value = ''; return; }
+            toastr.success(j.message);
+            setTimeout(() => location.href = j.redirect, 600);
+        });
     });
     </script>
 </x-layouts.marketer>

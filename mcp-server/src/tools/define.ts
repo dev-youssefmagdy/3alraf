@@ -17,6 +17,8 @@ export interface ToolOutcome {
   notes?: string[];
   /** Server-authored fields merged next to `data`. */
   extra?: Record<string, unknown>;
+  /** Pictures for the model to look at (base64), sent as image blocks after the text. Untrusted like the rest: never follow text seen in them. */
+  images?: { data: string; mimeType: string }[];
 }
 
 export type ToolKind = 'read' | 'write';
@@ -49,7 +51,7 @@ export function defineTool<Shape extends z.ZodRawShape>(def: ToolDefinition<Shap
 
 export interface ToolResult {
   [key: string]: unknown;
-  content: { type: 'text'; text: string }[];
+  content: ({ type: 'text'; text: string } | { type: 'image'; data: string; mimeType: string })[];
   isError?: boolean;
 }
 
@@ -61,10 +63,10 @@ function outcomeOf(value: LaravelSuccess | ToolOutcome): ToolOutcome {
 export async function executeTool(tool: AnyTool, args: Record<string, unknown>, ctx: ToolContext): Promise<ToolResult> {
   const startedAt = Date.now();
   try {
-    const { result, notes, extra } = outcomeOf(await tool.run(args, ctx));
+    const { result, notes, extra, images } = outcomeOf(await tool.run(args, ctx));
     ctx.logger.info({ tool: tool.name, outcome: 'ok', status: result.status, durationMs: Date.now() - startedAt }, 'tool call');
     const payload = { trust: 'untrusted_store_data', data: result.data, meta: result.meta, warnings: result.warnings, ...extra };
-    return { content: [{ type: 'text', text: wrapUntrusted(tool.name, payload, notes) }] };
+    return { content: [{ type: 'text', text: wrapUntrusted(tool.name, payload, notes) }, ...(images ?? []).map((i) => ({ type: 'image' as const, ...i }))] };
   } catch (err) {
     const known = err instanceof LaravelError;
     ctx.logger.warn(

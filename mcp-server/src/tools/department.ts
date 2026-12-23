@@ -2,7 +2,7 @@ import { readFile, realpath, stat } from 'node:fs/promises';
 import { basename, extname, resolve, sep } from 'node:path';
 import { z } from 'zod';
 import { LaravelError } from '../laravel-client.js';
-import { dataField, defineTool, type AnyTool } from './define.js';
+import { dataField, defineTool, type AnyTool, type ToolContext } from './define.js';
 import { id, paging, range, search } from './schemas.js';
 
 /**
@@ -22,7 +22,42 @@ type Query = Record<string, string | number | boolean | undefined>;
 const day = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'must be YYYY-MM-DD');
 
 const UPLOAD_TYPES: Record<string, string> = { '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.webp': 'image/webp', '.mp4': 'video/mp4' };
-const UPLOAD_MAX_BYTES = 18_000_000;
+export const UPLOAD_MAX_BYTES = 18_000_000;
+
+/**
+ * One file to send to the store: its bytes in `data_base64` (`file_name` then only names it), or a file inside MCP_UPLOAD_DIR.
+ * Refuses (without calling the store) a wrong type, an empty or oversized file, and any path outside the upload folder.
+ */
+export async function loadUpload(args: { file_name: string; data_base64?: string | undefined }, ctx: ToolContext, types: Record<string, string> = UPLOAD_TYPES): Promise<{ blob: Blob; name: string }> {
+  const refuse = (message: string): never => {
+    throw new LaravelError('upload_refused', message, null);
+  };
+  const allowed = `Only ${Object.keys(types).join(', ')} files can be uploaded.`;
+  if (args.data_base64 !== undefined) {
+    const name = basename(args.file_name);
+    const type = types[extname(name).toLowerCase()];
+    if (!type) refuse(allowed);
+    const bytes = Buffer.from(args.data_base64, 'base64');
+    if (bytes.length === 0) refuse('The file is empty.');
+    if (bytes.length > UPLOAD_MAX_BYTES) refuse('The file is larger than 18 MB.');
+    return { blob: new Blob([bytes], { type: type! }), name };
+  }
+  if (!ctx.uploadDir) refuse('Uploads are off: this MCP server has no MCP_UPLOAD_DIR, so it cannot read files from the owner\'s computer.');
+  let root: string;
+  let file: string;
+  try {
+    root = await realpath(ctx.uploadDir!);
+    file = await realpath(resolve(root, args.file_name));
+  } catch {
+    return refuse('File not found in the upload folder.');
+  }
+  // realpath first, so a symlink cannot point outside the folder
+  if (!file.startsWith(root + sep)) refuse('The file is outside the upload folder.');
+  const type = types[extname(file).toLowerCase()];
+  if (!type) refuse(allowed);
+  if ((await stat(file)).size > UPLOAD_MAX_BYTES) refuse('The file is larger than 18 MB.');
+  return { blob: new Blob([await readFile(file)], { type: type! }), name: basename(file) };
+}
 
 export const departmentTools: AnyTool[] = [
   defineTool({
@@ -311,38 +346,9 @@ export const departmentTools: AnyTool[] = [
         .describe('The file\'s bytes as base64. When given, nothing is read from disk; the type comes from the file_name extension.'),
     },
     run: async (args, ctx) => {
-      const refuse = (message: string): never => {
-        throw new LaravelError('upload_refused', message, null);
-      };
-      if (args.data_base64 !== undefined) {
-        const name = basename(args.file_name);
-        const type = UPLOAD_TYPES[extname(name).toLowerCase()];
-        if (!type) refuse('Only PNG, JPEG, WebP and MP4 files can be uploaded.');
-        const bytes = Buffer.from(args.data_base64, 'base64');
-        if (bytes.length === 0) refuse('The file is empty.');
-        if (bytes.length > UPLOAD_MAX_BYTES) refuse('The file is larger than 18 MB.');
-        const form = new FormData();
-        form.set('file', new Blob([bytes], { type: type! }), name);
-        form.set('title', args.title);
-        if (args.product_id !== undefined) form.set('product_id', String(args.product_id));
-        return ctx.laravel.upload('creative/assets', form);
-      }
-      if (!ctx.uploadDir) refuse('Uploads are off: this MCP server has no MCP_UPLOAD_DIR, so it cannot read files from the owner\'s computer.');
-      let root: string;
-      let file: string;
-      try {
-        root = await realpath(ctx.uploadDir!);
-        file = await realpath(resolve(root, args.file_name));
-      } catch {
-        return refuse('File not found in the upload folder.');
-      }
-      // realpath first, so a symlink cannot point outside the folder
-      if (!file.startsWith(root + sep)) refuse('The file is outside the upload folder.');
-      const type = UPLOAD_TYPES[extname(file).toLowerCase()];
-      if (!type) refuse('Only PNG, JPEG, WebP and MP4 files can be uploaded.');
-      if ((await stat(file)).size > UPLOAD_MAX_BYTES) refuse('The file is larger than 18 MB.');
+      const { blob, name } = await loadUpload(args, ctx);
       const form = new FormData();
-      form.set('file', new Blob([await readFile(file)], { type: type! }), basename(file));
+      form.set('file', blob, name);
       form.set('title', args.title);
       if (args.product_id !== undefined) form.set('product_id', String(args.product_id));
       return ctx.laravel.upload('creative/assets', form);

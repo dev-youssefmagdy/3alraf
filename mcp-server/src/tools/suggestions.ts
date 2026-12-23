@@ -3,7 +3,7 @@ import { dataField, defineTool, reviewUrl, type AnyTool, type ToolContext, type 
 import * as s from './schemas.js';
 import { LaravelError, type LaravelSuccess, type Query } from '../laravel-client.js';
 
-const suggestionTypes = z.enum(['product', 'new_product', 'bundle', 'slider', 'offer', 'coupon', 'seo', 'blog', 'seasonal_theme', 'social_content', 'category', 'product_update']);
+const suggestionTypes = z.enum(['product', 'new_product', 'bundle', 'slider', 'offer', 'coupon', 'seo', 'blog', 'seasonal_theme', 'social_content', 'category', 'product_update', 'purchase_order']);
 const statuses = z.enum(['pending', 'under_review', 'edited', 'approved', 'rejected', 'applying', 'applied', 'failed', 'expired', 'archived']);
 
 const reviewNote = (url: string): string =>

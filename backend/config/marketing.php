@@ -21,6 +21,7 @@ return [
         'suggestions:write:seasonal_theme' => ['enabled' => true],
         'suggestions:write:social_content' => ['enabled' => true],
         'suggestions:write:category' => ['enabled' => true],      // category name / description / image (opt-in on existing tokens)
+        'suggestions:write:purchase_order' => ['enabled' => true],   // product photos + counts into the active purchase-order suggestion (opt-in on existing tokens)
         'suggestions:write:product_update' => ['enabled' => true],   // existing product: catalog wording, brand, categories, status, prices, images (opt-in on existing tokens)
         'embeddings:write' => ['enabled' => true],  // queue MISSING image-search embeddings (internal index only; never recomputes, no store content)
         'memory:write' => ['enabled' => true],      // save business memory notes (brand rules, preferences, reports); changes no store content

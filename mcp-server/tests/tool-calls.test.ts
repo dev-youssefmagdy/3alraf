@@ -372,6 +372,42 @@ describe('tool execution against a mocked Laravel', () => {
   });
 });
 
+describe('purchase order from photos', () => {
+  let s: TestServer;
+  let client: Client;
+  beforeAll(async () => {
+    s = await startTestServer();
+    client = await connectClient(s.url, BEARER);
+  });
+  afterAll(async () => {
+    await client.close();
+    await s.close();
+  });
+
+  it('returns a purchase photo as an image block and keeps the base64 out of the text', async () => {
+    s.laravelMock.reply(ok({ capture_id: 'abc12345', mime: 'image/jpeg', data_base64: 'QUJD' }));
+    const result = await client.callTool({ name: 'get_purchase_photo', arguments: { capture_id: 'abc12345' } });
+    expect(s.laravelMock.last.url.pathname).toBe('/api/internal/marketing/purchase-photos/abc12345');
+    const content = result.content as { type: string; text?: string; data?: string; mimeType?: string }[];
+    expect(content[1]).toEqual({ type: 'image', data: 'QUJD', mimeType: 'image/jpeg' });
+    expect(content[0]!.text).not.toContain('QUJD');
+  });
+
+  it('saves a photo with its count as multipart and gives the review link; refuses a non-image file', async () => {
+    s.laravelMock.reply({ status: 201, json: { success: true, data: { id: 12, capture_id: 'abc12345', photos: 1 }, meta: {}, warnings: [] } });
+    const items = [{ product_id: 5, quantity: 6 }, { product_id: 9, variant_id: 3, quantity: 2, unit_cost: 45 }];
+    const result = await client.callTool({ name: 'add_purchase_photo_count', arguments: { items, file_name: 'shelf.jpg', data_base64: Buffer.from('JPG').toString('base64'), note: 'one box hidden' } });
+    expect(result.isError).toBeFalsy();
+    expect(s.laravelMock.last.url.pathname).toBe('/api/internal/marketing/purchase-photos');
+    const body = s.laravelMock.last.body as { photo: File; items: string; note: string };
+    expect([body.photo.name, body.photo.type, JSON.parse(body.items), body.note]).toEqual(['shelf.jpg', 'image/jpeg', items, 'one box hidden']);
+    expect(textOf(result)).toContain('https://panel.test/marketer/suggestions/12');
+    const before = s.laravelMock.calls.length;
+    expect((await client.callTool({ name: 'add_purchase_photo_count', arguments: { items, file_name: 'clip.mp4', data_base64: 'eA==' } })).isError).toBe(true);
+    expect(s.laravelMock.calls.length).toBe(before);
+  });
+});
+
 describe('upload_creative_asset', () => {
   const dir = mkdtempSync(join(tmpdir(), 'mcp-upload-'));
   writeFileSync(join(dir, 'poster.png'), 'PNGDATA');

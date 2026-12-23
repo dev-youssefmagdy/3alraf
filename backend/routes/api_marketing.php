@@ -9,6 +9,7 @@ use App\Http\Controllers\Api\Marketing\CreativeController as CR;
 use App\Http\Controllers\Api\Marketing\ImageEmbeddingController as IE;
 use App\Http\Controllers\Api\Marketing\ImageSuggestionController as IS;
 use App\Http\Controllers\Api\Marketing\MerchandisingController as M;
+use App\Http\Controllers\Api\Marketing\PurchasePhotoController as PP;
 use App\Http\Controllers\Api\Marketing\SocialController;
 use App\Http\Controllers\Api\Marketing\SuggestionController as S;
 use App\Support\Marketing\MarketingResponse;
@@ -30,6 +31,9 @@ Route::middleware('marketing.token:suggestions:write:{type}')->prefix('suggestio
 // applying still happens only in the Suggestions Center (approve + apply, with rollback).
 Route::middleware('marketing.token:suggestions:write:product_update')->post('products/{id}/image-suggestion', [IS::class, 'store'])->whereNumber('id')->name('products.image-suggestion');
 Route::middleware('marketing.token:suggestions:write:slider')->post('banners/image-suggestion', [IS::class, 'banner'])->name('banners.image-suggestion');
+
+// Purchase order from product photos: a photo and / or its count goes into the ACTIVE purchase_order suggestion (a new one starts once the last was approved).
+Route::middleware('marketing.token:suggestions:write:purchase_order')->post('purchase-photos', [PP::class, 'store'])->name('purchase-photos.store');
 
 Route::middleware('marketing.token:embeddings:write')->post('image-embeddings/fill-missing', [IE::class, 'fillMissing'])->name('image-embeddings.fill-missing');
 
@@ -86,6 +90,9 @@ Route::middleware('marketing.token:marketing:read')->group(function () {
     Route::get('attributes', [C::class, 'attributes'])->name('attributes');   // variant axes + values (new_product suggestions)
     Route::get('tags', [C::class, 'tags'])->name('tags');
     Route::get('inventory', [C::class, 'inventory'])->name('inventory');
+
+    Route::get('purchase-photos', [PP::class, 'show'])->name('purchase-photos.show');
+    Route::get('purchase-photos/{capture}', [PP::class, 'photo'])->where('capture', '[a-z0-9]{6,16}')->name('purchase-photos.photo');
 
     Route::get('bundles', [M::class, 'bundles'])->name('bundles');
     Route::get('banners', [M::class, 'banners'])->name('banners');

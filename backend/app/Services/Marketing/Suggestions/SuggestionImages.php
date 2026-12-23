@@ -137,12 +137,14 @@ class SuggestionImages
     public function prune(int $days = 7): int
     {
         $keep = [];
-        MarketingSuggestion::query()->whereIn('type', [SuggestionTypeKey::NEW_PRODUCT->value, SuggestionTypeKey::CATEGORY->value, SuggestionTypeKey::PRODUCT_UPDATE->value, SuggestionTypeKey::SLIDER->value])
-            ->whereIn('status', array_map(fn ($s) => $s->value, self::OPEN))
+        MarketingSuggestion::query()->whereIn('type', [SuggestionTypeKey::NEW_PRODUCT->value, SuggestionTypeKey::CATEGORY->value, SuggestionTypeKey::PRODUCT_UPDATE->value, SuggestionTypeKey::SLIDER->value, SuggestionTypeKey::PURCHASE_ORDER->value])
+            // photos of an applied purchase_order stay: the purchase order page shows them
+            ->where(fn ($w) => $w->whereIn('status', array_map(fn ($s) => $s->value, self::OPEN))->orWhere(fn ($o) => $o->where('type', SuggestionTypeKey::PURCHASE_ORDER->value)->where('status', SuggestionStatus::APPLIED->value)))
             ->select(['id', 'payload'])->chunkById(200, function ($rows) use (&$keep) {
                 foreach ($rows as $s) {
                     $images = [...(array) ($s->payload['images'] ?? []), ...(array) ($s->payload['images_add'] ?? []), ...(array) ($s->payload['variant_images'] ?? [])];   // new_product / product_update
                     isset($s->payload['image']) && $images[] = (array) $s->payload['image'];   // category: one image
+                    $images = [...$images, ...array_filter(array_column((array) ($s->payload['captures'] ?? []), 'image'))];   // purchase_order photos
                     foreach ($images as $img) {
                         isset($img['sha256']) && $keep[$img['sha256']] = true;
                     }

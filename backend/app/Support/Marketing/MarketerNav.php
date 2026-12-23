@@ -35,6 +35,7 @@ final class MarketerNav
                 ['marketer.suggestions.seo', 'nav.suggestions_seo', 'ai_suggestions.view', null, null],
                 ['marketer.suggestions.blog', 'nav.suggestions_blog', 'ai_suggestions.view', null, null],
                 ['marketer.suggestions.social', 'nav.suggestions_social', 'ai_suggestions.view', null, null],
+                ['marketer.suggestions.purchases', 'nav.suggestions_purchases', 'ai_suggestions.view', null, null],
                 ['marketer.suggestions.log', 'nav.suggestions_log', 'ai_suggestions.view', null, null],
             ]],
             // Social publishing: connected accounts (+ setup guides) and the publish log. Drafts / approval live in suggestions.social.

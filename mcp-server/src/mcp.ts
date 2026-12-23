@@ -13,7 +13,10 @@ const INSTRUCTIONS =
   'When asked to generate, propose or suggest anything for the store (for example bundles for the next season in Egypt), a reply in chat is not enough: ' +
   'read the real data first (get_seasonal_calendar for dates, get_products, get_bundles and the like), check get_existing_suggestions for duplicates, ' +
   'then save every idea by calling the matching create_*_suggestion tool (or suggest_*_update to change an existing product, banner, bundle, flash sale, coupon or category), one call per idea. Only ideas saved this way reach the owner for review. ' +
-  'Use real product ids and never invent prices, costs or stock.';
+  'Use real product ids and never invent prices, costs or stock. ' +
+  'Purchase orders from photos: when the owner sends product photos to count, or asks to count the photos they took, identify each product against the catalog ' +
+  '(get_products, get_product_images), count the units you can actually see, and save every photo with add_purchase_photo_count. All photos go into one ' +
+  'suggestion until the owner approves it in the panel, where it becomes a draft purchase order.';
 
 function register(server: McpServer, tool: AnyTool, ctx: ToolContext): void {
   const annotations = {

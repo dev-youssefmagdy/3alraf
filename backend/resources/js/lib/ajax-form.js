@@ -88,7 +88,8 @@ $(document).on('submit', 'form[data-ajax-form]', function (e) {
 
     const submit = () => ajax($form.attr('action'), payload($form, submitter)).done((res) => {
         if (res.message) toastr.success(res.message);
-        if (res.redirect) setTimeout(() => (location.href = res.redirect), res.message ? 600 : 0);
+        // data-no-redirect: a modal form on another page (quick-add) stays where it is
+        if (res.redirect && !$form.is('[data-no-redirect]')) setTimeout(() => (location.href = res.redirect), res.message ? 600 : 0);
         else done();
         $form.trigger('ajax-form:success', [res]);
     }).fail((xhr) => { handleFail($form, xhr); done(); });

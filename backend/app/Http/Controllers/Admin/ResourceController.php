@@ -3,7 +3,9 @@
 namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
+use App\Models\Language;
 use App\Services\CrudService;
+use Illuminate\Database\Eloquent\Model;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Routing\Controllers\HasMiddleware;
 use Illuminate\Routing\Controllers\Middleware;
@@ -16,11 +18,17 @@ use Illuminate\Routing\Controllers\Middleware;
 abstract class ResourceController extends Controller implements HasMiddleware
 {
     protected static string $perm;          // e.g. 'cities'  -> can:cities.view ...
+
     protected static string $routeBase;     // e.g. 'admin.cities'
+
     protected static string $view;          // e.g. 'admin.cities'  (needs form.blade.php; index is generic)
+
     protected static string $titleKey;      // lang key of the page title
+
     protected static string $requestClass;
+
     protected static string $dtoClass;
+
     protected static string $tableClass;
 
     public function __construct(protected CrudService $service) {}
@@ -38,10 +46,10 @@ abstract class ResourceController extends Controller implements HasMiddleware
     }
 
     /** Fresh model for the create form. */
-    abstract protected function blank(): \Illuminate\Database\Eloquent\Model;
+    abstract protected function blank(): Model;
 
     /** Extra data for form view. */
-    protected function formData(\Illuminate\Database\Eloquent\Model $model): array
+    protected function formData(Model $model): array
     {
         return [];
     }
@@ -69,9 +77,10 @@ abstract class ResourceController extends Controller implements HasMiddleware
     public function store(): JsonResponse
     {
         $dto = (static::$dtoClass)::fromRequest(app(static::$requestClass));
-        $this->service->create($dto);
+        $model = $this->service->create($dto);
 
-        return $this->ok(__('admin.saved'), route(static::$routeBase.'.index'));
+        // id + name: a quick-add modal on another form appends the new record to its select (form marked data-no-redirect)
+        return $this->ok(__('admin.saved'), route(static::$routeBase.'.index'), ['id' => $model->getKey(), 'name' => (string) $model->getAttribute('name')]);
     }
 
     public function update(int|string $id): JsonResponse
@@ -99,6 +108,6 @@ abstract class ResourceController extends Controller implements HasMiddleware
 
     private function form($model)
     {
-        return view(static::$view.'.form', ['model' => $model, 'editing' => $model->exists, 'route' => static::$routeBase, 'languages' => \App\Models\Language::activeList()] + $this->formData($model));
+        return view(static::$view.'.form', ['model' => $model, 'editing' => $model->exists, 'route' => static::$routeBase, 'languages' => Language::activeList()] + $this->formData($model));
     }
 }
