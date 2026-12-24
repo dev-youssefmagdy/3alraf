@@ -134,28 +134,21 @@ class PurchaseOrderSuggestionType extends AbstractSuggestionType
     }
 
     /**
-     * describe() lines plus what the review page pop-up shows: the product, the counted variant (with their photos) and the available stock (active branches).
-     * Lines whose product no longer exists are left out.
+     * One describe() line plus what the review page pop-up shows: the product, the counted variant (with their photos) and the available stock (active branches).
      *
-     * @return array<string, array{quantity:int, unit_cost:string, name:string, product:Product, variant:?ProductVariant, product_stock:int, variant_stock:int}> keyed "productId-variantId"
+     * @return array{quantity:int, unit_cost:string, name:string, product:Product, variant:?ProductVariant, product_stock:int, variant_stock:int}|null null = no such line, or its product no longer exists
      */
-    public function details(array $payload): array
+    public function detail(array $payload, int $productId, int $variantId): ?array
     {
-        $lines = $this->describe($payload);
-        $ids = array_unique(array_column($lines, 'product_id'));
-        $products = Product::withTrashed()->with(['images', 'brand', 'categories', 'variants.values', 'variants.images'])->findMany($ids)->keyBy('id');
-        $stock = StockLevel::query()->whereHas('branch', fn ($b) => $b->where('is_active', true))->whereIn('product_id', $ids)->get();
-        $out = [];
-        foreach ($lines as $l) {
-            if (! $product = $products->get($l['product_id'])) {
-                continue;
-            }
-            $levels = $stock->where('product_id', $product->id);
-            $out[$l['product_id'].'-'.$l['variant_id']] = $l + ['product' => $product, 'variant' => $l['variant_id'] ? $product->variants->firstWhere('id', $l['variant_id']) : null,
-                'product_stock' => (int) $levels->sum('available'), 'variant_stock' => (int) $levels->where('product_variant_id', $l['variant_id'])->sum('available')];
+        $line = collect($this->describe($payload))->first(fn ($l) => $l['product_id'] === $productId && $l['variant_id'] === $variantId);
+        $product = $line ? Product::withTrashed()->with(['images', 'brand', 'categories', 'variants.values', 'variants.images'])->find($productId) : null;
+        if (! $product) {
+            return null;
         }
+        $levels = StockLevel::query()->whereHas('branch', fn ($b) => $b->where('is_active', true))->where('product_id', $productId)->get();
 
-        return $out;
+        return $line + ['product' => $product, 'variant' => $variantId ? $product->variants->firstWhere('id', $variantId) : null,
+            'product_stock' => (int) $levels->sum('available'), 'variant_stock' => (int) $levels->where('product_variant_id', $variantId)->sum('available')];
     }
 
     public function check(array $payload, ?Model $target, ?MarketingSuggestion $s = null): array

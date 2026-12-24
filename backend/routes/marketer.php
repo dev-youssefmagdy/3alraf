@@ -63,6 +63,7 @@ Route::prefix('marketer')->middleware(['admin.locale:marketer', 'auth:marketer',
 
         Route::prefix('{id}')->whereNumber('id')->group(function () {
             Route::get('/', 'show')->middleware('can:ai_suggestions.view')->name('show');
+            Route::get('items/{product}/{variant}', 'item')->whereNumber(['product', 'variant'])->middleware('can:ai_suggestions.view')->name('item');
             Route::get('edit', 'edit')->middleware('can:ai_suggestions.edit')->name('edit');
             Route::post('validate', 'validateEdit')->middleware('can:ai_suggestions.edit')->name('validate');
             Route::put('/', 'update')->middleware('can:ai_suggestions.edit')->name('update');

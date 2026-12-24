@@ -7,8 +7,7 @@
     $editable = in_array($st, $S::PANEL_EDITABLE, true);
     $isBlog = $s->type === \App\Enums\Marketing\SuggestionTypeKey::BLOG;
     $isTheme = $s->type === \App\Enums\Marketing\SuggestionTypeKey::SEASONAL_THEME;
-    // purchase order lines: the item name opens a pop-up with the product, the counted variant and their photos
-    $itemDetails = $s->type === \App\Enums\Marketing\SuggestionTypeKey::PURCHASE_ORDER ? $handler->details($p) : [];
+    $isPurchase = $s->type === \App\Enums\Marketing\SuggestionTypeKey::PURCHASE_ORDER;
     $loc = fn ($arr) => is_array($arr) ? (($arr[app()->getLocale()] ?? null) ?: collect($arr)->filter()->first()) : $arr;
 @endphp
 <x-layouts.marketer :title="$s->title">
@@ -131,9 +130,8 @@
                     @forelse ($compare as $row)
                         <tr class="align-top" data-field="{{ $row['field'] }}">
                             <th class="!font-medium !text-panel-text-muted md:!py-3">
-                                @php $itemKey = \Illuminate\Support\Str::after($row['field'], 'items.'); @endphp
-                                @if (isset($itemDetails[$itemKey]))
-                                    <button type="button" class="text-start text-panel-accent-text hover:underline" data-modal-open="item-{{ $itemKey }}">{{ $row['label'] }}</button>
+                                @if ($isPurchase)
+                                    <button type="button" class="text-start text-panel-accent-text hover:underline" data-modal-open="item-modal" data-item-url="{{ route('marketer.suggestions.item', [$s->id, ...explode('-', \Illuminate\Support\Str::after($row['field'], 'items.'))]) }}">{{ $row['label'] }}</button>
                                 @else
                                     {{ $row['label'] }}
                                 @endif
@@ -214,8 +212,8 @@
             </x-ui.card>
         </div>
     </div>
-    @foreach ($itemDetails as $key => $d)
+    @if ($isPurchase)
         @include('marketer.suggestions._item_modal')
-    @endforeach
+    @endif
     @include('marketer.suggestions._script')
 </x-layouts.marketer>

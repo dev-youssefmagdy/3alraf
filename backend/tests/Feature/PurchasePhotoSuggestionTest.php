@@ -111,14 +111,15 @@ it('opens each compared item in a pop-up with the variant, its product and the p
     $id = ($this->send)(['items' => json_encode([['product_id' => $this->soap->id, 'quantity' => 5],
         ['product_id' => $this->liner->id, 'variant_id' => $this->gold->id, 'quantity' => 2]])])->assertCreated()->json('data.id');
 
-    $html = $this->actingAs($this->owner, 'marketer')->get(route('marketer.suggestions.show', $id))->assertOk()->getContent();
-    $key = $this->liner->id.'-'.$this->gold->id;
-    expect($html)->toContain('data-modal-open="item-'.$key.'"')->toContain('data-modal-open="item-'.$this->soap->id.'-0"');
+    $item = fn (Product $p, int $variant = 0) => route('marketer.suggestions.item', [$id, $p->id, $variant]);
+    $this->actingAs($this->owner, 'marketer')->get(route('marketer.suggestions.show', $id))->assertOk()
+        ->assertSee('data-item-url="'.$item($this->liner, $this->gold->id).'"', false)->assertSee('data-item-url="'.$item($this->soap).'"', false);
 
-    $modal = Str::between($html, 'id="item-'.$key.'"', 'data-sugg-post]');
-    [$variant, $product] = explode('data-item-product', Str::after($modal, 'data-item-variant'), 2);
+    $html = $this->get($item($this->liner, $this->gold->id))->assertOk()->getContent();
+    [$variant, $product] = explode('data-item-product', Str::after($html, 'data-item-variant'), 2);
     expect($variant)->toContain('liner-gold.avif')->toContain('LN-1-G')->toContain('42.00')->not->toContain('liner-main.avif')
         ->and($product)->toContain('liner-main.avif')->toContain('40.00')->not->toContain('liner-gold.avif');
-    // a simple product has no variant section
-    expect(Str::between($html, 'id="item-'.$this->soap->id.'-0"', 'id="item-'.$key.'"'))->toContain('data-item-product')->not->toContain('data-item-variant');
+    // a simple product has no variant section; a product that is not on the order is not served
+    $this->get($item($this->soap))->assertOk()->assertSee('data-item-product', false)->assertDontSee('data-item-variant', false);
+    $this->get($item($this->liner))->assertNotFound();
 });

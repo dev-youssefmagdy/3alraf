@@ -105,6 +105,15 @@ class SuggestionController extends Controller
         ]);
     }
 
+    /** Purchase order line pop-up (HTML fragment): the line, the counted variant and its product. */
+    public function item(int $id, int $product, int $variant, PurchaseOrderSuggestionType $type)
+    {
+        $s = $this->repo->findOrFail($id);
+        abort_unless($s->type === SuggestionTypeKey::PURCHASE_ORDER && $detail = $type->detail((array) $s->payload, $product, $variant), 404);
+
+        return view('marketer.suggestions._item', ['d' => $detail]);
+    }
+
     public function edit(int $id)
     {
         $s = $this->repo->findOrFail($id);
