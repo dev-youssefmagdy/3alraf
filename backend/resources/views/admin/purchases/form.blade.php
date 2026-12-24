@@ -1,6 +1,6 @@
 @php
     $canPrice = auth('admin')->user()?->can('products.edit') ?? false;
-    $t = collect(__('ops.picker'))->only(['variants', 'choose_variant', 'added', 'tap_to_add', 'cost', 'count', 'items_count', 'remove', 'increase', 'decrease', 'error', 'stock_in', 'stock_low', 'stock_out'])->all()
+    $t = collect(__('ops.picker'))->only(['variants', 'choose_variant', 'added', 'tap_to_add', 'zoom', 'cost', 'count', 'items_count', 'remove', 'increase', 'decrease', 'error', 'stock_in', 'stock_low', 'stock_out'])->all()
         + ['quantity' => __('ops.fields.quantity'), 'unit_cost' => __('ops.fields.unit_cost'), 'price' => __('ops.fields.selling_price'), 'profit' => __('admin.fields.profit_percent')];
     $addBtn = 'ibtn ibtn-soft mb-0.5 shrink-0';
 @endphp
@@ -105,6 +105,7 @@
     @can('purchases.receive')<x-ui.checkbox name="receive" :label="__('ops.save_and_receive')" :checked="false" />@endcan
 
     <x-slot:after>
+        <x-ui.modal id="po-photo" :title="__('ops.picker.zoom')" size="lg"><div data-po-photo></div></x-ui.modal>
         @can('suppliers.create')
             <x-ui.modal id="po-add-supplier" :title="__('ops.picker.add_supplier')">
                 <form data-ajax-form data-no-redirect data-quick-add="f-supplier_id" data-validate-url="{{ route('admin.suppliers.validate') }}" action="{{ route('admin.suppliers.store') }}" method="POST" class="space-y-4" novalidate>

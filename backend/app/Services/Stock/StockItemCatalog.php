@@ -79,13 +79,14 @@ class StockItemCatalog
 
         $data = $products->map(function (Product $p) use ($byVariant) {
             $image = $p->primaryImageUrl();
+            $full = $p->primaryImageUrl(false);
             $items = $p->isVariable()
                 ? $p->variants->map(fn ($v) => ['key' => $p->id.'-'.$v->id, 'label' => $v->label(), 'sku' => $v->sku, 'cost' => (string) ($v->cost ?? $p->cost), 'price' => (string) ($v->price ?? $p->price),
-                    'image' => $v->primaryImageUrl() ?? $image, 'available' => $byVariant[$p->id.'-'.$v->id] ?? 0])->values()->all()
-                : [['key' => $p->id.'-0', 'label' => '', 'sku' => $p->sku, 'cost' => (string) $p->cost, 'price' => (string) $p->price, 'image' => $image, 'available' => $byVariant[$p->id.'-0'] ?? 0]];
+                    'image' => $v->primaryImageUrl() ?? $image, 'image_full' => $v->primaryImageUrl(false) ?? $full, 'available' => $byVariant[$p->id.'-'.$v->id] ?? 0])->values()->all()
+                : [['key' => $p->id.'-0', 'label' => '', 'sku' => $p->sku, 'cost' => (string) $p->cost, 'price' => (string) $p->price, 'image' => $image, 'image_full' => $full, 'available' => $byVariant[$p->id.'-0'] ?? 0]];
             $stock = (int) $p->available;
 
-            return ['id' => $p->id, 'name' => $p->name, 'sku' => $p->sku, 'image' => $image, 'cost' => (string) $p->cost, 'variable' => $p->isVariable(),
+            return ['id' => $p->id, 'name' => $p->name, 'sku' => $p->sku, 'image' => $image, 'image_full' => $full, 'cost' => (string) $p->cost, 'variable' => $p->isVariable(),
                 'available' => $stock, 'stock' => $stock <= 0 ? 'out' : ($stock <= (int) ($p->min_stock_alert_qty ?? LowStockService::DEFAULT_ALERT) ? 'low' : 'in'), 'items' => $items];
         })->all();
 
@@ -96,7 +97,7 @@ class StockItemCatalog
      * Picker rows for keys already on a document (edit / failed validation): name, variant label, SKU and photo per key.
      *
      * @param  array<int,string>  $keys
-     * @return array<string,array{name:string,label:string,sku:?string,image:?string,price:?string}> price = current selling price (variant's own, else the product's)
+     * @return array<string,array{name:string,label:string,sku:?string,image:?string,image_full:?string,price:?string}> price = current selling price (variant's own, else the product's)
      */
     public function describe(array $keys): array
     {
@@ -110,6 +111,7 @@ class StockItemCatalog
             }
             $v = $vid ? $p->variants->firstWhere('id', $vid) : null;
             $out[$key] = ['name' => (string) $p->name, 'label' => $v ? $v->label() : '', 'sku' => $v?->sku ?? $p->sku, 'image' => $v?->primaryImageUrl() ?? $p->primaryImageUrl(),
+                'image_full' => $v?->primaryImageUrl(false) ?? $p->primaryImageUrl(false),
                 'price' => ($price = $v?->price ?? $p->price) === null ? null : (string) $price];
         }
 

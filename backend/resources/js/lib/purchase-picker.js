@@ -13,6 +13,8 @@ const fill = (text, vars) => Object.entries(vars).reduce((s, [k, v]) => s.replac
 const IMG_ICON = '<svg viewBox="0 0 24 24" class="size-8 text-panel-border-strong" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="2"/><path d="M21 16l-5-5-9 9"/></svg>';
 const CHECK = '<span class="absolute end-2 top-2 grid size-6 place-items-center rounded-full bg-panel-accent text-panel-on-accent"><svg viewBox="0 0 24 24" class="size-4" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12l5 5 9-10"/></svg></span>';
 const photo = (url, cls) => `<span class="grid ${cls} shrink-0 place-items-center overflow-hidden rounded-lg bg-panel-surface-sunken">${url ? `<img src="${esc(url)}" alt="" loading="lazy" class="size-full object-cover">` : IMG_ICON}</span>`;
+// laid over a photo (a sibling of the card button, never inside it), so a click enlarges the photo instead of adding the item
+const zoom = (url, cls, title, t) => url ? `<button type="button" data-modal-open="po-photo" data-po-zoom="${esc(url)}" data-title="${esc(title)}" class="absolute ${cls} cursor-zoom-in rounded-lg focus-visible:outline-2 focus-visible:outline-panel-accent" aria-label="${esc(t.zoom + ': ' + title)}" title="${esc(t.zoom)}"></button>` : '';
 
 $(() => {
     const $root = $('[data-po-picker]');
@@ -30,7 +32,7 @@ $(() => {
         const sub = [r.label, r.sku].filter(Boolean).join(' · ');
         $rows.append(`<div data-po-row data-key="${esc(r.item)}" class="space-y-2 py-3">
             <input type="hidden" name="${n}[item]" value="${esc(r.item)}">
-            <div class="flex items-start gap-3">${photo(r.image, 'size-14')}
+            <div class="flex items-start gap-3"><span class="relative shrink-0">${photo(r.image, 'size-14')}${zoom(r.image_full, 'inset-0', [r.name, r.label].filter(Boolean).join(' · '), t)}</span>
                 <div class="min-w-0 flex-1"><div class="truncate text-sm font-bold text-panel-text">${esc(r.name)}</div><div class="truncate text-xs text-panel-text-muted">${esc(sub)}</div></div>
                 <button type="button" data-po-remove class="ibtn ibtn-sm text-panel-danger-fg" aria-label="${esc(t.remove)}" title="${esc(t.remove)}"><svg viewBox="0 0 24 24" class="size-5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/></svg></button>
             </div>
@@ -72,7 +74,7 @@ $(() => {
             $q.val((Number($q.val()) || 0) + 1);
             $row[0].scrollIntoView({ block: 'nearest', behavior: 'smooth' });
         } else {
-            addRow({ item: item.key, name: product.name, label: item.label, sku: item.sku, image: item.image, quantity: 1, unit_cost: item.cost, price: item.price });
+            addRow({ item: item.key, name: product.name, label: item.label, sku: item.sku, image: item.image, image_full: item.image_full, quantity: 1, unit_cost: item.cost, price: item.price });
         }
         recalc();
         renderGrid();
@@ -83,23 +85,23 @@ $(() => {
     function renderGrid() {
         $grid.html(products.map((p) => {
             const chosen = p.items.filter((i) => has(i.key)).length, open = p.variable && openId === p.id;
-            const card = `<button type="button" data-po-product="${p.id}" aria-pressed="${chosen > 0}" ${p.variable ? `aria-expanded="${open}"` : ''}
-                class="relative flex flex-col rounded-xl border bg-panel-surface p-2 text-start transition hover:border-panel-accent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-panel-accent ${chosen || open ? 'border-panel-accent' : 'border-panel-border'}">
+            const card = `<div class="relative flex"><button type="button" data-po-product="${p.id}" aria-pressed="${chosen > 0}" ${p.variable ? `aria-expanded="${open}"` : ''}
+                class="relative flex w-full min-w-0 flex-col rounded-xl border bg-panel-surface p-2 text-start transition hover:border-panel-accent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-panel-accent ${chosen || open ? 'border-panel-accent' : 'border-panel-border'}">
                 ${photo(p.image, 'aspect-square w-full')}${chosen ? CHECK : ''}
                 ${p.variable ? `<span class="badge absolute start-3 top-3 ${open ? 'badge-accent' : 'bg-panel-surface text-panel-text-muted'}">${esc(fill(t.variants, { count: p.items.length }))}</span>` : ''}
                 <span class="mt-2 line-clamp-2 min-h-10 text-sm font-semibold text-panel-text">${esc(p.name)}</span>
                 <span class="text-xs text-panel-text-subtle">${esc(p.sku || '')}&nbsp;</span>
                 <span class="flex items-center justify-between gap-2 text-xs font-semibold"><span class="text-panel-text-muted">${esc(t.cost)} ${money(p.cost)}</span><span class="${STOCK[p.stock]}">${esc(t['stock_' + p.stock])}${p.stock === 'out' ? '' : ' · ' + p.available}</span></span>
-            </button>`;
+            </button>${zoom(p.image_full, 'inset-x-2 top-2 aspect-square', p.name, t)}</div>`;
             if (!open) return card;
             return card + `<div class="col-span-full rounded-xl bg-panel-accent-soft p-3"><div class="mb-2 text-sm font-bold text-panel-accent-text">${esc(p.name)} · ${esc(t.choose_variant)}</div>
                 <div class="grid gap-2 sm:grid-cols-2 xl:grid-cols-3">${p.items.map((i) => {
                     const on = has(i.key);
-                    return `<button type="button" data-po-variant="${esc(i.key)}" aria-pressed="${on}" class="relative flex items-center gap-3 rounded-xl border bg-panel-surface p-2 text-start transition hover:border-panel-accent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-panel-accent ${on ? 'border-panel-accent' : 'border-panel-border'}">
+                    return `<div class="relative flex"><button type="button" data-po-variant="${esc(i.key)}" aria-pressed="${on}" class="relative flex w-full min-w-0 items-center gap-3 rounded-xl border bg-panel-surface p-2 text-start transition hover:border-panel-accent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-panel-accent ${on ? 'border-panel-accent' : 'border-panel-border'}">
                         ${photo(i.image, 'size-16')}${on ? CHECK : ''}
                         <span class="min-w-0"><span class="block truncate pe-7 text-sm font-bold text-panel-text">${esc(i.label)}</span><span class="block truncate text-xs text-panel-text-subtle">${esc(i.sku || '')}</span>
                         <span class="block text-xs font-semibold text-panel-text-muted">${esc(t.cost)} ${money(i.cost)} · ${i.available}</span><span class="block text-xs font-semibold ${on ? 'text-panel-accent-text' : 'text-panel-text-muted'}">${esc(on ? t.added : t.tap_to_add)}</span></span>
-                    </button>`;
+                    </button>${zoom(i.image_full, 'start-2 top-1/2 size-16 -translate-y-1/2', p.name + ' · ' + i.label, t)}</div>`;
                 }).join('')}</div></div>`;
         }).join(''));
         $root.find('[data-po-empty]').prop('hidden', products.length > 0);
@@ -131,6 +133,11 @@ $(() => {
     $grid.on('click', '[data-po-variant]', function () {
         const p = products.find((x) => x.id === openId), item = p?.items.find((i) => i.key === this.dataset.poVariant);
         if (item) pick(p, item);
+    });
+    // ui.js opens the modal (data-modal-open); a new <img> each time, so the previous photo never shows while this one loads
+    $root.on('click', '[data-po-zoom]', function () {
+        $('#po-photo-t').text(this.dataset.title);
+        $('[data-po-photo]').html($('<img>', { src: this.dataset.poZoom, alt: this.dataset.title, class: 'mx-auto max-h-[75dvh] w-full rounded-lg object-contain' }));
     });
     $root.on('click', '[data-po-more]', () => { page++; load(false); });
 

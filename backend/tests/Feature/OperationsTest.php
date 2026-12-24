@@ -253,6 +253,10 @@ it('fills a purchase order from the image picker with invoice details, a new sel
     $other = listProduct(Product::create(['type' => 'simple', 'name' => ['ar' => 'صابون'], 'slug' => 'p2', 'sku' => 'SOAP-9', 'barcode' => '2000000000015']), ['price' => 50, 'cost' => 20, 'is_active' => true]);
     $this->ledger->record($this->branch->id, $other->id, 0, T::PURCHASE_IN, 40, '20.00');
 
+    // photos: the thumbnail for the card, the original for the enlarge pop-up
+    $other->images()->create(['path' => 'catalog/products/a.webp', 'thumb_path' => 'catalog/products/a_thumb.webp']);
+    $this->getJson("{$this->t}/purchases/picker?q=SOAP")->assertJsonPath('data.0.items.0.image', media_url('catalog/products/a_thumb.webp'))->assertJsonPath('data.0.items.0.image_full', media_url('catalog/products/a.webp'));
+
     // picker: every stockable product with its pickable item, and the filters
     $this->getJson("{$this->t}/purchases/picker")->assertOk()->assertJsonPath('total', 2)->assertJsonPath('data.0.items.0.key', $other->id.'-0')->assertJsonPath('data.0.items.0.price', '50.00')->assertJsonPath('data.0.stock', 'in');
     $this->getJson("{$this->t}/purchases/picker?q=SOAP")->assertJsonPath('total', 1)->assertJsonPath('data.0.id', $other->id);
