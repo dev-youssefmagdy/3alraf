@@ -8,7 +8,9 @@ use App\Models\Branch;
 use App\Models\MarketingSuggestion;
 use App\Models\MarketingSuggestionExecution;
 use App\Models\Product;
+use App\Models\ProductVariant;
 use App\Models\PurchaseOrder;
+use App\Models\StockLevel;
 use App\Models\Supplier;
 use App\Services\Marketing\Suggestions\ApplyResult;
 use App\Services\Marketing\Suggestions\SuggestionException;
@@ -106,6 +108,7 @@ class PurchaseOrderSuggestionType extends AbstractSuggestionType
                     'unit_cost' => $i['unit_cost'] ?? ($lines[$key]['unit_cost'] ?? null)];
             }
         }
+
         return $lines;
     }
 
@@ -125,6 +128,31 @@ class PurchaseOrderSuggestionType extends AbstractSuggestionType
             $cost = $l['unit_cost'] ?? $this->money($v?->cost ?? $p?->cost);
             $out[] = ['product_id' => $l['product_id'], 'variant_id' => $l['variant_id'], 'quantity' => $l['quantity'], 'unit_cost' => $cost ?? '0.00', 'cost_known' => $cost !== null && (float) $cost > 0,
                 'name' => $p ? $p->name.($v ? ' - '.$v->label() : '') : '#'.$l['product_id'], 'sku' => $v?->sku ?? $p?->sku];
+        }
+
+        return $out;
+    }
+
+    /**
+     * describe() lines plus what the review page pop-up shows: the product, the counted variant (with their photos) and the available stock (active branches).
+     * Lines whose product no longer exists are left out.
+     *
+     * @return array<string, array{quantity:int, unit_cost:string, name:string, product:Product, variant:?ProductVariant, product_stock:int, variant_stock:int}> keyed "productId-variantId"
+     */
+    public function details(array $payload): array
+    {
+        $lines = $this->describe($payload);
+        $ids = array_unique(array_column($lines, 'product_id'));
+        $products = Product::withTrashed()->with(['images', 'brand', 'categories', 'variants.values', 'variants.images'])->findMany($ids)->keyBy('id');
+        $stock = StockLevel::query()->whereHas('branch', fn ($b) => $b->where('is_active', true))->whereIn('product_id', $ids)->get();
+        $out = [];
+        foreach ($lines as $l) {
+            if (! $product = $products->get($l['product_id'])) {
+                continue;
+            }
+            $levels = $stock->where('product_id', $product->id);
+            $out[$l['product_id'].'-'.$l['variant_id']] = $l + ['product' => $product, 'variant' => $l['variant_id'] ? $product->variants->firstWhere('id', $l['variant_id']) : null,
+                'product_stock' => (int) $levels->sum('available'), 'variant_stock' => (int) $levels->where('product_variant_id', $l['variant_id'])->sum('available')];
         }
 
         return $out;

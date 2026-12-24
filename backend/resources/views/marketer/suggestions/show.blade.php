@@ -7,6 +7,8 @@
     $editable = in_array($st, $S::PANEL_EDITABLE, true);
     $isBlog = $s->type === \App\Enums\Marketing\SuggestionTypeKey::BLOG;
     $isTheme = $s->type === \App\Enums\Marketing\SuggestionTypeKey::SEASONAL_THEME;
+    // purchase order lines: the item name opens a pop-up with the product, the counted variant and their photos
+    $itemDetails = $s->type === \App\Enums\Marketing\SuggestionTypeKey::PURCHASE_ORDER ? $handler->details($p) : [];
     $loc = fn ($arr) => is_array($arr) ? (($arr[app()->getLocale()] ?? null) ?: collect($arr)->filter()->first()) : $arr;
 @endphp
 <x-layouts.marketer :title="$s->title">
@@ -128,7 +130,14 @@
                     <tbody data-compare>
                     @forelse ($compare as $row)
                         <tr class="align-top" data-field="{{ $row['field'] }}">
-                            <th class="!font-medium !text-panel-text-muted md:!py-3">{{ $row['label'] }}</th>
+                            <th class="!font-medium !text-panel-text-muted md:!py-3">
+                                @php $itemKey = \Illuminate\Support\Str::after($row['field'], 'items.'); @endphp
+                                @if (isset($itemDetails[$itemKey]))
+                                    <button type="button" class="text-start text-panel-accent-text hover:underline" data-modal-open="item-{{ $itemKey }}">{{ $row['label'] }}</button>
+                                @else
+                                    {{ $row['label'] }}
+                                @endif
+                            </th>
                             <td data-label="{{ $t('current') }}" class="max-md:!flex-col max-md:!items-start max-md:!text-start">@include('marketer.suggestions._value', ['value' => $row['current'], 'html' => $row['html'] ?? false, 'color' => $row['color'] ?? false, 'images' => $row['images'] ?? false])</td>
                             @if ($row['proposed'] === null && $row['current'] !== null)
                                 <td data-label="{{ $t('proposed') }}" class="text-xs text-panel-text-subtle">{{ $t('unchanged') }}</td>
@@ -205,5 +214,8 @@
             </x-ui.card>
         </div>
     </div>
+    @foreach ($itemDetails as $key => $d)
+        @include('marketer.suggestions._item_modal')
+    @endforeach
     @include('marketer.suggestions._script')
 </x-layouts.marketer>

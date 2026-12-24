@@ -18,6 +18,7 @@ use Database\Seeders\FoundationSeeder;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
 
 beforeEach(function () {
     $this->seed(FoundationSeeder::class);
@@ -102,4 +103,22 @@ it('refuses an unknown product, a variable product without its variant, a token 
     $id = ($this->send)(['photo' => ($this->img)()])->assertCreated()->assertJsonPath('data.uncounted', 1)->json('data.id');
     $this->actingAs($this->owner, 'marketer')->postJson(route('marketer.suggestions.approve', $id))->assertStatus(422);
     expect(PurchaseOrder::count())->toBe(0)->and(MarketingSuggestion::findOrFail($id)->status->value)->toBe('pending');
+});
+
+it('opens each compared item in a pop-up with the variant, its product and the photos of both', function () {
+    $this->liner->images()->create(['path' => 'products/liner-main.avif', 'sort_order' => 0]);
+    $this->gold->images()->create(['path' => 'products/liner-gold.avif', 'sort_order' => 0]);
+    $id = ($this->send)(['items' => json_encode([['product_id' => $this->soap->id, 'quantity' => 5],
+        ['product_id' => $this->liner->id, 'variant_id' => $this->gold->id, 'quantity' => 2]])])->assertCreated()->json('data.id');
+
+    $html = $this->actingAs($this->owner, 'marketer')->get(route('marketer.suggestions.show', $id))->assertOk()->getContent();
+    $key = $this->liner->id.'-'.$this->gold->id;
+    expect($html)->toContain('data-modal-open="item-'.$key.'"')->toContain('data-modal-open="item-'.$this->soap->id.'-0"');
+
+    $modal = Str::between($html, 'id="item-'.$key.'"', 'data-sugg-post]');
+    [$variant, $product] = explode('data-item-product', Str::after($modal, 'data-item-variant'), 2);
+    expect($variant)->toContain('liner-gold.avif')->toContain('LN-1-G')->toContain('42.00')->not->toContain('liner-main.avif')
+        ->and($product)->toContain('liner-main.avif')->toContain('40.00')->not->toContain('liner-gold.avif');
+    // a simple product has no variant section
+    expect(Str::between($html, 'id="item-'.$this->soap->id.'-0"', 'id="item-'.$key.'"'))->toContain('data-item-product')->not->toContain('data-item-variant');
 });
