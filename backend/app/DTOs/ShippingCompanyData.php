@@ -13,7 +13,9 @@ final readonly class ShippingCompanyData
     {
         $n = fn ($x) => ($x === null || $x === '') ? null : $x;
         $rates = collect($r->input('rates', []))->map(fn ($x) => [
-            'city_id' => (int) $x['city_id'], 'price' => (string) $x['price'], 'cost' => $n($x['cost'] ?? null), 'free_over' => $n($x['free_over'] ?? null),
+            // a city's id, or "state:<governorate>" for every city of it (ShippingCompanyService::syncRates expands it)
+            'city_id' => str_starts_with((string) $x['city_id'], 'state:') ? (string) $x['city_id'] : (int) $x['city_id'],
+            'price' => (string) $x['price'], 'cost' => $n($x['cost'] ?? null), 'free_over' => $n($x['free_over'] ?? null),
             'eta_min_days' => $n($x['eta_min_days'] ?? null), 'eta_max_days' => $n($x['eta_max_days'] ?? null),
             'supports_cod' => filter_var($x['supports_cod'] ?? false, FILTER_VALIDATE_BOOL),
         ])->values()->all();

@@ -1,5 +1,5 @@
 @php
-    $rows = old('rates', $model->rates->map(fn ($r) => $r->only(['city_id', 'price', 'cost', 'free_over', 'eta_min_days', 'eta_max_days', 'supports_cod']))->all());
+    $rows = old('rates', $rows);
 @endphp
 <x-resource-form :route="$route" :editing="$editing" :model="$model" width="max-w-5xl">
     <x-ui.lang-tabs name="name" :label="__('admin.fields.name')" :languages="$languages" :values="$model->getTranslations('name')" />
@@ -19,5 +19,7 @@
             @endforeach
         </div>
         <template data-repeater-template>@include('admin.shipping-companies._rate-row', ['i' => '__INDEX__', 'r' => ['supports_cod' => true], 'cities' => $cities])</template>
+        {{-- after every price row on purpose: its absence tells the server the post was cut short (ShippingCompanyRequest) --}}
+        <input type="hidden" name="rates_end" value="1">
     </div>
 </x-resource-form>

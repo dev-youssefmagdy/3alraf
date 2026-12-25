@@ -5,6 +5,7 @@ namespace App\Models;
 use App\Models\Concerns\HasTranslations;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\SoftDeletes;
+use Illuminate\Support\Collection;
 
 class City extends Model
 {
@@ -23,6 +24,12 @@ class City extends Model
     public function getLabelAttribute(): string
     {
         return $this->state && $this->state !== $this->name ? $this->state.' - '.$this->name : (string) $this->name;
+    }
+
+    /** Active cities by governorate (its name in the current language, '' = none), in the cities' own order. */
+    public static function byState(): Collection
+    {
+        return static::where('is_active', true)->orderBy('sort_order')->get()->groupBy(fn (self $c) => (string) $c->state);
     }
 
     public function country()

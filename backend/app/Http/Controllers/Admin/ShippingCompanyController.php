@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Admin;
 use App\DataTables\ShippingCompanyDataTable;
 use App\DTOs\ShippingCompanyData;
 use App\Http\Requests\Admin\ShippingCompanyRequest;
+use App\Models\City;
 use App\Models\ShippingCompany;
 use App\Services\ShippingCompanyService;
 use Illuminate\Database\Eloquent\Model;
@@ -33,6 +34,13 @@ class ShippingCompanyController extends ResourceController
     {
         $model->load('rates');
 
-        return ['cities' => \App\Models\City::where('is_active', true)->orderBy('sort_order')->get()->mapWithKeys(fn ($c) => [$c->id => $c->name])->all()];
+        $states = City::byState();
+
+        return [
+            'rows' => $this->service->formRows($model),
+            // what a price row can stand for: a whole governorate first, then each city
+            'cities' => $states->keys()->filter()->mapWithKeys(fn ($s) => ["state:$s" => __('ops.all_cities_of', ['state' => $s])])->all()
+                + $states->flatten(1)->mapWithKeys(fn ($c) => [$c->id => $c->label])->all(),
+        ];
     }
 }

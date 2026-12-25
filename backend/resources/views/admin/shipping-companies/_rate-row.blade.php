@@ -1,6 +1,6 @@
-{{-- $i = row index (or __INDEX__), $r = rate array|null, $cities. Absorbed = carrier cost above the customer price (empty cost = same as the price); live: ops-form.js --}}
+{{-- $i = row index (or __INDEX__), $r = rate array|null, $cities = [city id | "state:<governorate>" => label]. Absorbed = carrier cost above the customer price (empty cost = same as the price); live: ops-form.js --}}
 <div data-repeater-item class="grid items-end gap-2 rounded-lg border border-panel-border p-3 sm:grid-cols-6">
-    <x-ui.select name="rates[{{ $i }}][city_id]" :label="__('ops.fields.city')" :options="$cities" :value="$r['city_id'] ?? null" :placeholder="__('admin.select')" class="sm:col-span-2" />
+    <x-ui.select name="rates[{{ $i }}][city_id]" :label="__('ops.governorate_or_city')" :options="$cities" :value="$r['city_id'] ?? null" :placeholder="__('admin.select')" class="sm:col-span-2" />
     <x-ui.input name="rates[{{ $i }}][price]" type="number" step="0.01" min="0" :label="__('ops.shipping_customer_pays')" :value="$r['price'] ?? null" data-rate-price />
     <x-ui.input name="rates[{{ $i }}][cost]" type="number" step="0.01" min="0" :label="__('ops.shipping_carrier_takes')" :value="$r['cost'] ?? null" data-rate-cost />
     <x-ui.input name="rates[{{ $i }}][free_over]" type="number" step="0.01" min="0" :label="__('ops.fields.free_over')" :value="$r['free_over'] ?? null" />

@@ -19,6 +19,7 @@ use App\Models\Supplier;
 use App\Services\Payments\Drivers\PaymobGateway;
 use App\Services\Payments\PaymentGatewayFactory;
 use App\Services\PurchaseService;
+use App\Services\ShippingCompanyService;
 use App\Services\Stock\StockLedger;
 use Database\Seeders\FoundationSeeder;
 use Illuminate\Http\UploadedFile;
@@ -142,6 +143,27 @@ it('shows on a city price row what the customer pays, what the carrier takes and
     $this->get("{$this->t}/shipping-companies/{$co->id}/edit")->assertOk()
         ->assertSee(__('ops.shipping_customer_pays'))->assertSee(__('ops.shipping_carrier_takes'))
         ->assertSee('data-rate-absorbed>15.50<', false);             // 45.50 - 30
+});
+
+it('prices a whole governorate in one row of the shipping form, lets a city row of its own win, and reads the list back the same way', function () {
+    actAsEgy();
+    $s = ['ar' => 'تجربة', 'en' => 'Testland'];
+    [$a, $b, $c] = collect(['أ', 'ب', 'ج'])->map(fn ($n) => City::create(['name' => ['ar' => $n], 'state' => $s, 'is_active' => true]))->all();
+    City::create(['name' => ['ar' => 'د'], 'state' => $s, 'is_active' => false]);
+    $form = ['name' => ['ar' => 'بوسطة'], 'is_active' => 1];
+
+    $this->postJson("{$this->t}/shipping-companies/validate", $form + ['rates' => [['city_id' => 'state:مفيش', 'price' => 1]]])->assertJsonValidationErrors(['rates.0.city_id']);
+    $this->postJson("{$this->t}/shipping-companies", $form + ['rates' => [['city_id' => 'state:تجربة', 'price' => 116, 'cost' => 132.24, 'supports_cod' => 1], ['city_id' => $b->id, 'price' => 130]]])->assertOk();
+    $co = ShippingCompany::latest('id')->first();
+    expect($co->rates()->pluck('price', 'city_id')->all())->toEqual([$a->id => '116.00', $b->id => '130.00', $c->id => '116.00']);   // none for the inactive city
+
+    // read back: the governorate row, then the city that differs
+    expect(array_column(app(ShippingCompanyService::class)->formRows($co), 'price', 'city_id'))->toBe(['state:تجربة' => '116.00', $b->id => '130.00']);
+    $this->get("{$this->t}/shipping-companies/{$co->id}/edit")->assertOk()->assertSee('value="state:تجربة" selected', false);
+
+    // a form post that was cut short (its last field never arrived) saves nothing
+    $this->put("{$this->t}/shipping-companies/{$co->id}", $form + ['rates' => []], ['Accept' => 'application/json'])->assertJsonValidationErrors(['rates_end']);
+    expect($co->rates()->count())->toBe(3);
 });
 
 it('manages cities, branches, suppliers, shipping prices, expenses and banners', function () {
