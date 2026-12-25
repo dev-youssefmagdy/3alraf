@@ -1,14 +1,28 @@
 import '../../../core/network/json.dart';
 
 class City {
-  const City({required this.id, required this.name});
+  const City({required this.id, required this.name, this.state});
 
-  factory City.fromJson(Map<String, Object?> j) =>
-      City(id: intOf(j['id']), name: str(j['name']));
+  factory City.fromJson(Map<String, Object?> j) => City(
+    id: intOf(j['id']),
+    name: str(j['name']),
+    state: strOrNull(j['state']),
+  );
 
   final int id;
   final String name;
+
+  /// Governorate; null when the city has none.
+  final String? state;
 }
+
+/// Governorates in the cities' own order ('' stands for cities without one).
+List<String> statesOf(List<City> cities) =>
+    {for (final c in cities) c.state ?? ''}.toList();
+
+/// Cities of one governorate.
+List<City> citiesIn(List<City> cities, String state) =>
+    cities.where((c) => (c.state ?? '') == state).toList();
 
 class Address {
   const Address({

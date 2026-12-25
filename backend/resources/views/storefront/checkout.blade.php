@@ -124,8 +124,8 @@
                 <div class="sm:col-span-2"><x-input name="label" :label="__('store.label')" /></div>
                 <div><x-input name="name" :label="__('store.name')" :value="$customer->name" required /></div>
                 <div><x-phone-input name="phone" :label="__('store.phone')" :value="$customer->phone" required /></div>
-                <div class="sm:col-span-2"><x-select name="city_id" :label="__('store.city')" :options="$cities->mapWithKeys(fn ($c) => [$c->id => $c->name])->all()" :placeholder="__('store.select_city')" required /></div>
-                <div class="sm:col-span-2"><x-input name="address" :label="__('store.address')" required /></div>
+                <x-city-picker :cities="$cities" />
+                <div class="sm:col-span-2"><x-input name="address" :label="__('store.address')" :hint="__('store.address_hint')" autocomplete="street-address" required /></div>
                 <label class="flex min-h-11 items-center gap-3 text-sm font-semibold text-slate-950 sm:col-span-2"><input type="checkbox" name="is_default" value="1" data-bool class="size-[22px] rounded-md accent-brand-600"> {{ __('store.set_default') }}</label>
                 <div class="grid grid-cols-2 gap-3 sm:col-span-2">
                     <button type="submit" class="btn btn-primary btn-lg">{{ __('store.save') }}</button>

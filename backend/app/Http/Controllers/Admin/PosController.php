@@ -42,7 +42,7 @@ class PosController extends Controller implements HasMiddleware
         $methods = PaymentMethod::available()->whereIn('type', [PaymentMethodType::COD->value, PaymentMethodType::WALLET->value])->orderBy('sort_order')->get();
 
         return view('admin.pos.index', [
-            'cities' => City::where('is_active', true)->orderBy('sort_order')->get()->mapWithKeys(fn ($c) => [$c->id => $c->name])->all(),
+            'cities' => City::where('is_active', true)->orderBy('sort_order')->get()->mapWithKeys(fn ($c) => [$c->id => $c->label])->all(),
             'methods' => $methods->mapWithKeys(fn ($m) => [$m->id => $m->name])->all(),
             'prepayMethods' => $methods->where('type', PaymentMethodType::WALLET)->mapWithKeys(fn ($m) => [$m->id => $m->name])->all(),
             'packaging' => PackagingOption::active()->get()->mapWithKeys(fn ($p) => [$p->id => $p->name])->all(),

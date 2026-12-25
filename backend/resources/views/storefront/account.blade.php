@@ -56,7 +56,7 @@
                             <span class="min-w-0 flex-1 text-slate-600">
                                 <span class="flex flex-wrap items-center gap-2"><b class="text-base text-slate-950">{{ $a->label ?: $a->name }}</b>@if ($a->is_default)<span class="badge bg-brand-600 text-white">{{ __('store.default') }}</span>@endif</span>
                                 <span class="mt-0.5 block">{{ $a->name }} · <bdi dir="ltr">{{ $a->phone_display ?: $a->phone }}</bdi></span>
-                                <span class="block">{{ $a->city?->name }} - {{ $a->address }}</span>
+                                <span class="block">{{ $a->city?->label }} - {{ $a->address }}</span>
                             </span>
                             <button type="button" class="btn-sm btn-danger inline-flex shrink-0 items-center gap-1" data-delete="{{ route('storefront.account.addresses.destroy', $a->id) }}">{!! $svg('M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3', 'size-3.5') !!}{{ __('store.delete') }}</button>
                         </div>
@@ -67,11 +67,11 @@
                 <form data-ajax-form data-validate-url="{{ route('storefront.account.addresses.validate') }}" action="{{ route('storefront.account.addresses.store') }}" method="POST" class="mt-4 grid gap-4 rounded-2xl bg-brand-50 p-4 sm:grid-cols-2 lg:p-5" novalidate>
                     @csrf
                     <h3 class="text-lg font-bold text-slate-950 sm:col-span-2">{{ __('store.add_address') }}</h3>
-                    <div><x-input name="label" :label="__('store.label')" /></div>
+                    <div class="sm:col-span-2"><x-input name="label" :label="__('store.label')" /></div>
                     <div><x-input name="name" :label="__('store.name')" :value="$customer->name" required /></div>
                     <div><x-phone-input name="phone" :label="__('store.phone')" :value="$customer->phone" required /></div>
-                    <div><x-select name="city_id" :label="__('store.city')" :options="$cities->mapWithKeys(fn ($c) => [$c->id => $c->name])->all()" :placeholder="__('store.select_city')" required /></div>
-                    <div class="sm:col-span-2"><x-input name="address" :label="__('store.address')" required /></div>
+                    <x-city-picker :cities="$cities" />
+                    <div class="sm:col-span-2"><x-input name="address" :label="__('store.address')" :hint="__('store.address_hint')" autocomplete="street-address" required /></div>
                     <div class="sm:col-span-2"><button class="btn btn-primary max-sm:w-full">{{ __('store.add_address') }}</button></div>
                 </form>
             </section>

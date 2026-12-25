@@ -1045,7 +1045,19 @@ class AppLocalizationsEn extends AppLocalizations {
   String get addressLabel => 'Label (e.g. Home)';
 
   @override
-  String get addressCity => 'City';
+  String get addressCity => 'City / district';
+
+  @override
+  String get addressGovernorate => 'Governorate';
+
+  @override
+  String get addressGovernoratePick => 'Select a governorate';
+
+  @override
+  String get addressGovernorateSearch => 'Search governorates';
+
+  @override
+  String get addressOtherCities => 'Other cities';
 
   @override
   String get addressCityPick => 'Select a city';

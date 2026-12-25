@@ -1027,7 +1027,19 @@ class AppLocalizationsAr extends AppLocalizations {
   String get addressLabel => 'اسم العنوان (مثال: المنزل)';
 
   @override
-  String get addressCity => 'المدينة';
+  String get addressCity => 'المدينة / المركز';
+
+  @override
+  String get addressGovernorate => 'المحافظة';
+
+  @override
+  String get addressGovernoratePick => 'اختر المحافظة';
+
+  @override
+  String get addressGovernorateSearch => 'ابحث عن محافظة';
+
+  @override
+  String get addressOtherCities => 'مدن أخرى';
 
   @override
   String get addressCityPick => 'اختر المدينة';

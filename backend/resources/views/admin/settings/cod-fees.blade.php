@@ -22,7 +22,7 @@
                     <h3 class="text-sm font-semibold text-panel-text">{{ __('ops.fields.cod_extra_fee_city_fixed') }}</h3>
                     <div class="grid gap-3 sm:grid-cols-3">
                         @foreach ($cities as $city)
-                            <x-ui.input name="cod_extra_fee_city_fixed[{{ $city->id }}]" type="number" step="0.01" min="0" :label="$city->name" :value="$cfg->cityFixed[$city->id] ?? null" />
+                            <x-ui.input name="cod_extra_fee_city_fixed[{{ $city->id }}]" type="number" step="0.01" min="0" :label="$city->label" :value="$cfg->cityFixed[$city->id] ?? null" />
                         @endforeach
                     </div>
                 </div>

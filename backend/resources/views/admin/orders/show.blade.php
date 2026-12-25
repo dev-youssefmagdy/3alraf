@@ -87,7 +87,7 @@
                 <dl class="divide-y divide-panel-border">
                     <x-ui.kv :label="__('orders.fields.customer')">{{ $order->customer_name }}@if ($order->customer) <a class="text-xs text-panel-accent-text" href="{{ route('admin.customers.show', $order->customer_id) }}">#{{ $order->customer_id }}</a>@endif</x-ui.kv>
                     <x-ui.kv :label="__('pos.recipient_phone')"><bdi dir="ltr">{{ $order->phone_display ?: $order->customer_phone }}</bdi>@if ($order->customer_email)<br>{{ $order->customer_email }}@endif</x-ui.kv>
-                    <x-ui.kv :label="__('pos.city')" :value="$order->city?->name.' - '.$order->address" />
+                    <x-ui.kv :label="__('pos.city')" :value="$order->city?->label.' - '.$order->address" />
                     @if ($order->notes)<x-ui.kv :label="__('pos.notes')" :value="$order->notes" />@endif
                     <x-ui.kv :label="__('ops.fields.branch')" :value="$order->branch?->name.' | '.$order->shippingCompany?->name" />
                 </dl>

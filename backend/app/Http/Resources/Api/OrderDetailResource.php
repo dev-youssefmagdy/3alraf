@@ -17,7 +17,7 @@ class OrderDetailResource extends OrderResource
 
         return parent::toArray($request) + [
             'customer' => ['name' => $o->customer_name, 'phone' => $o->customer_phone, 'phone_country_code' => $o->phone_country_code, 'phone_full' => $o->phone_full, 'email' => $o->customer_email],
-            'city' => $o->city?->name, 'address' => $o->address, 'notes' => $o->notes, 'shipping_company' => $o->shippingCompany?->name,
+            'city' => $o->city?->label, 'address' => $o->address, 'notes' => $o->notes, 'shipping_company' => $o->shippingCompany?->name,
             'prepay_method' => $o->prepayMethod ? ['id' => $o->prepayMethod->id, 'type' => $o->prepayMethod->type->value, 'name' => $o->prepayMethod->name] : null,
             'has_proof' => (bool) $o->payment_proof, 'pay_now' => $o->payableNow(),
             'can_pay_online' => $payable && $method?->type->value === 'online',

@@ -171,6 +171,18 @@ void main() {
     expect(await repo.pay('tok-1'), 'https://pay.test/z');
   });
 
+  test('cities group by governorate, in the server order', () {
+    final cities = [
+      {'id': 1, 'name': 'Cairo', 'state': 'Cairo'},
+      {'id': 2, 'name': 'El Matareya', 'state': 'Cairo'},
+      {'id': 3, 'name': 'El Matareya', 'state': 'Dakahlia'},
+      {'id': 4, 'name': 'Old', 'state': null},
+    ].map(City.fromJson).toList();
+    expect(statesOf(cities), ['Cairo', 'Dakahlia', '']);
+    expect(citiesIn(cities, 'Dakahlia').map((c) => c.id), [3]);
+    expect(citiesIn(cities, '').single.name, 'Old');
+  });
+
   test('addresses: CRUD bodies and 422 surfaces as field errors', () async {
     var reject = false;
     final env = TestEnv(

@@ -261,7 +261,7 @@ it('adopts the guest cart on login', function () {
 
 it('lists cities, shipping options (OrderCalculator totals) and only usable payment methods', function () {
     $cartToken = $this->postJson("{$this->api}/cart/items", ['product_id' => $this->p1->id, 'variant_id' => 0, 'quantity' => 1])->headers->get('X-Cart-Token');
-    $this->getJson("{$this->api}/checkout/cities")->assertOk()->assertJsonPath('data.0.id', $this->city->id);
+    $this->getJson("{$this->api}/checkout/cities")->assertOk()->assertJsonPath('data.0.id', $this->city->id)->assertJsonStructure(['data' => [['id', 'name', 'state']]]);
     $o = $this->getJson("{$this->api}/checkout/shipping?city_id={$this->city->id}", ['X-Cart-Token' => $cartToken])->assertOk();
     expect($o->json('data.0.fee'))->toBe('40.00')->and($o->json('data.0.order_total'))->toBe('140.00');
     $m = $this->getJson("{$this->api}/checkout/payment-methods")->assertOk();

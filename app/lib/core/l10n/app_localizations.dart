@@ -2033,8 +2033,32 @@ abstract class AppLocalizations {
   /// No description provided for @addressCity.
   ///
   /// In ar, this message translates to:
-  /// **'المدينة'**
+  /// **'المدينة / المركز'**
   String get addressCity;
+
+  /// No description provided for @addressGovernorate.
+  ///
+  /// In ar, this message translates to:
+  /// **'المحافظة'**
+  String get addressGovernorate;
+
+  /// No description provided for @addressGovernoratePick.
+  ///
+  /// In ar, this message translates to:
+  /// **'اختر المحافظة'**
+  String get addressGovernoratePick;
+
+  /// No description provided for @addressGovernorateSearch.
+  ///
+  /// In ar, this message translates to:
+  /// **'ابحث عن محافظة'**
+  String get addressGovernorateSearch;
+
+  /// No description provided for @addressOtherCities.
+  ///
+  /// In ar, this message translates to:
+  /// **'مدن أخرى'**
+  String get addressOtherCities;
 
   /// No description provided for @addressCityPick.
   ///

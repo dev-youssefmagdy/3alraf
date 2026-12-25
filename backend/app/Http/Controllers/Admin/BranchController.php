@@ -31,6 +31,6 @@ class BranchController extends ResourceController
 
     protected function formData(Model $model): array
     {
-        return ['cities' => \App\Models\City::where('is_active', true)->orderBy('sort_order')->get()->mapWithKeys(fn ($c) => [$c->id => $c->name])->all()];
+        return ['cities' => \App\Models\City::where('is_active', true)->orderBy('sort_order')->get()->mapWithKeys(fn ($c) => [$c->id => $c->label])->all()];
     }
 }

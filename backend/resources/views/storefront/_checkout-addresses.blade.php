@@ -10,7 +10,7 @@
                 @if ($a->is_default)<span class="badge bg-brand-600 text-white">{{ __('store.default') }}</span>@endif
             </span>
             <span class="mt-1 block text-slate-600">{{ $a->name }} · <bdi dir="ltr">{{ $a->phone_display ?: $a->phone }}</bdi></span>
-            <span class="block text-slate-600">{{ $a->city?->name }} - {{ $a->address }}</span>
+            <span class="block text-slate-600">{{ $a->city?->label }} - {{ $a->address }}</span>
         </span>
         <button type="button" class="btn-sm inline-flex shrink-0 items-center gap-1 border border-slate-200 bg-white text-slate-950 hover:border-brand-500 hover:text-brand-600" data-address-edit data-address="{{ json_encode(['id' => $a->id, 'label' => $a->label, 'name' => $a->name, 'phone' => $a->phone, 'city_id' => $a->city_id, 'address' => $a->address, 'is_default' => (bool) $a->is_default, 'url' => route('storefront.account.addresses.update', ['locale' => app()->getLocale(), 'id' => $a->id])]) }}">
             <svg class="size-3.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16zM14 6l4 4"/></svg>{{ __('store.edit') }}

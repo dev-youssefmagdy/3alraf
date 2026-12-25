@@ -38,7 +38,7 @@ class BranchDataTable extends BaseDataTable
     {
         $dt->addColumn('name_label', fn (Branch $m) => e($m->name).($m->is_default ? ' <span class="badge badge-success">'.e(__('admin.default')).'</span>' : ''))
             ->filterColumn('name_label', fn ($q, $k) => $q->where('name', 'like', "%$k%"))
-            ->addColumn('city_label', fn (Branch $m) => e($m->city?->name ?? '—'))
+            ->addColumn('city_label', fn (Branch $m) => e($m->city?->label ?? '—'))
             ->addColumn('status', fn (Branch $m) => $this->badge($m->is_active))
             ->addColumn('actions', fn (Branch $m) => $this->rowActions($m, 'admin.branches', 'branches'));
     }

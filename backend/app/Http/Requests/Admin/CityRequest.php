@@ -6,6 +6,6 @@ class CityRequest extends BaseRequest
 {
     public function rules(): array
     {
-        return $this->translatable('name') + ['sort_order' => ['nullable', 'integer', 'min:0'], 'is_active' => ['nullable', 'boolean']];
+        return $this->translatable('name') + $this->translatable('state', false) + ['sort_order' => ['nullable', 'integer', 'min:0'], 'is_active' => ['nullable', 'boolean']];
     }
 }

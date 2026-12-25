@@ -294,6 +294,7 @@ class _AddressFormPageState extends ConsumerState<AddressFormPage> {
   late final _line = TextEditingController(text: widget.existing?.address);
   late final _notes = TextEditingController(text: widget.existing?.notes);
   late int? _cityId = widget.existing?.cityId;
+  String? _state; // governorate picked by hand; until then it follows the city
   late bool _default = widget.existing?.isDefault ?? false;
   bool _busy = false;
   Map<String, List<String>> _errors = const {};
@@ -314,6 +315,28 @@ class _AddressFormPageState extends ConsumerState<AddressFormPage> {
       builder: (_) => CityPickerSheet(cities: cities, selected: _cityId),
     );
     if (id != null) setState(() => _cityId = id);
+  }
+
+  Future<void> _pickState(List<String> states, String? current) async {
+    final l10n = context.l10n;
+    final i = await showAppBottomSheet<int>(
+      context: context,
+      builder: (_) => CityPickerSheet(
+        title: l10n.addressGovernorate,
+        searchHint: l10n.addressGovernorateSearch,
+        // the sheet lists id + name: a governorate goes in as its position
+        cities: [
+          for (final (i, s) in states.indexed)
+            City(id: i, name: s.isEmpty ? l10n.addressOtherCities : s),
+        ],
+        selected: current == null ? null : states.indexOf(current),
+      ),
+    );
+    if (i == null || states[i] == current) return;
+    setState(() {
+      _state = states[i];
+      _cityId = null;
+    });
   }
 
   Future<void> _save() async {
@@ -366,10 +389,11 @@ class _AddressFormPageState extends ConsumerState<AddressFormPage> {
   Widget build(BuildContext context) {
     final l10n = context.l10n;
     final cities = ref.watch(citiesProvider);
-    final cityName = cities.asData?.value
-        .where((c) => c.id == _cityId)
-        .map((c) => c.name)
-        .firstOrNull;
+    final all = cities.asData?.value ?? const <City>[];
+    final city = all.where((c) => c.id == _cityId).firstOrNull;
+    // governorate first, then its cities; a store with no governorates keeps one list
+    final byState = all.any((c) => c.state != null);
+    final state = _state ?? (city == null ? null : city.state ?? '');
     String? required(String? v) =>
         (v == null || v.trim().isEmpty) ? l10n.fieldRequired : null;
     return FormPageScaffold(
@@ -412,15 +436,26 @@ class _AddressFormPageState extends ConsumerState<AddressFormPage> {
                 autofillHints: const [AutofillHints.telephoneNumber],
               ),
               const SizedBox(height: AppSpacing.md),
+              if (byState) ...[
+                _SelectField(
+                  label: l10n.addressGovernorate,
+                  value: state == null
+                      ? null
+                      : (state.isEmpty ? l10n.addressOtherCities : state),
+                  hint: l10n.addressGovernoratePick,
+                  onTap: () => _pickState(statesOf(all), state),
+                ),
+                const SizedBox(height: AppSpacing.md),
+              ],
               _SelectField(
                 label: l10n.addressCity,
-                value: cityName,
+                value: city?.name,
                 hint: l10n.addressCityPick,
                 loading: cities.isLoading,
                 errorText: _err('city_id'),
-                onTap: cities.asData == null
+                onTap: cities.asData == null || (byState && state == null)
                     ? null
-                    : () => _pickCity(cities.asData!.value),
+                    : () => _pickCity(byState ? citiesIn(all, state!) : all),
               ),
               if (cities.hasError)
                 TextButton(
@@ -460,10 +495,18 @@ class _AddressFormPageState extends ConsumerState<AddressFormPage> {
 
 /// Searchable city list in a bottom sheet; pops the chosen city id.
 class CityPickerSheet extends StatefulWidget {
-  const CityPickerSheet({super.key, required this.cities, this.selected});
+  const CityPickerSheet({
+    super.key,
+    required this.cities,
+    this.selected,
+    this.title,
+    this.searchHint,
+  });
 
   final List<City> cities;
   final int? selected;
+  final String? title;
+  final String? searchHint;
 
   @override
   State<CityPickerSheet> createState() => _CityPickerSheetState();
@@ -479,7 +522,7 @@ class _CityPickerSheetState extends State<CityPickerSheet> {
         .where((c) => c.name.toLowerCase().contains(_q.toLowerCase()))
         .toList();
     return AppSheet(
-      title: l10n.addressCity,
+      title: widget.title ?? l10n.addressCity,
       scrollable: false,
       child: SizedBox(
         height: MediaQuery.sizeOf(context).height * 0.6,
@@ -487,7 +530,7 @@ class _CityPickerSheetState extends State<CityPickerSheet> {
           children: [
             TextField(
               decoration: InputDecoration(
-                hintText: l10n.addressCitySearch,
+                hintText: widget.searchHint ?? l10n.addressCitySearch,
                 prefixIcon: const Icon(Icons.search_rounded),
               ),
               onChanged: (v) => setState(() => _q = v),

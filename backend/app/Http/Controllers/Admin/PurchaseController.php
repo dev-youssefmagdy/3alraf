@@ -142,7 +142,7 @@ class PurchaseController extends Controller implements HasMiddleware
             'rows' => array_values(array_map(fn ($r) => $r + ($described[$r['item'] ?? ''] ?? ['name' => '', 'label' => '', 'sku' => null, 'image' => null, 'image_full' => null, 'price' => null]), $rows)),
             'categories' => app(CategoryRepositoryInterface::class)->flatTree()->mapWithKeys(fn ($c) => [$c->id => str_repeat('— ', (int) $c->depth).$c->name])->all(),
             'brands' => Brand::orderBy('sort_order')->get()->pluck('name', 'id')->all(),
-            'cities' => City::where('is_active', true)->orderBy('sort_order')->get()->mapWithKeys(fn ($c) => [$c->id => $c->name])->all(),
+            'cities' => City::where('is_active', true)->orderBy('sort_order')->get()->mapWithKeys(fn ($c) => [$c->id => $c->label])->all(),
             'languages' => Language::activeList(),
             'suppliers' => Supplier::where('is_active', true)->orderBy('name')->pluck('name', 'id')->all(),
             'branches' => Branch::where('is_active', true)->get()->mapWithKeys(fn ($b) => [$b->id => $b->name])->all(),

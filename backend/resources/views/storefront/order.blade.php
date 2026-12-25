@@ -71,7 +71,7 @@
                 <section class="panel space-y-2 text-sm text-slate-600 lg:p-6" aria-labelledby="ord-ship">
                     <h2 id="ord-ship" class="{{ $h2 }} mb-1">{{ __('store.shipping_address') }}</h2>
                     <p><b class="text-slate-950">{{ $order->customer_name }}</b> - <bdi dir="ltr">{{ $order->phone_display ?: $order->customer_phone }}</bdi></p>
-                    <p>{{ $order->city?->name }} - {{ $order->address }}</p>
+                    <p>{{ $order->city?->label }} - {{ $order->address }}</p>
                     @if ($order->shippingCompany)<p class="flex items-center gap-2">{!! $svg('M3 7h11v9H3zM14 10h4l3 3v3h-7M7 19a2 2 0 1 0 0-4 2 2 0 0 0 0 4zM17 19a2 2 0 1 0 0-4 2 2 0 0 0 0 4z', 'size-4 text-mint-700') !!}{{ $order->shippingCompany->name }}</p>@endif
 
                     <h2 class="{{ $h2 }} !mt-5 mb-1">{{ __('store.payment_method') }}</h2>

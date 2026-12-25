@@ -12,7 +12,7 @@ return [
     'cod_fee_bearers' => ['customer' => 'Customer (added to the total)', 'merchant' => 'Merchant (absorbed, not charged)'],
     'activate' => 'Activate',
     'deactivate' => 'Deactivate',
-    'cities' => 'Cities',
+    'cities' => 'Cities', 'governorate' => 'Governorate',
     'branches' => 'Branches',
     'suppliers' => 'Suppliers',
     'shipping_companies' => 'Shipping companies',

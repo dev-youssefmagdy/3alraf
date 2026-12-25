@@ -8,7 +8,9 @@ use Illuminate\Database\Seeder;
 
 /**
  * Seeds the cities of the site country (setting `country`) from database/data/cities/{COUNTRY_CODE}.json (state => cities).
- * Idempotent; existing cities (e.g. the OperationsSeeder demo ones) are matched by English name and kept.
+ * Idempotent and additive: a city is matched by governorate + English name (several governorates share a city name), a city that has
+ * no governorate yet (e.g. the OperationsSeeder demo ones) by its English name alone. Nothing is deleted or renamed, and a city an admin
+ * deleted is not brought back.
  */
 class CitySeeder extends Seeder
 {
@@ -23,17 +25,23 @@ class CitySeeder extends Seeder
             return;
         }
 
-        $existing = City::query()->get()->keyBy(fn ($c) => $c->getTranslations('name')['en'] ?? '');
+        $all = City::withTrashed()->get();
+        $placed = $all->filter(fn ($c) => $c->getTranslations('state'))->keyBy(fn ($c) => ($c->getTranslations('state')['en'] ?? '').'|'.($c->getTranslations('name')['en'] ?? ''));
+        $loose = $all->reject(fn ($c) => $c->getTranslations('state'))->keyBy(fn ($c) => $c->getTranslations('name')['en'] ?? '');
         $order = (int) City::query()->max('sort_order') + 1;
 
         foreach (json_decode(file_get_contents($file), true) as $state) {
             foreach ($state['cities'] as $c) {
-                if ($row = $existing->get($c['en'])) {
-                    $row->update(['country_id' => $country->id, 'state' => $row->getTranslations('state') ?: $state['state']]);
+                $key = $state['state']['en'].'|'.$c['en'];
+                if ($row = $placed->get($key) ?? $loose->pull($c['en'])) {
+                    if (! $row->trashed()) {
+                        $row->update(['country_id' => $country->id, 'state' => $row->getTranslations('state') ?: $state['state']]);
+                    }
+                    $placed[$key] = $row;
 
                     continue;
                 }
-                $existing[$c['en']] = City::query()->create([
+                $placed[$key] = City::query()->create([
                     'country_id' => $country->id, 'name' => $c, 'state' => $state['state'], 'sort_order' => $order++, 'is_active' => true,
                 ]);
             }

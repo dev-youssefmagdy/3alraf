@@ -19,6 +19,12 @@ class City extends Model
         return ['is_active' => 'bool'];
     }
 
+    /** "Damietta - Faraskur": the governorate with the city (several governorates share a city name), for addresses and invoices. */
+    public function getLabelAttribute(): string
+    {
+        return $this->state && $this->state !== $this->name ? $this->state.' - '.$this->name : (string) $this->name;
+    }
+
     public function country()
     {
         return $this->belongsTo(Country::class);

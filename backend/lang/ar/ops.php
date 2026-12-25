@@ -12,7 +12,7 @@ return [
     'cod_fee_bearers' => ['customer' => 'العميل (تضاف إلى الإجمالي)', 'merchant' => 'التاجر (لا تحصل من العميل)'],
     'activate' => 'تفعيل',
     'deactivate' => 'إيقاف',
-    'cities' => 'المدن',
+    'cities' => 'المدن', 'governorate' => 'المحافظة',
     'branches' => 'الفروع',
     'suppliers' => 'الموردون',
     'shipping_companies' => 'شركات الشحن',

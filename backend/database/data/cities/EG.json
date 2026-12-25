@@ -80,6 +80,162 @@
             {
                 "ar": "التبين",
                 "en": "El Tebbin"
+            },
+            {
+                "ar": "الأزبكية",
+                "en": "Azbakeya"
+            },
+            {
+                "ar": "البساتين",
+                "en": "El Basatin"
+            },
+            {
+                "ar": "الخليفة",
+                "en": "El Khalifa"
+            },
+            {
+                "ar": "الدراسة",
+                "en": "El Darrasa"
+            },
+            {
+                "ar": "الدرب الأحمر",
+                "en": "El Darb El Ahmar"
+            },
+            {
+                "ar": "الزاوية الحمراء",
+                "en": "El Zawya El Hamra"
+            },
+            {
+                "ar": "الساحل",
+                "en": "El Sahel"
+            },
+            {
+                "ar": "السيدة زينب",
+                "en": "Sayeda Zeinab"
+            },
+            {
+                "ar": "الشرابية",
+                "en": "El Sharabeya"
+            },
+            {
+                "ar": "الظاهر",
+                "en": "El Zaher"
+            },
+            {
+                "ar": "العتبة",
+                "en": "Ataba"
+            },
+            {
+                "ar": "المرج",
+                "en": "El Marg"
+            },
+            {
+                "ar": "عزبة النخل",
+                "en": "Ezbet El Nakhl"
+            },
+            {
+                "ar": "المعصرة",
+                "en": "El Maasara"
+            },
+            {
+                "ar": "المنيل",
+                "en": "El Manial"
+            },
+            {
+                "ar": "الموسكي",
+                "en": "El Mosky"
+            },
+            {
+                "ar": "النزهة",
+                "en": "El Nozha"
+            },
+            {
+                "ar": "الوايلي",
+                "en": "El Waily"
+            },
+            {
+                "ar": "باب الشعرية",
+                "en": "Bab El Shaareya"
+            },
+            {
+                "ar": "بولاق",
+                "en": "Bulaq"
+            },
+            {
+                "ar": "جاردن سيتي",
+                "en": "Garden City"
+            },
+            {
+                "ar": "حدائق القبة",
+                "en": "Hadayek El Kobba"
+            },
+            {
+                "ar": "دار السلام",
+                "en": "Dar El Salam"
+            },
+            {
+                "ar": "طرة",
+                "en": "Tura"
+            },
+            {
+                "ar": "عابدين",
+                "en": "Abdeen"
+            },
+            {
+                "ar": "العباسية",
+                "en": "Abbasia"
+            },
+            {
+                "ar": "مصر القديمة",
+                "en": "Old Cairo"
+            },
+            {
+                "ar": "منشية ناصر",
+                "en": "Manshiyat Naser"
+            },
+            {
+                "ar": "وسط البلد",
+                "en": "Downtown"
+            },
+            {
+                "ar": "الزمالك",
+                "en": "Zamalek"
+            },
+            {
+                "ar": "قصر النيل",
+                "en": "Qasr El Nil"
+            },
+            {
+                "ar": "الرحاب",
+                "en": "El Rehab"
+            },
+            {
+                "ar": "القطامية",
+                "en": "Katameya"
+            },
+            {
+                "ar": "مدينتي",
+                "en": "Madinaty"
+            },
+            {
+                "ar": "روض الفرج",
+                "en": "Rod El Farag"
+            },
+            {
+                "ar": "شيراتون",
+                "en": "Sheraton"
+            },
+            {
+                "ar": "الجمالية",
+                "en": "El Gamaleya"
+            },
+            {
+                "ar": "الحلمية",
+                "en": "El Helmeya"
+            },
+            {
+                "ar": "النزهة الجديدة",
+                "en": "New Nozha"
             }
         ]
     },
@@ -164,6 +320,70 @@
             {
                 "ar": "الواحات البحرية",
                 "en": "Bahariya Oasis"
+            },
+            {
+                "ar": "الباويطي",
+                "en": "El Bawiti"
+            },
+            {
+                "ar": "أبو النمرس",
+                "en": "Abu El Nomros"
+            },
+            {
+                "ar": "كفر غطاطي",
+                "en": "Kafr Ghatati"
+            },
+            {
+                "ar": "منشأة البكاري",
+                "en": "Mansheyet El Bakkari"
+            },
+            {
+                "ar": "الوراق",
+                "en": "El Warraq"
+            },
+            {
+                "ar": "العمرانية",
+                "en": "Omraniya"
+            },
+            {
+                "ar": "المنيب",
+                "en": "El Moneeb"
+            },
+            {
+                "ar": "بين السرايات",
+                "en": "Bein El Sarayat"
+            },
+            {
+                "ar": "الكيت كات",
+                "en": "Kit Kat"
+            },
+            {
+                "ar": "أبو رواش",
+                "en": "Abu Rawash"
+            },
+            {
+                "ar": "حدائق الأهرام",
+                "en": "Hadayek El Ahram"
+            },
+            {
+                "ar": "الحرانية",
+                "en": "El Haraneya"
+            },
+            {
+                "ar": "حدائق أكتوبر",
+                "en": "Hadayek October"
+            },
+            {
+                "ar": "صفط اللبن",
+                "en": "Saft El Laban"
+            },
+            {
+                "ar": "القرية الذكية",
+                "en": "Smart Village"
+            },
+            {
+                "ar": "أرض اللواء",
+                "en": "Ard El Lewa"
             }
         ]
     },
@@ -220,6 +440,130 @@
             {
                 "ar": "اللبان",
                 "en": "El Labban"
+            },
+            {
+                "ar": "أبو قير",
+                "en": "Abu Qir"
+            },
+            {
+                "ar": "الإبراهيمية",
+                "en": "Ibrahimia"
+            },
+            {
+                "ar": "الأزاريطة",
+                "en": "Azarita"
+            },
+            {
+                "ar": "الأنفوشي",
+                "en": "Anfoushi"
+            },
+            {
+                "ar": "الدخيلة",
+                "en": "Dekheila"
+            },
+            {
+                "ar": "السيوف",
+                "en": "El Seyouf"
+            },
+            {
+                "ar": "المفروزة",
+                "en": "El Mafrouza"
+            },
+            {
+                "ar": "المنشية",
+                "en": "Mansheya"
+            },
+            {
+                "ar": "الناصرية",
+                "en": "El Nasreya"
+            },
+            {
+                "ar": "أمبروزو",
+                "en": "Ambrozo"
+            },
+            {
+                "ar": "باب شرق",
+                "en": "Bab Sharq"
+            },
+            {
+                "ar": "ستانلي",
+                "en": "Stanley"
+            },
+            {
+                "ar": "شدس",
+                "en": "Schutz"
+            },
+            {
+                "ar": "غيط العنب",
+                "en": "Gheit El Enab"
+            },
+            {
+                "ar": "فلمنج",
+                "en": "Fleming"
+            },
+            {
+                "ar": "فيكتوريا",
+                "en": "Victoria"
+            },
+            {
+                "ar": "كامب شيزار",
+                "en": "Camp Caesar"
+            },
+            {
+                "ar": "محطة الرمل",
+                "en": "Raml Station"
+            },
+            {
+                "ar": "مينا البصل",
+                "en": "Mina El Basal"
+            },
+            {
+                "ar": "العصافرة",
+                "en": "Asafra"
+            },
+            {
+                "ar": "باكوس",
+                "en": "Bakos"
+            },
+            {
+                "ar": "بولكلي",
+                "en": "Bolkly"
+            },
+            {
+                "ar": "كليوباترا",
+                "en": "Cleopatra"
+            },
+            {
+                "ar": "جليم",
+                "en": "Glim"
+            },
+            {
+                "ar": "المعمورة",
+                "en": "Maamoura"
+            },
+            {
+                "ar": "المندرة",
+                "en": "Mandara"
+            },
+            {
+                "ar": "الشاطبي",
+                "en": "Shatby"
+            },
+            {
+                "ar": "الحضرة",
+                "en": "Hadara"
+            },
+            {
+                "ar": "سيدي كرير",
+                "en": "Sidi Kerir"
+            },
+            {
+                "ar": "الجمرك",
+                "en": "El Gomrok"
+            },
+            {
+                "ar": "المكس",
+                "en": "El Max"
             }
         ]
     },
@@ -264,6 +608,18 @@
             {
                 "ar": "شبين القناطر",
                 "en": "Shibin El Qanater"
+            },
+            {
+                "ar": "قها",
+                "en": "Qaha"
+            },
+            {
+                "ar": "العبور",
+                "en": "Obour City"
+            },
+            {
+                "ar": "مسطرد",
+                "en": "Mostorod"
             }
         ]
     },
@@ -332,6 +688,22 @@
             {
                 "ar": "صان الحجر",
                 "en": "San El Hagar"
+            },
+            {
+                "ar": "القنايات",
+                "en": "El Qanayat"
+            },
+            {
+                "ar": "أولاد صقر",
+                "en": "Awlad Saqr"
+            },
+            {
+                "ar": "الصالحية الجديدة",
+                "en": "New Salhia"
+            },
+            {
+                "ar": "منشأة أبو عمر",
+                "en": "Munshaat Abu Omar"
             }
         ]
     },
@@ -400,6 +772,22 @@
             {
                 "ar": "نبروه",
                 "en": "Nabaroh"
+            },
+            {
+                "ar": "الكردي",
+                "en": "El Kurdi"
+            },
+            {
+                "ar": "ميت سلسيل",
+                "en": "Mit Salsil"
+            },
+            {
+                "ar": "جمصة",
+                "en": "Gamasa"
+            },
+            {
+                "ar": "محلة دمنة",
+                "en": "Mahalet Damana"
             }
         ]
     },
@@ -468,6 +856,10 @@
             {
                 "ar": "بدر",
                 "en": "Badr"
+            },
+            {
+                "ar": "الرحمانية",
+                "en": "El Rahmaniya"
             }
         ]
     },
@@ -520,6 +912,10 @@
             {
                 "ar": "البرلس",
                 "en": "Burullus"
+            },
+            {
+                "ar": "سيدي غازي",
+                "en": "Sidi Ghazi"
             }
         ]
     },
@@ -604,6 +1000,10 @@
             {
                 "ar": "الشهداء",
                 "en": "El Shohada"
+            },
+            {
+                "ar": "سرس الليان",
+                "en": "Sers El Lyan"
             }
         ]
     },
@@ -640,6 +1040,22 @@
             {
                 "ar": "كفر البطيخ",
                 "en": "Kafr El Batikh"
+            },
+            {
+                "ar": "السرو",
+                "en": "El Sarw"
+            },
+            {
+                "ar": "الروضة",
+                "en": "El Rawda"
+            },
+            {
+                "ar": "عزبة البرج",
+                "en": "Ezbet El Borg"
+            },
+            {
+                "ar": "ميت أبو غالب",
+                "en": "Mit Abu Ghaleb"
             }
         ]
     },
@@ -672,6 +1088,18 @@
             {
                 "ar": "حي المناخ",
                 "en": "El Manakh"
+            },
+            {
+                "ar": "حي الزهور",
+                "en": "El Zohour"
+            },
+            {
+                "ar": "حي الجنوب",
+                "en": "El Ganoub"
+            },
+            {
+                "ar": "حي غرب",
+                "en": "Gharb"
             }
         ]
     },
@@ -736,6 +1164,10 @@
             {
                 "ar": "فيصل",
                 "en": "Faisal"
+            },
+            {
+                "ar": "العين السخنة",
+                "en": "Ain Sokhna"
             }
         ]
     },
@@ -808,6 +1240,10 @@
             {
                 "ar": "رأس سدر",
                 "en": "Ras Sedr"
+            },
+            {
+                "ar": "أبو زنيمة",
+                "en": "Abu Zenima"
             }
         ]
     },
@@ -840,6 +1276,10 @@
             {
                 "ar": "يوسف الصديق",
                 "en": "Youssef El Seddik"
+            },
+            {
+                "ar": "الفيوم الجديدة",
+                "en": "New Faiyum"
             }
         ]
     },
@@ -1036,6 +1476,22 @@
             {
                 "ar": "سوهاج الجديدة",
                 "en": "New Sohag"
+            },
+            {
+                "ar": "أخميم الجديدة",
+                "en": "New Akhmim"
+            },
+            {
+                "ar": "ساقلتة",
+                "en": "Saqultah"
+            },
+            {
+                "ar": "الكوثر",
+                "en": "El Kawthar"
+            },
+            {
+                "ar": "العسيرات",
+                "en": "El Usayrat"
             }
         ]
     },
@@ -1080,6 +1536,10 @@
             {
                 "ar": "قفط",
                 "en": "Qift"
+            },
+            {
+                "ar": "قنا الجديدة",
+                "en": "New Qena"
             }
         ]
     },
@@ -1116,6 +1576,14 @@
             {
                 "ar": "الزينية",
                 "en": "El Zeinya"
+            },
+            {
+                "ar": "الأقصر الجديدة",
+                "en": "New Luxor"
+            },
+            {
+                "ar": "طيبة الجديدة",
+                "en": "New Tiba"
             }
         ]
     },
@@ -1156,6 +1624,18 @@
             {
                 "ar": "البصيلية",
                 "en": "El Basiliya"
+            },
+            {
+                "ar": "أسوان الجديدة",
+                "en": "New Aswan"
+            },
+            {
+                "ar": "الرديسية",
+                "en": "El Radisiya"
+            },
+            {
+                "ar": "السباعية",
+                "en": "El Sibaiya"
             }
         ]
     },
@@ -1220,6 +1700,10 @@
             {
                 "ar": "بلاط",
                 "en": "Balat"
+            },
+            {
+                "ar": "موط",
+                "en": "Mut"
             }
         ]
     },
@@ -1260,6 +1744,14 @@
             {
                 "ar": "سيوة",
                 "en": "Siwa"
+            },
+            {
+                "ar": "مارينا",
+                "en": "Marina"
+            },
+            {
+                "ar": "الساحل الشمالي",
+                "en": "North Coast"
             }
         ]
     }

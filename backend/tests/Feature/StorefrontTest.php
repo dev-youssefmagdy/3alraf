@@ -200,3 +200,21 @@ test('all products page lists every sellable product, pages through AJAX for the
     $this->get('/sitemap.xml')->assertOk()->assertSee('/ar/products', false)->assertSee('/ar/category/devices', false)->assertSee('/ar/category/phones', false)
         ->assertDontSee('empty-cat', false)->assertDontSee('idle-brand', false);
 });
+
+test('address forms offer the governorate first, then its cities, and addresses show both', function () {
+    $cairo = City::create(['country_id' => $this->city->country_id, 'name' => ['ar' => 'المطرية', 'en' => 'El Matareya'], 'state' => ['ar' => 'القاهرة', 'en' => 'Cairo'], 'is_active' => true, 'sort_order' => 900]);
+    $delta = City::create(['country_id' => $this->city->country_id, 'name' => ['ar' => 'المطرية', 'en' => 'El Matareya'], 'state' => ['ar' => 'الدقهلية', 'en' => 'Dakahlia'], 'is_active' => true, 'sort_order' => 901]);
+    $c = Customer::where('email', 'customer@egy.test')->first();
+    $c->addresses()->create(['label' => 'T', 'name' => 'Ali', 'phone' => '01008489183', 'phone_country_code' => '+20', 'city_id' => $delta->id, 'address' => 'St 1']);
+
+    foreach (["{$this->s}/account", "{$this->s}/checkout"] as $url) {
+        if ($url === "{$this->s}/checkout") {
+            $this->withCredentials()->postJson("{$this->s}/cart/items", ['product_id' => $this->p1->id, 'variant_id' => 0, 'quantity' => 1])->assertOk();
+        }
+        $this->get($url)->assertOk()->assertSee('data-city-picker', false)->assertSee('data-state-select', false)
+            ->assertSee('<option value="القاهرة"', false)->assertSee('<option value="الدقهلية"', false)
+            ->assertSee('<option value="'.$cairo->id.'" data-state="القاهرة"', false)->assertSee('<option value="'.$delta->id.'" data-state="الدقهلية"', false)
+            ->assertSee('الدقهلية - المطرية - St 1');
+    }
+    expect($delta->label)->toBe('الدقهلية - المطرية')->and((new City(['name' => ['ar' => 'السويس'], 'state' => ['ar' => 'السويس']]))->label)->toBe('السويس');
+});

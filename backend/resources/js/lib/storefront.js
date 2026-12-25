@@ -222,6 +222,22 @@ function init() {
         $(document).on('keydown', (e) => { if (e.key === 'Escape' && $p.hasClass('grid')) close(); });
     });
 
+    /* ---------- address location: the governorate first, then its cities ---------- */
+    $('[data-city-picker]').each(function () {
+        const $state = $(this).find('[data-state-select]'), $city = $(this).find('[name=city_id]');
+        const all = $city.find('option[data-state]').toArray();   // kept in memory: a hidden <option> still shows on iOS
+        const fill = (cityId) => {
+            const st = $state.val();
+            $city.find('option[data-state]').remove();
+            $city.append(all.filter((o) => o.dataset.state === st)).val(cityId || '').prop('disabled', !st);
+        };
+        $state.on('change', () => { fill(); $city.trigger('change'); });
+        // set from code (address being edited, form cleared): its governorate is picked first
+        $city.on('sf:set', (e, id) => { const o = all.find((x) => x.value === String(id || '')); $state.val(o ? o.dataset.state : ''); fill(o && o.value); });
+        $city.closest('form').on('reset', () => setTimeout(() => { if (!$state.val()) fill(); }));
+        fill($city.val());
+    });
+
     /* ---------- catalog: AJAX filters + infinite scroll ---------- */
     $('[data-catalog]').each(function () {
         const $c = $(this), $form = $c.find('[data-filter-form]'), action = $c.data('action');
@@ -581,7 +597,7 @@ function init() {
             if (a) {
                 $af.attr('action', a.url).data('method', 'PUT');
                 $af.find('[name=label]').val(a.label || ''); $af.find('[name=name]').val(a.name); $af.find('[name=phone]').val(a.phone);
-                $af.find('[name=city_id]').val(String(a.city_id)); $af.find('[name=address]').val(a.address); $af.find('[name=is_default]').prop('checked', !!a.is_default);
+                $af.find('[name=city_id]').trigger('sf:set', [a.city_id]); $af.find('[name=address]').val(a.address); $af.find('[name=is_default]').prop('checked', !!a.is_default);
             } else { $af.attr('action', $af.data('store-url')).removeData('method'); }
             $modal.find('h3').text($modal.find('[data-title-add]').data('title-' + (a ? 'edit' : 'add')));
             lastFocus = document.activeElement;
