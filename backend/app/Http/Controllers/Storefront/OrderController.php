@@ -59,10 +59,18 @@ class OrderController extends Controller
         return $this->ok(null, $payment->redirectUrl, ['pay_url' => $payment->redirectUrl]);
     }
 
-    public function requestReturn(ReturnRequest $r, string $locale, string $token): JsonResponse
+    /**
+     * Customer return request. Closed unless config `checkout.customer_returns` is on: no return or exchange after delivery
+     * (page `returns-policy`); admins create exceptional returns from the order page.
+     */
+    public function requestReturn(string $locale, string $token): JsonResponse
     {
         $order = $this->order($token);
         abort_unless($order->customer_id && $order->customer_id === auth('web')->id(), 403);
+        if (! config('checkout.customer_returns')) {
+            throw ValidationException::withMessages(['order' => __('orders.customer_returns_closed')]);
+        }
+        $r = app(ReturnRequest::class);   // validated only here: while closed, every payload gets the one message
         $this->returns->request($order, ReturnRequestData::fromArray(['items' => $r->input('items'), 'reason' => $r->input('reason'), 'restock' => true]));
 
         return $this->ok(__('orders.return_requested'));

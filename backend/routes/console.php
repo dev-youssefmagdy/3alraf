@@ -31,6 +31,8 @@ Schedule::command('marketing:prune-requests')->dailyAt('03:15')->onOneServer();
 Schedule::command('marketing:expire-suggestions')->dailyAt('03:25')->onOneServer();
 Schedule::command('marketing:recover-stuck-suggestions')->everyFiveMinutes()->withoutOverlapping()->onOneServer();
 Schedule::command('marketing:prune-suggestion-images')->dailyAt('03:35')->onOneServer();
+// Seasonal themes with dates go live and back to the default colours by themselves.
+Schedule::command('marketing:switch-theme')->everyFiveMinutes()->withoutOverlapping()->onOneServer();
 
 // WhatsApp chat retention (config whatsapp_chat.retention_days, 0 = keep forever).
 Schedule::command('whatsapp:chat-prune')->dailyAt('04:20')->withoutOverlapping()->onOneServer();
@@ -51,3 +53,6 @@ Schedule::command('social:prune-media')->dailyAt('05:25')->withoutOverlapping()-
 
 // Push notifications: announce flash sales / bundles / products that went live (once each; Admin → Push notifications switches them off).
 Schedule::command('push:auto')->everyTenMinutes()->withoutOverlapping()->onOneServer();
+
+// Social: scheduled posts go out at their time (kept in `social_posts`, not in a delayed queue job). Last in this file: a video post can take minutes.
+Schedule::command('social:publish-due')->everyFiveMinutes()->withoutOverlapping(30)->onOneServer();

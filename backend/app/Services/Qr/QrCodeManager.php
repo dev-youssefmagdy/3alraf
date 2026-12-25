@@ -5,8 +5,10 @@ namespace App\Services\Qr;
 use App\Enums\AffiliateStatus;
 use App\Jobs\SyncQrCodesJob;
 use App\Models\Affiliate;
+use App\Models\BlogPost;
 use App\Models\Bundle;
 use App\Models\Category;
+use App\Models\CustomPage;
 use App\Models\Product;
 use App\Models\ProductVariant;
 use App\Models\QrCode;
@@ -146,6 +148,19 @@ class QrCodeManager
     public function deleteForCategory(Category $category): void
     {
         $this->codes->query()->where('owner_type', Category::class)->where('owner_id', $category->id)->get()->each(fn ($q) => $this->remove($q));
+    }
+
+    // ------------------------------------------------------------------ other pages
+
+    /**
+     * PNG of the code that opens a blog post or a custom page (offers), in the style of the stored codes. Made when asked for, not
+     * stored. Any other address (the home page): `php artisan qr:url`.
+     */
+    public function pagePng(BlogPost|CustomPage $page): string
+    {
+        return $this->png->png($page instanceof BlogPost
+            ? url('/'.setting('default_locale', config('app.locale')).'/blog/'.$page->slug)
+            : url('/'.$page->slug));
     }
 
     // ------------------------------------------------------------------ manual regenerate

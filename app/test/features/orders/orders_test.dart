@@ -21,7 +21,10 @@ void main() {
     );
     expect(o.total, '340.00');
     expect(o.statusValue, 'delivered');
-    expect(o.canReturn, isTrue);
+    expect(
+      o.canReturn,
+      isFalse,
+    ); // customer returns are closed (no returns after delivery)
     expect(o.canCancel, isFalse);
     expect(o.canUploadProof, isTrue);
     expect(o.items.single.returnable, 2); // 3 bought, 1 returned

@@ -28,9 +28,16 @@ class ApiOrderService
         return Order::with(['items', 'histories', 'city', 'paymentMethod', 'prepayMethod', 'shippingCompany', 'returns'])->where('public_token', $token)->firstOrFail();
     }
 
+    /**
+     * Customer return request. Closed unless config `checkout.customer_returns` is on: no return or exchange once an order is
+     * delivered (page `returns-policy`); exceptional returns are created by an admin from the order page. Older app builds get a clear message.
+     */
     public function requestReturn(Order $order, ?Customer $c, array $input): OrderReturn
     {
         abort_unless($c && $order->customer_id === $c->id, 403);
+        if (! config('checkout.customer_returns')) {
+            throw ValidationException::withMessages(['order' => __('orders.customer_returns_closed')]);
+        }
 
         return $this->returns->request($order, ReturnRequestData::fromArray(['items' => $input['items'], 'reason' => $input['reason'] ?? null, 'restock' => true]));
     }

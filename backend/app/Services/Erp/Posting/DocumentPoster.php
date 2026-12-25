@@ -15,6 +15,7 @@ use App\Models\PurchaseOrder;
 use App\Models\StockAdjustment;
 use App\Models\StockTransfer;
 use App\Services\Erp\Accounting\JournalService;
+use Illuminate\Support\Facades\DB;
 
 /**
  * Re-runs the posters of ONE business document from its current state (idempotent: existing live keys are reused).
@@ -54,6 +55,7 @@ class DocumentPoster
                 $this->sales->confirmed($o, $o->status === OrderStatus::RETURNED);
                 $this->sales->shipped($o);
                 $this->sales->syncCommission($o, 'resync');
+                $this->sales->syncShippingCost($o, 'resync');
                 $this->payments->sync($o);
                 if ($o->carrier_settled_at) {
                     $this->payments->carrierSettled($o);
@@ -129,8 +131,8 @@ class DocumentPoster
         $key = (string) $e->idempotency_key;
         $base = preg_replace('/:v\d+$/', '', $key);
 
-        return \Illuminate\Support\Facades\DB::transaction(function () use ($e, $userId, $reason, $base) {
-            $family = $e->source_type === 'order' && preg_match('/^order:\d+:(confirm|ship|cogs-trueup|commission:)/', $base);
+        return DB::transaction(function () use ($e, $userId, $reason, $base) {
+            $family = $e->source_type === 'order' && preg_match('/^order:\d+:(confirm|ship|cogs-trueup|commission:)/', $base); // "ship" also matches shipping-cost:
             if ($family) {
                 $id = $e->source_id;
                 foreach (JournalEntry::where('source_type', 'order')->where('source_id', $id)->where('status', 'posted')->where('type', 'auto')

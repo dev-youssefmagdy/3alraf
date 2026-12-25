@@ -134,6 +134,16 @@ it('runs purchase, transfer and adjustment flows through the admin', function ()
     $this->getJson("{$this->t}/stock/movements/datatable?draw=1&start=0&length=50&type=purchase_in")->assertOk()->assertJsonPath('recordsFiltered', 2);
 });
 
+it('shows on a city price row what the customer pays, what the carrier takes and what the store absorbs', function () {
+    $co = ShippingCompany::create(['name' => ['ar' => 'بوسطة'], 'is_active' => true]);
+    $co->rates()->create(['city_id' => City::first()->id, 'price' => 30, 'cost' => 45.5, 'supports_cod' => true]);
+    actAsEgy();
+
+    $this->get("{$this->t}/shipping-companies/{$co->id}/edit")->assertOk()
+        ->assertSee(__('ops.shipping_customer_pays'))->assertSee(__('ops.shipping_carrier_takes'))
+        ->assertSee('data-rate-absorbed>15.50<', false);             // 45.50 - 30
+});
+
 it('manages cities, branches, suppliers, shipping prices, expenses and banners', function () {
     actAsEgy();
     $this->postJson("{$this->t}/cities/validate", [])->assertJsonValidationErrors(['name.ar']);

@@ -73,9 +73,13 @@ class OrderController extends ApiController
         return $this->respond(new OrderDetailResource($o), null, ['paid' => $o->payment_status->value === 'paid', 'authoritative' => false]);
     }
 
-    public function requestReturn(ReturnRequest $r, string $token): JsonResponse
+    /** Closed unless config `checkout.customer_returns` is on: 422 `orders.customer_returns_closed` (no returns after delivery). */
+    public function requestReturn(Request $r, string $token): JsonResponse
     {
-        $ret = $this->orders->requestReturn($this->orders->byToken($token), $r->user(), $r->validated());
+        $order = $this->orders->byToken($token);
+        // validated only while open: a closed store answers every payload with the one message
+        $input = config('checkout.customer_returns') ? app(ReturnRequest::class)->validated() : [];
+        $ret = $this->orders->requestReturn($order, $r->user(), $input);
 
         return $this->respond(new ReturnResource($ret), __('orders.return_requested'), status: 201);
     }

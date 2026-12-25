@@ -4,6 +4,7 @@ namespace App\Http\Resources\Api;
 
 use App\Models\Setting;
 use App\Services\GiftFinder\GiftFinderSettings;
+use App\Services\Orders\OrderQuoteService;
 use App\Services\SeoSettingsService;
 use App\Services\Storefront\StorefrontData;
 use Illuminate\Http\Request;
@@ -25,6 +26,7 @@ class StoreResource extends JsonResource
             'currency' => ['code' => setting('currency_code'), 'symbol' => setting('currency_symbol')], 'timezone' => setting('timezone'),
             'default_locale' => setting('default_locale'), 'locales' => collect((array) setting('locales', []))->map(fn ($l) => ['code' => $l, 'rtl' => locale_is_rtl($l)])->values(),
             'cod_collect_shipping_upfront' => (bool) setting('cod_collect_shipping_upfront', config('payments.cod_upfront_default', true)),
+            'min_order_amount' => app(OrderQuoteService::class)->minimum(), // goods subtotal before coupon, without shipping; "0.00" = none
             'prices_include_tax' => (bool) ($settings['prices_include_tax'] ?? false),
             'logo_url' => $logo,
             'favicon_url' => asset('logo-192.png'),

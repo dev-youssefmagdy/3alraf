@@ -4,7 +4,9 @@ use App\Enums\AffiliateStatus;
 use App\Models\Admin;
 use App\Models\Affiliate;
 use App\Models\Attribute;
+use App\Models\BlogPost;
 use App\Models\Category;
+use App\Models\CustomPage;
 use App\Models\Product;
 use App\Models\ProductVariant;
 use App\Models\QrCode;
@@ -260,4 +262,22 @@ it('gives an active category a QR code that opens its page, follows a slug chang
     $cat->update(['is_active' => true]);
     $this->artisan('qr:rebuild')->assertSuccessful();
     expect(QrCode::where('owner_type', Category::class)->where('owner_id', $cat->id)->exists())->toBeTrue();
+});
+
+it('makes the code of a blog post and of a custom page, and qr:url writes the code of any address to a file without storing it', function () {
+    $svc = app(QrCodeService::class);
+    $m = app(QrCodeManager::class);
+    $post = BlogPost::create(['slug' => 'gift-ideas', 'title' => ['ar' => 'أفكار هدايا'], 'is_active' => true]);
+    $page = CustomPage::create(['slug' => 'eid-gifts', 'title' => ['ar' => 'هدايا العيد'], 'is_active' => true]);
+
+    expect($m->pagePng($post))->toBe($svc->png(($this->url)('/ar/blog/gift-ideas')))
+        ->and($m->pagePng($page))->toBe($svc->png(($this->url)('/eid-gifts')))
+        ->and($m->pagePng($page))->not->toBe($m->pagePng($post));
+
+    $out = sys_get_temp_dir().'/qr-'.uniqid().'/home.png';
+    $this->artisan('qr:url', ['url' => 'https://3alraf.com/', '--out' => $out])->expectsOutputToContain($out)->assertSuccessful();
+    expect(file_get_contents($out))->toBe($svc->png('https://3alraf.com/'));
+
+    $this->artisan('qr:url', ['url' => '3alraf.com/offers', '--out' => $out.'.bad'])->assertFailed();
+    expect(file_exists($out.'.bad'))->toBeFalse()->and(QrCode::count())->toBe(0);
 });

@@ -6,13 +6,17 @@ use App\DTOs\Orders\CalculatorInput;
 use App\DTOs\Orders\CheckoutData;
 use App\DTOs\Orders\CodFeeConfig;
 use App\DTOs\Orders\OrderTotals;
-use App\Enums\PaymentMethodType;
 use App\Enums\AffiliateStatus;
+use App\Enums\PaymentMethodType;
 use App\Models\Affiliate;
+use App\Models\DiscountCode;
 use App\Models\PackagingOption;
 use App\Models\PaymentMethod;
-use App\Services\Affiliates\AffiliateCommissionService;
+use App\Models\Setting;
 use App\Models\ShippingRate;
+use App\Services\Affiliates\AffiliateCommissionService;
+use App\Support\Money;
+use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 
 /**
@@ -25,7 +29,7 @@ class OrderQuoteService
 
     /**
      * @param  array<int,array{product_id:int,variant_id:int,qty:int,bundle_id?:int}>  $cartLines
-     * @return array{affiliate:?Affiliate,affiliate_percent:string,lines:array,totals:OrderTotals,discount:?\App\Models\DiscountCode,rate:?ShippingRate,method:?PaymentMethod,prepay:?PaymentMethod,cod_fee_label:array}
+     * @return array{affiliate:?Affiliate,affiliate_percent:string,lines:array,totals:OrderTotals,discount:?DiscountCode,rate:?ShippingRate,method:?PaymentMethod,prepay:?PaymentMethod,cod_fee_label:array}
      */
     public function quote(array $cartLines, CheckoutData $d, bool $lock = false): array
     {
@@ -42,7 +46,7 @@ class OrderQuoteService
                 if (! $bundle || ! $components) {
                     throw ValidationException::withMessages(['cart' => __('orders.item_unavailable')]);
                 }
-                foreach ($this->bundles->expand($bundle, $components, (int) $c['qty'], (string) \Illuminate\Support\Str::uuid()) as $l) {
+                foreach ($this->bundles->expand($bundle, $components, (int) $c['qty'], (string) Str::uuid()) as $l) {
                     $lines[] = ['key' => count($lines)] + $l;
                 }
 
@@ -110,7 +114,7 @@ class OrderQuoteService
         $affiliate = $d->affiliateId ? Affiliate::where('status', AffiliateStatus::APPROVED->value)->find($d->affiliateId) : null;
         $affiliatePercent = $affiliate ? $this->affiliates->percentFor($affiliate) : '0';
 
-        $settings = \App\Models\Setting::map();
+        $settings = Setting::map();
         $totals = $this->calculator->calculate(new CalculatorInput(
             lines: array_map(fn ($l) => ['key' => $l['key'], 'unit_price' => $l['unit_price'], 'unit_cost' => $l['unit_cost'], 'qty' => $l['qty'], 'eligible' => $l['eligible']], $lines),
             discount: $rule,
@@ -137,6 +141,26 @@ class OrderQuoteService
     {
         if ($quote['method']?->type === PaymentMethodType::COD && bccomp($quote['totals']->prepaidShipping, '0', 2) > 0 && ! $quote['prepay']) {
             throw ValidationException::withMessages(['prepay_method_id' => __('orders.prepay_required')]);
+        }
+    }
+
+    /** Minimum goods subtotal for a customer order (Settings → General `min_order_amount`, default config checkout.min_order_default); 0 = none. */
+    public function minimum(): string
+    {
+        return Money::max('0', (string) (setting('min_order_amount') ?? config('checkout.min_order_default', 300)));
+    }
+
+    /** What is still missing to reach the minimum. Measured on the goods subtotal BEFORE the coupon and without shipping, so a coupon never blocks an order. */
+    public function minimumShortfall(string $subtotal): string
+    {
+        return Money::max('0', Money::sub($this->minimum(), $subtotal));
+    }
+
+    /** Strict checkout only (web + API); live quotes stay lenient and the POS skips it. */
+    public function assertMinimum(array $quote): void
+    {
+        if (Money::cmp($short = $this->minimumShortfall($quote['totals']->subtotal), '0') > 0) {
+            throw ValidationException::withMessages(['cart' => __('orders.min_order_required', ['min' => Money::format($this->minimum()), 'more' => Money::format($short)])]);
         }
     }
 }

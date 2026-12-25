@@ -15,3 +15,6 @@
      from that moment (no job needed).
 5. Rollback deletes the post only while it is still a draft; a published / scheduled post must be unpublished in Blog first.
 The storefront blog page now renders bodies with `RichText::render` (internal links keep their `href`; other markup as before).
+Cover image and meta title: set in the blog form (admin and marketer panel). The cover (`blog_posts.cover_image`, best 1200 × 630, stored by
+`ImageUploadService` in `catalog/blog/`) shows on the post card, above the post and as its `og:image`; the meta title is the `seo_metas` row of
+the post. A save that carries neither (applying a suggestion, publish, schedule) keeps both.

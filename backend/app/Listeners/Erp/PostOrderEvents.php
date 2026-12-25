@@ -3,6 +3,8 @@
 namespace App\Listeners\Erp;
 
 use App\Enums\OrderStatus;
+use App\Events\Erp\CarrierSettled;
+use App\Events\Erp\OrderShippingCostChanged;
 use App\Events\OrderPaymentUpdated;
 use App\Events\OrderReturnUpdated;
 use App\Events\OrderStatusChanged;
@@ -20,10 +22,11 @@ class PostOrderEvents
     public function subscribe($events): array
     {
         return [
-            \App\Events\OrderStatusChanged::class => 'onStatusChanged',
-            \App\Events\Erp\CarrierSettled::class => 'onCarrierSettled',
-            \App\Events\OrderPaymentUpdated::class => 'onPaymentUpdated',
-            \App\Events\OrderReturnUpdated::class => 'onReturnUpdated',
+            OrderStatusChanged::class => 'onStatusChanged',
+            CarrierSettled::class => 'onCarrierSettled',
+            OrderShippingCostChanged::class => 'onShippingCostChanged',
+            OrderPaymentUpdated::class => 'onPaymentUpdated',
+            OrderReturnUpdated::class => 'onReturnUpdated',
         ];
     }
 
@@ -46,10 +49,16 @@ class PostOrderEvents
         });
     }
 
-    public function onCarrierSettled(\App\Events\Erp\CarrierSettled $e): void
+    public function onCarrierSettled(CarrierSettled $e): void
     {
         $o = $e->order;
         $this->guard->run('order', $o->id, 'carrier.settled', fn () => $this->payments->carrierSettled($o, $e->into));
+    }
+
+    public function onShippingCostChanged(OrderShippingCostChanged $e): void
+    {
+        $o = $e->order;
+        $this->guard->run('order', $o->id, 'shipping-cost', fn () => $this->sales->syncShippingCost($o, 'edit')); // no-op until the sale is recognised
     }
 
     public function onPaymentUpdated(OrderPaymentUpdated $e): void

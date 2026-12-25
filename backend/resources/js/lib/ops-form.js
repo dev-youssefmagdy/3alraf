@@ -23,6 +23,14 @@ $(document).on('change', '[data-item-select]', function () {
     if ($c.length && !$c.val() && cost !== undefined) $c.val(cost);
 });
 
+// shipping company rate rows: what the store absorbs per order = carrier cost above the customer price (an empty cost means "same as the price")
+$(document).on('input', '[data-rate-price], [data-rate-cost]', function () {
+    const $row = $(this).closest('[data-repeater-item]');
+    const price = parseFloat($row.find('[data-rate-price]').val()) || 0;
+    const cost = $row.find('[data-rate-cost]').val();
+    $row.find('[data-rate-absorbed]').text(Math.max(0, (cost === '' ? price : parseFloat(cost) || 0) - price).toFixed(2));
+});
+
 // POST action buttons (receive / send / cancel): <button data-post-action="url" data-confirm="msg">
 $(document).on('click', '[data-post-action]', function () {
     const $b = $(this);

@@ -3,19 +3,24 @@
     $ld = ['@context' => 'https://schema.org', '@type' => 'BlogPosting', 'headline' => \Illuminate\Support\Str::limit($post->title, 110, ''), 'description' => $postDesc, 'mainEntityOfPage' => url()->current(),
         'datePublished' => ($post->published_at ?? $post->created_at)?->toIso8601String(), 'dateModified' => $post->updated_at?->toIso8601String(), 'inLanguage' => app()->getLocale(),
         'author' => ['@type' => 'Organization', 'name' => setting('name')], 'publisher' => ['@type' => 'Organization', 'name' => setting('name'), 'logo' => ['@type' => 'ImageObject', 'url' => asset('logo-512.png')]],
-        'image' => [asset('logo-512.png')]];
+        'image' => [$post->cover_url ?: asset('logo-512.png')]];
     $bc = [[__('store.breadcrumb_home'), route('storefront.home')], [__('growth.blog'), route('storefront.blog.index')], [$post->title, url()->current()]];
 @endphp
-<x-layouts.storefront :title="$post->title" :description="$postDesc" :jsonld="$ld" :breadcrumbs="$bc" type="article">
-    {{-- Blog post (design 28:10973 / 28:11184): breadcrumbs → pop cover band → H1, date → rich text → back to blog + share → more posts (Swiper "posts"). Centred 760 column. --}}
+<x-layouts.storefront :title="$post->title" :description="$postDesc" :image="$post->cover_url" :preload-image="$post->cover_url" :jsonld="$ld" :breadcrumbs="$bc" type="article">
+    {{-- Blog post (design 28:10973 / 28:11184): breadcrumbs → cover image (the pop cover band without one) → H1, date → rich text → back to blog + share → more posts (Swiper "posts"). Centred 760 column. --}}
     @php($date = $post->published_at ?? $post->created_at)
     <article class="mx-auto max-w-[760px]">
         <x-breadcrumbs :items="$bc" class="lg:[&_ol]:mx-auto" />
-        <div class="relative isolate grid h-[180px] place-items-center overflow-hidden rounded-3xl bg-pop-600 text-sun-400 lg:h-[300px] lg:rounded-[32px]" aria-hidden="true">
-            <span class="absolute -start-10 -top-10 -z-10 size-36 rounded-full bg-pop-500 lg:size-56"></span>
-            <span class="absolute -bottom-8 end-8 -z-10 size-20 rounded-full bg-brand-800/40 lg:size-32"></span>
-            <svg class="size-16 lg:size-24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24"><path d="M20 12v9H4v-9M2 7h20v5H2zM12 21V7M12 7H7.5a2.5 2.5 0 1 1 0-5C11 2 12 7 12 7zM12 7h4.5a2.5 2.5 0 1 0 0-5C13 2 12 7 12 7z"/></svg>
-        </div>
+        @if ($post->cover_url)
+            {{-- 1200 × 630 (the share-image ratio) shows whole; another shape is cropped to it --}}
+            <img src="{{ $post->cover_url }}" alt="" fetchpriority="high" class="aspect-[1200/630] w-full rounded-3xl object-cover lg:rounded-[32px]" data-blog-cover>
+        @else
+            <div class="relative isolate grid h-[180px] place-items-center overflow-hidden rounded-3xl bg-pop-600 text-sun-400 lg:h-[300px] lg:rounded-[32px]" aria-hidden="true">
+                <span class="absolute -start-10 -top-10 -z-10 size-36 rounded-full bg-pop-500 lg:size-56"></span>
+                <span class="absolute -bottom-8 end-8 -z-10 size-20 rounded-full bg-brand-800/40 lg:size-32"></span>
+                <svg class="size-16 lg:size-24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24"><path d="M20 12v9H4v-9M2 7h20v5H2zM12 21V7M12 7H7.5a2.5 2.5 0 1 1 0-5C11 2 12 7 12 7zM12 7h4.5a2.5 2.5 0 1 0 0-5C13 2 12 7 12 7z"/></svg>
+            </div>
+        @endif
         <h1 class="mt-5 font-display text-[28px]/9 font-extrabold text-slate-950 [overflow-wrap:anywhere] lg:mt-6 lg:text-[44px]/[52px]">{{ $post->title }}</h1>
         @if ($date)
             <p class="mt-3 flex items-center gap-1.5 text-sm text-slate-600">

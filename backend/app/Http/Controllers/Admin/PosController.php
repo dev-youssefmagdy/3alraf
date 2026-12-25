@@ -145,7 +145,7 @@ class PosController extends Controller implements HasMiddleware
         if ($r->boolean('paid_at_counter') && (PaymentMethod::find((int) $r->input('payment_method_id'))?->type !== PaymentMethodType::COD || $r->filled('prepay_method_id'))) {
             throw ValidationException::withMessages(['payment_method_id' => __('erp_acc.counter_sale_cod_only')]);
         }
-        $res = $this->placement->place($this->data($r), $this->lines($r));
+        $res = $this->placement->place($this->data($r), $this->lines($r), enforceMinimum: false); // POS has no minimum order
         if ($r->boolean('paid_at_counter')) { // walk-in sale paid in cash at the register: completed at once, cash into POS cash (ERP-014)
             app(CounterSaleService::class)->complete($res['order']);
         }

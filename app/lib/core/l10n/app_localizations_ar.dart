@@ -721,6 +721,11 @@ class AppLocalizationsAr extends AppLocalizations {
   String get cartUnavailableNotice => 'أزل المنتجات غير المتوفرة للمتابعة';
 
   @override
+  String cartMinOrderNotice(String amount) {
+    return 'ضيف منتجات بـ $amount كمان عشان توصل للحد الأدنى للطلب';
+  }
+
+  @override
   String cartComponent(String name, int count) {
     return '$name × $count';
   }

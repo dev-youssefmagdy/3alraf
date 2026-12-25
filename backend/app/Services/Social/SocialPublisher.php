@@ -2,8 +2,13 @@
 
 namespace App\Services\Social;
 
+use App\Models\Category;
+use App\Models\Product;
 use App\Models\SocialAccount;
 use App\Models\SocialPost;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
+use Throwable;
 
 /**
  * Publishes one approved social_content payload to its platform and returns [external id, permalink|null].
@@ -12,7 +17,62 @@ use App\Models\SocialPost;
  */
 class SocialPublisher
 {
+    /** Tries of one scheduled post (social:publish-due) before it is marked failed. */
+    public const MAX_ATTEMPTS = 3;
+
     public function __construct(private SocialConnections $c) {}
+
+    /**
+     * Sends one post and records the result; false = nothing was sent (already sent / being sent, or it waits for its page to go live).
+     * The claim (queued | failed → publishing in one UPDATE) is what keeps a post from ever going out twice, whoever calls this: the queue
+     * job, the Retry button or social:publish-due. $scheduled (publish-due only): a clear refusal by the platform (SocialException: nothing
+     * was posted) puts the post back in the queue until MAX_ATTEMPTS; a dropped connection or a server error (HTTP 5xx) may be a call that
+     * did post, so it is recorded as failed and a person checks the platform before pressing Retry.
+     */
+    public function attempt(int $postId, bool $scheduled = false): bool
+    {
+        $post = SocialPost::query()->with('suggestion')->find($postId);
+        if (! $post || ! in_array($post->status, ['queued', 'failed'], true)) {
+            return false;
+        }
+        if ($reason = $this->blocked($post)) {
+            // it waits as a scheduled post, a failed one sent again with Retry too: social:publish-due sends it once the page is live
+            DB::table('social_posts')->where('id', $postId)->whereIn('status', ['queued', 'failed'])
+                ->update(['status' => 'queued', 'error' => $reason, 'scheduled_at' => $post->scheduled_at ?? now()]);
+
+            return false;
+        }
+        $claimed = DB::table('social_posts')->where('id', $postId)->whereIn('status', ['queued', 'failed'])
+            ->when($scheduled, fn ($q) => $q->where('scheduled_at', '<=', now()))   // moved to a later time since this run listed it (re-import): not yet
+            ->update(['status' => 'publishing', 'attempts' => DB::raw('attempts + 1'), 'error' => null, 'updated_at' => now()]);
+        if (! $claimed) {
+            return false;
+        }
+        $post->refresh();
+        try {
+            [$id, $url] = $this->publish($post);
+            $post->update(['status' => 'published', 'external_id' => $id, 'permalink' => $url, 'published_at' => now()]);
+        } catch (Throwable $e) {
+            Log::warning('social publish failed', ['post' => $post->id, 'platform' => $post->platform, 'attempt' => $post->attempts, 'error' => $e->getMessage()]);
+            $again = $scheduled && $e instanceof SocialException && $e->getCode() < 500 && $post->attempts < self::MAX_ATTEMPTS;
+            $post->update(['status' => $again ? 'queued' : 'failed', 'error' => mb_substr($e->getMessage(), 0, 2000)]);
+        }
+
+        return true;
+    }
+
+    /** Why the post must wait, or null: the product / category it shows has no live storefront page yet (its link and QR would open a 404). */
+    public function blocked(SocialPost $post): ?string
+    {
+        $s = $post->suggestion;
+        $live = match ($s?->target_entity_type) {
+            'product' => Product::query()->whereKey($s->target_entity_id)->where('is_active', true)->whereNotNull('price')->exists(),
+            'category' => Category::query()->whereKey($s->target_entity_id)->where('is_active', true)->exists(),
+            default => true,
+        };
+
+        return $live ? null : __('marketing.social.errors.'.$s->target_entity_type.'_inactive');
+    }
 
     /** @return array{0:string,1:?string} */
     public function publish(SocialPost $post): array
@@ -134,7 +194,11 @@ class SocialPublisher
         }
         $publishId = (string) $data['publish_id'];
         for ($i = 0; $i < config('social.poll_max'); $i++) {
-            $s = $this->c->tiktok('v2/post/publish/status/fetch/', ['publish_id' => $publishId], $acc);
+            try {
+                $s = $this->c->tiktok('v2/post/publish/status/fetch/', ['publish_id' => $publishId], $acc);
+            } catch (Throwable) {
+                $s = [];   // TikTok already accepted the post: a status check that fails is not a failed post (sending again would post twice)
+            }
             if (($s['status'] ?? '') === 'FAILED') {
                 throw new SocialException('TikTok: '.($s['fail_reason'] ?? 'failed'));
             }
@@ -149,11 +213,12 @@ class SocialPublisher
         return [$publishId, null];   // still processing on TikTok's side: accepted, the post appears when TikTok finishes
     }
 
+    /** The permalink lookup runs after the post is live: no error in it may turn a published post into a failed one (a retry would post twice). */
     private function quiet(callable $fn): ?string
     {
         try {
             return $fn();
-        } catch (SocialException) {
+        } catch (Throwable) {
             return null;
         }
     }

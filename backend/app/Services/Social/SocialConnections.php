@@ -167,14 +167,14 @@ class SocialConnections
             'token_expires_at' => now()->addSeconds((int) ($t['expires_in'] ?? 86400))])->save();
     }
 
-    /** JSON body or a SocialException carrying the platform's own error text (tokens are never part of it). */
+    /** JSON body or a SocialException carrying the platform's own error text (tokens are never part of it) and the HTTP status as its code. */
     private function json(Response $r, string $who): array
     {
         $j = (array) $r->json();
         if ($r->failed() || isset($j['error']['message']) && $who === 'Meta') {
             $msg = $j['error']['message'] ?? $j['error_description'] ?? $j['error']['code'] ?? ('HTTP '.$r->status());
             $code = is_string($j['error']['code'] ?? null) && $j['error']['code'] !== $msg ? ' ['.$j['error']['code'].']' : '';
-            throw new SocialException($who.$code.': '.(is_string($msg) ? $msg : json_encode($msg)));
+            throw new SocialException($who.$code.': '.(is_string($msg) ? $msg : json_encode($msg)), $r->status());
         }
 
         return $j;

@@ -207,6 +207,7 @@ return [
         'packaging' => 'تغليف خاص',
         'shipping_collected' => 'الشحن المحصل',
         'shipping_paid' => 'الشحن المدفوع للناقلين',
+        'shipping_absorbed' => 'منها شحن متحمَّل من المتجر (لم يدفعه العميل)',
         'payment_fees' => 'رسوم الدفع (على التاجر)',
         'affiliate_commission' => 'عمولة المسوقين',
         'order_profit' => 'ربح الطلبات المسلمة',

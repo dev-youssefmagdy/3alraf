@@ -12,6 +12,7 @@
             <h3 class="text-sm font-semibold text-panel-text">{{ __('ops.rates') }}</h3>
             <button type="button" data-repeater-add class="btn-sm btn-secondary">+ {{ __('ops.add_rate') }}</button>
         </div>
+        <p class="field-help">{{ __('ops.rates_help') }}</p>
         <div data-repeater-list class="space-y-2">
             @foreach ($rows as $k => $r)
                 @include('admin.shipping-companies._rate-row', ['i' => $k, 'r' => $r, 'cities' => $cities])

@@ -8,6 +8,7 @@ use App\Models\Setting;
 use App\Services\Affiliates\AffiliateBonusService;
 use App\Services\GiftFinder\GiftFinderSettings;
 use App\Services\Orders\CustomerCancellationService;
+use App\Services\Orders\OrderQuoteService;
 use Illuminate\Support\Facades\DB;
 
 /** Settings → General: writes the shop profile keys of `settings` and the Gift Finder / customer-cancel switches (switch changes are audited). */
@@ -22,6 +23,7 @@ class GeneralSettingsService
             'name' => setting('name'), 'country' => setting('country'), 'currency_code' => setting('currency_code'), 'currency_symbol' => setting('currency_symbol'),
             'default_locale' => setting('default_locale'), 'locales' => (array) setting('locales', []), 'timezone' => setting('timezone'),
             'gift_finder_enabled' => $this->giftFinder->enabled(), 'customer_cancel_enabled' => $this->cancel->enabled(),
+            'min_order_amount' => app(OrderQuoteService::class)->minimum(),
         ] + $this->bonus->settings(); // affiliate_bonus_enabled|threshold|amount + affiliate_bonus_started_at (read-only)
     }
 

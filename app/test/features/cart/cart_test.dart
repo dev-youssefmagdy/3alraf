@@ -214,5 +214,15 @@ void main() {
     expect(cart.count, 4);
     expect(cart.totals.total, '0.00');
     expect(cart.items.first.available, isTrue);
+    expect(cart.belowMinOrder, isFalse); // older servers send no min_order
+  });
+
+  test('checkout is closed while the cart is below the minimum order', () {
+    Cart cart(String remaining) => Cart.fromJson({
+      'min_order': {'amount': '300.00', 'remaining': remaining},
+    });
+    expect(cart('100.00').belowMinOrder, isTrue);
+    expect(cart('100.00').withItems(const []).belowMinOrder, isTrue);
+    expect(cart('0.00').belowMinOrder, isFalse);
   });
 }

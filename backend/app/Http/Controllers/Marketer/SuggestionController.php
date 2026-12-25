@@ -253,6 +253,16 @@ class SuggestionController extends Controller
         return $this->ok(__('marketing.suggestions.done.theme'));
     }
 
+    /** The dates between which the scheduler keeps this version on the storefront (both empty = switched by hand only). */
+    public function themeWindow(SuggestionActionRequest $r, int $id): JsonResponse
+    {
+        MarketingTheme::query()->findOrFail($id);
+        $at = fn (string $key) => $r->filled($key) ? CarbonImmutable::parse((string) $r->input($key))->format('Y-m-d H:i:s') : null;
+        $this->themes->setWindow($id, $at('starts_at'), $at('ends_at'));
+
+        return $this->ok(__('marketing.suggestions.done.theme'));
+    }
+
     public function themeRevert(): JsonResponse
     {
         $this->themes->revert(auth('marketer')->id());

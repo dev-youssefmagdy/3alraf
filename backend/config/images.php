@@ -38,5 +38,6 @@ return [
         'categories' => 'category',
         'banners' => 'banner',
         'brands' => 'logo',
+        'blog' => 'editorial',
     ],
 ];

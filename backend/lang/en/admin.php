@@ -117,7 +117,9 @@ return [
     'nothing_new' => 'No new combinations.',
     'attribute_types' => ['select' => 'Select', 'color' => 'Color', 'text' => 'Text'],
     'product_types' => ['simple' => 'Simple', 'variable' => 'Variable'],
+    'min_order_amount_hint' => 'Products value before the coupon and without shipping. Orders below it are refused on the website and the app (the POS is exempt). Enter 0 for no minimum.',
     'fields' => [
+        'min_order_amount' => 'Minimum order amount',
         'affiliate_bonus_enabled' => 'Affiliate sales bonus enabled', 'affiliate_bonus_threshold' => 'Bonus every (sales amount)', 'affiliate_bonus_amount' => 'Bonus amount', 'affiliate_bonus_started_at' => 'Bonus start date',
         'code' => 'Code', 'name' => 'Name', 'native_name' => 'Native name', 'direction' => 'Direction', 'sort_order' => 'Sort order',
         'is_active' => 'Active', 'is_default' => 'Default language', 'slug' => 'Slug', 'country' => 'Country (ISO-2)',
@@ -224,6 +226,9 @@ return [
                 'tiktok_privacy' => 'Privacy ":level" is not allowed for this account right now (allowed: :options). Until TikTok approves the app only "Only me" works, and the account must be private.',
                 'processing_timeout' => 'the video is still processing; retry in a few minutes.',
                 'not_failed' => 'Only failed posts can be retried.',
+                'product_inactive' => 'The product of this post is not active, so its page does not open. The post is published automatically once the product is active.',
+                'category_inactive' => 'The category of this post is not active, so its page does not open. The post is published automatically once the category is active.',
+                'interrupted' => 'Publishing was interrupted before it finished. Check the platform first, the post may already be there, then retry if it is not.',
             ],
             'guides' => [
                 'facebook' => [
@@ -605,6 +610,8 @@ return [
                 'versions' => 'Theme versions', 'active' => 'Active theme', 'none' => 'Default colours (no seasonal theme)', 'contrast' => 'Contrast check (WCAG)',
                 'pair' => 'Element', 'ratio' => 'Ratio', 'min' => 'Minimum', 'ok' => 'OK', 'low' => 'Low', 'swatches' => 'Palette', 'version' => 'Version',
                 'preview_banner' => 'Seasonal theme preview (admins only)', 'exit_preview' => 'Exit preview',
+                'window' => 'Occasion dates',
+                'window_hint' => 'A theme with a start date goes live by itself at that date, and at its end date the storefront returns to the default colours. Leave both dates empty to switch it by hand only.',
             ],
             'contrast_pairs' => [
                 'button' => 'Primary button text', 'button_hover' => 'Button hover', 'promo_bar' => 'Promo bar', 'link' => 'Links', 'body_text' => 'Body text',
@@ -717,6 +724,7 @@ return [
                 'po_no_cost' => ':n item(s) have no known cost: they go in at cost 0 until you edit the purchase order.',
                 'blog_no_content' => 'No full article text yet (an empty draft will be created).',
                 'contrast' => 'Contrast of :pair = :ratio (minimum :min).',
+                'theme_scheduled' => 'The theme does not show on the storefront when applied: it goes live by itself at :at.',
                 'p6_pending' => 'Applying arrives in the next phase (media library).',
                 'social_private' => 'Creates a private item in the social-media library; nothing is posted to any network.',
             ],

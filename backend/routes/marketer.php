@@ -60,6 +60,7 @@ Route::prefix('marketer')->middleware(['admin.locale:marketer', 'auth:marketer',
         Route::post('themes/revert', 'themeRevert')->middleware('can:ai_theme.approve')->name('themes.revert');
         Route::post('themes/off', 'themeOff')->middleware('can:ai_theme.approve')->name('themes.off');
         Route::post('themes/{id}/activate', 'themeActivate')->whereNumber('id')->middleware('can:ai_theme.approve')->name('themes.activate');
+        Route::post('themes/{id}/window', 'themeWindow')->whereNumber('id')->middleware('can:ai_theme.approve')->name('themes.window');
 
         Route::prefix('{id}')->whereNumber('id')->group(function () {
             Route::get('/', 'show')->middleware('can:ai_suggestions.view')->name('show');

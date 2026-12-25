@@ -53,7 +53,7 @@
             'eta' => __('store.eta_days', ['d' => ':d']), 'cod_na' => __('store.cod_not_for_shipping'), 'unavailable' => __('store.unavailable_combo'), 'item_unavailable' => __('store.item_unavailable'),
             'wishlist_login' => __('store.wishlist_login'), 'code_applied' => __('store.code_applied'), 'fee_note' => __('store.fee_note', ['fee' => ':fee']),
             'subtotal' => __('store.subtotal'), 'discount' => __('store.discount'), 'shipping' => __('store.shipping'), 'tax' => __('store.tax'), 'packaging' => __('store.packaging'), 'payment_fee' => __('store.payment_fee'), 'cod_fee' => __('store.cod_fee'), 'total' => __('store.total'), 'prepaid_now' => __('store.prepaid_now'), 'cod_balance' => __('store.cod_balance'),
-            'request_now' => __('store.request_now'), 'prev' => __('store.prev'), 'next' => __('store.next'), 'pause_slides' => __('store.pause_slides'), 'play_slides' => __('store.play_slides'), 'variants_availability' => __('store.variants_availability'), 'unit' => __('store.unit_price'), 'qty' => __('store.qty'), 'link_copied' => __('store.link_copied'), 'remove_filter' => __('store.remove_filter', ['name' => ':name']), 'bundle' => __('store.bundle'), 'qty_decrease' => __('store.qty_decrease'), 'qty_increase' => __('store.qty_increase'), 'copied' => __('store.copied')]];
+            'request_now' => __('store.request_now'), 'prev' => __('store.prev'), 'next' => __('store.next'), 'pause_slides' => __('store.pause_slides'), 'play_slides' => __('store.play_slides'), 'variants_availability' => __('store.variants_availability'), 'unit' => __('store.unit_price'), 'qty' => __('store.qty'), 'link_copied' => __('store.link_copied'), 'remove_filter' => __('store.remove_filter', ['name' => ':name']), 'bundle' => __('store.bundle'), 'qty_decrease' => __('store.qty_decrease'), 'qty_increase' => __('store.qty_increase'), 'copied' => __('store.copied'), 'min_order_more' => __('store.min_order_more', ['min' => ':min', 'more' => ':more'])]];
 @endphp
 <x-layouts.base :title="$fullTitle" :full-title="$fullTitle" body-class="bg-slate-50" :site-name="setting('name')">
     <x-slot:head>
@@ -179,9 +179,10 @@
                         <div data-mini-cart class="max-h-80 divide-y divide-slate-100 overflow-y-auto text-sm"></div>
                         <div class="mt-3 hidden border-t border-slate-100 pt-3" data-mini-cart-foot>
                             <div class="mb-3 flex justify-between font-bold"><span>{{ __('store.subtotal') }}</span><span class="font-display text-lg font-extrabold" data-mini-subtotal></span></div>
+                            <p class="mb-3 hidden rounded-2xl bg-sun-100 px-3 py-2 text-xs font-semibold text-slate-950" role="status" data-min-order-note></p>
                             <div class="grid grid-cols-2 gap-2">
                                 <a href="{{ route('storefront.cart.show') }}" class="btn btn-secondary w-full">{{ __('store.cart') }}</a>
-                                <a href="{{ route('storefront.checkout.create') }}" class="btn btn-primary w-full">{{ __('store.checkout') }}</a>
+                                <a href="{{ route('storefront.checkout.create') }}" data-checkout-link class="btn btn-primary w-full aria-disabled:pointer-events-none aria-disabled:opacity-50">{{ __('store.checkout') }}</a>
                             </div>
                         </div>
                     </div>

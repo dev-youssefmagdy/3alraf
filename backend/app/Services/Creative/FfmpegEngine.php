@@ -131,7 +131,9 @@ class FfmpegEngine
     {
         $align = ['top' => 'flex-start', 'center' => 'center', 'bottom' => 'flex-end'][$position] ?? 'flex-end';
         $size = (int) round($w * 0.06);
-        $html = '<!doctype html><html><head><meta charset="utf-8"><style>html,body{margin:0;width:'.$w.'px;height:'.$h.'px;background:transparent;overflow:hidden}'
+        // the storefront's own fonts (Cairo, Baloo Bhaijaan 2: resources/fonts), so the text looks the same on a worker that has neither installed
+        $html = '<!doctype html><html><head><meta charset="utf-8"><link rel="stylesheet" href="'.e('file://'.resource_path('css/fonts.css')).'">'
+            .'<style>html,body{margin:0;width:'.$w.'px;height:'.$h.'px;background:transparent;overflow:hidden}'
             .'body{display:flex;justify-content:center;align-items:'.$align.'}'
             .'div{margin:'.(int) round($h * 0.09).'px 0;max-width:84%;padding:'.(int) round($size * 0.45).'px '.(int) round($size * 0.8).'px;border-radius:'.(int) round($size * 0.5).'px;'
             .'background:'.config('creative.brand_color').';color:#fff;font:800 '.$size.'px/1.35 '.config('creative.text_font').';text-align:center;box-shadow:0 8px 30px rgba(0,0,0,.25)}'

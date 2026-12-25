@@ -734,6 +734,11 @@ class AppLocalizationsEn extends AppLocalizations {
   String get cartUnavailableNotice => 'Remove unavailable items to continue';
 
   @override
+  String cartMinOrderNotice(String amount) {
+    return 'Add $amount more to reach the minimum order';
+  }
+
+  @override
   String cartComponent(String name, int count) {
     return '$name × $count';
   }

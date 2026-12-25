@@ -207,6 +207,7 @@ return [
         'packaging' => 'Special packaging',
         'shipping_collected' => 'Shipping collected',
         'shipping_paid' => 'Shipping paid to carriers',
+        'shipping_absorbed' => 'of which absorbed by the store (not paid by customers)',
         'payment_fees' => 'Payment fees (merchant-borne)',
         'affiliate_commission' => 'Affiliate commission',
         'order_profit' => 'Profit from confirmed orders',

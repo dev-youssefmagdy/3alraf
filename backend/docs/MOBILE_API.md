@@ -87,6 +87,8 @@ Default `api`: 120 req/min. Stricter: auth 10/min per route (login, register, go
 
 Wallet/bank-transfer methods (`requires_proof`) and the prepay leg of COD (when `cod_collect_shipping_upfront`) require the proof file on `checkout` and `checkout/validate`.
 
+Minimum order: `GET /store` returns `min_order_amount` (goods subtotal before the coupon, without shipping; `"0.00"` = none) and every cart response carries `min_order: {amount, remaining}`. While `remaining` > 0, `checkout/validate` and `checkout` answer 422 with `errors.cart`.
+
 **Account deletion:** `DELETE /auth/me` then drop all local state (tokens, cart token, caches).
 
 **Push (store only for now):** `POST /devices` with the FCM token after login / token refresh; `DELETE /devices` on logout. The server stores `customer?, token, platform, locale, app_version` and exposes a `PushDispatcher` interface with a log-only no-op driver (`MOBILE_PUSH_DRIVER=log`). Actual sending (FCM) is a follow-up; no notification inbox endpoint exists.
@@ -157,7 +159,7 @@ Wallet/bank-transfer methods (`requires_proof`) and the prepay leg of COD (when 
 | POST | `/orders/{token}/pay` | Optional customer bearer token | New gateway link for an unpaid online order: |
 | GET | `/payments/return/{token}` | Optional customer bearer token | Call when the in-app browser returns from the gateway. |
 | POST | `/orders/{token}/cancel` | Customer bearer token | Cancel with a structured reason (feature `return_intel`; 404 when off). |
-| POST | `/orders/{token}/return` | Customer bearer token | Request a return for a delivered order (owner only; 403 otherwise, 422 when not delivered or quantities exceed |
+| POST | `/orders/{token}/return` | Customer bearer token | **Closed.** Orders are final once delivered (page `returns-policy`): always 422 `errors.order` for the owner, 403 otherwise. Kept so older app builds get a clear message; exceptional returns are created by an admin |
 | GET | `/addresses` | Customer bearer token | Saved addresses (default first). |
 | POST | `/addresses` | Customer bearer token | Create an address (the first one becomes default). |
 | PUT | `/addresses/{id}` | Customer bearer token | Update an address (another customer's id = 404). |
@@ -2155,7 +2157,7 @@ Cancel with a structured reason (feature `return_intel`; 404 when off).
 **Auth:** Customer bearer token  
 **Host:** `APP_URL/api/v1`
 
-Request a return for a delivered order (owner only; 403 otherwise, 422 when not delivered or quantities exceed what was bought).
+**Closed:** orders are final once delivered (page `returns-policy`). Always 422 `errors.order` for the owner (403 otherwise); exceptional returns are created by an admin.
 
 **Body (`*` = required):** `items`* `[{order_item_id, quantity}]`, `reason`
 

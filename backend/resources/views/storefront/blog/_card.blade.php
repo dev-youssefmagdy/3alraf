@@ -1,4 +1,4 @@
-{{-- Blog post card (design 28:10480), @include with ['post' => …, 'heading' => 'h2'|'h3']: tinted cover band with an icon (tone picked from the post id, so a post keeps its colour everywhere), date, title, excerpt, "read more". --}}
+{{-- Blog post card (design 28:10480), @include with ['post' => …, 'heading' => 'h2'|'h3']: the post's cover image, or without one a tinted cover band with an icon (tone picked from the post id, so a post keeps its colour everywhere), date, title, excerpt, "read more". --}}
 @php
     $heading ??= 'h2';
     $tones = [
@@ -16,9 +16,13 @@
     $date = $post->published_at ?? $post->created_at;
 @endphp
 <article class="group relative flex h-full flex-col gap-2 rounded-3xl border border-slate-200 bg-white p-4 transition duration-150 hover:shadow-raised motion-reduce:transition-none">
-    <div class="grid h-[120px] place-items-center rounded-2xl lg:h-[144px] {{ $tone }}" aria-hidden="true">
-        <svg class="size-11" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24"><path d="{{ $icons[$icon] }}"/></svg>
-    </div>
+    @if ($post->cover_url)
+        <img src="{{ $post->cover_url }}" alt="" loading="lazy" decoding="async" class="h-[120px] w-full rounded-2xl object-cover lg:h-[144px]" data-blog-cover>
+    @else
+        <div class="grid h-[120px] place-items-center rounded-2xl lg:h-[144px] {{ $tone }}" aria-hidden="true">
+            <svg class="size-11" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24"><path d="{{ $icons[$icon] }}"/></svg>
+        </div>
+    @endif
     @if ($date)
         <p class="mt-1 flex items-center gap-1.5 text-xs/[18px] text-slate-600">
             <svg class="size-3.5 shrink-0" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM12 7v5l3 2"/></svg>

@@ -24,6 +24,7 @@ class CustomPageController extends Controller
             'page' => $page,
             'items' => $products->paginate($page, $request->only(['price_min', 'price_max', 'sort'])),
             'sorts' => ['newest', 'price_asc', 'price_desc', 'best_selling'],
+            'coupons' => $products->coupons($page),
         ]);
     }
 }

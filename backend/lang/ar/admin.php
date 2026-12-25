@@ -117,7 +117,9 @@ return [
     'nothing_new' => 'لا توجد توليفات جديدة.',
     'attribute_types' => ['select' => 'قائمة', 'color' => 'لون', 'text' => 'نص'],
     'product_types' => ['simple' => 'بسيط', 'variable' => 'متعدد المتغيرات'],
+    'min_order_amount_hint' => 'قيمة المنتجات قبل الكوبون ومن غير الشحن. الطلب الأقل من كده مش بيتقبل من الموقع والتطبيق (نقطة البيع مستثناة). اكتب 0 لإلغاء الحد.',
     'fields' => [
+        'min_order_amount' => 'الحد الأدنى للطلب',
         'affiliate_bonus_enabled' => 'تفعيل مكافأة مبيعات المسوقين', 'affiliate_bonus_threshold' => 'مكافأة عن كل (قيمة مبيعات)', 'affiliate_bonus_amount' => 'قيمة المكافأة', 'affiliate_bonus_started_at' => 'تاريخ بدء المكافأة',
         'code' => 'الكود', 'name' => 'الاسم', 'native_name' => 'الاسم المحلي', 'direction' => 'الاتجاه', 'sort_order' => 'الترتيب',
         'is_active' => 'نشط', 'is_default' => 'اللغة الافتراضية', 'slug' => 'الرابط المختصر', 'country' => 'الدولة (ISO-2)',

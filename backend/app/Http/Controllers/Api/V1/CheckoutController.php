@@ -11,6 +11,7 @@ use App\Http\Resources\Api\PackagingOptionResource;
 use App\Http\Resources\Api\PaymentMethodResource;
 use App\Http\Resources\Api\ShippingOptionResource;
 use App\Models\City;
+use App\Models\PackagingOption;
 use App\Models\PaymentMethod;
 use App\Services\Api\ApiOrderService;
 use App\Services\Orders\CartService;
@@ -41,7 +42,7 @@ class CheckoutController extends ApiController
     /** Active special-packaging options (price only; cost is never exposed). Send the chosen id as `packaging_option_id` on cart/quote and checkout. */
     public function packaging(): JsonResponse
     {
-        return $this->list(PackagingOptionResource::collection(\App\Models\PackagingOption::active()->orderBy('sort_order')->orderBy('id')->get()));
+        return $this->list(PackagingOptionResource::collection(PackagingOption::active()->orderBy('sort_order')->orderBy('id')->get()));
     }
 
     public function paymentMethods(): JsonResponse
@@ -55,6 +56,7 @@ class CheckoutController extends ApiController
     {
         $d = CheckoutData::fromRequest($r);
         $q = $this->quotes->quote($this->cart->lines(), $d);
+        $this->quotes->assertMinimum($q);
         $this->quotes->assertPrepay($q);
         $this->payments->precheckCheckoutProof($q, $d->proof);
 

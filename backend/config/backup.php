@@ -44,6 +44,7 @@ return [
                     base_path('node_modules'),
                     storage_path('framework'),
                     storage_path('logs'),
+                    storage_path('app/media/creative/campaign'),   // campaign slides: rebuilt from the campaign work folder, pruned after publishing
                 ],
 
                 /*

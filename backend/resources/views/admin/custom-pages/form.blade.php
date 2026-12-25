@@ -22,8 +22,14 @@
             <x-ui.input name="filters[price_min]" type="number" step="0.01" min="0" :label="__('growth.fields.price_min')" :value="$f['price_min'] ?? null" />
             <x-ui.input name="filters[price_max]" type="number" step="0.01" min="0" :label="__('growth.fields.price_max')" :value="$f['price_max'] ?? null" />
             <x-ui.select name="filters[sort]" :label="__('growth.fields.sort')" :options="['newest' => __('growth.sort.newest'), 'price_asc' => __('growth.sort.price_asc'), 'price_desc' => __('growth.sort.price_desc'), 'best_selling' => __('growth.sort.best_selling')]" :value="$f['sort'] ?? 'newest'" />
-            <div class="flex items-end"><x-ui.checkbox name="filters[flash_sale]" :label="__('growth.fields.flash_sale')" :checked="! empty($f['flash_sale'])" /></div>
+            <div class="flex flex-col justify-end">
+                <x-ui.checkbox name="filters[flash_sale]" :label="__('growth.fields.flash_sale')" :checked="! empty($f['flash_sale'])" />
+                <x-ui.checkbox name="filters[on_sale]" :label="__('growth.fields.on_sale')" :checked="! empty($f['on_sale'])" />
+            </div>
         </div>
+        <div data-field><label class="form-label">{{ __('growth.fields.coupons') }}</label>
+            <select name="filters[coupons][]" multiple size="6" class="form-control">@foreach ($coupons as $id => $label)<option value="{{ $id }}" @selected(in_array((string) $id, $sel('coupons')))>{{ $label }}</option>@endforeach</select>
+            <p class="mt-1 text-xs text-panel-text-subtle">{{ __('growth.coupons_hint') }}</p></div>
     </div>
 
     <div class="space-y-2 border-t border-panel-border pt-4" data-pin-list data-options='@json($products)'>

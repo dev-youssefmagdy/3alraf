@@ -10,6 +10,7 @@
                 <x-ui.input name="timezone" :label="__('admin.fields.timezone')" :value="$s['timezone']" required />
                 <x-ui.input name="currency_code" :label="__('admin.fields.currency_code')" :value="$s['currency_code']" required maxlength="3" />
                 <x-ui.input name="currency_symbol" :label="__('admin.fields.currency_symbol')" :value="$s['currency_symbol']" required />
+                <x-ui.input name="min_order_amount" type="number" min="0" step="0.01" inputmode="decimal" :label="__('admin.fields.min_order_amount').' ('.$s['currency_code'].')'" :value="$s['min_order_amount']" :hint="__('admin.min_order_amount_hint')" required />
                 <x-ui.select name="default_locale" :label="__('admin.fields.default_locale')" :options="$languages->pluck('native_name', 'code')->all()" :value="$s['default_locale']" required />
                 <div data-field data-span-all>
                 <div class="form-label">{{ __('admin.fields.locales') }}</div>

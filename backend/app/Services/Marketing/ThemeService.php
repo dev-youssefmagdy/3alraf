@@ -15,6 +15,7 @@ use Illuminate\Support\Facades\URL;
  * MarketingTheme is rendered by the storefront layout as an unlayered inline `<style>html:root{--color-…}</style>` (beats Tailwind's @layer theme
  * variables), cached until the next activation. Only the TOKENS below may be overridden. Preview: a signed storefront URL (+ session for 30 min)
  * shown only to admins holding ai_suggestions.view. Versions are kept: apply = new version + activate, revert = previous version (or defaults).
+ * A version may carry a window (starts_at / ends_at): the scheduler then switches it on and back to the defaults by itself (runSchedule).
  */
 class ThemeService
 {
@@ -169,17 +170,24 @@ class ThemeService
         return $id ? MarketingSuggestion::query()->whereKey($id)->where('type', 'seasonal_theme')->first() : null;
     }
 
-    /** Store a new version of `key` and make it the only active theme. @return array{before:?int,after:int} */
-    public function activateNew(string $key, array $name, array $tokens, ?string $notes, ?int $suggestionId, ?int $adminId): array
+    /**
+     * Store a new version of `key` and make it the only active theme. A version whose window opens later ($startsAt in the future) is
+     * only stored (`active` false): runSchedule() activates it then, and the active theme stays as it is.
+     *
+     * @return array{before:?int,after:int,active:bool}
+     */
+    public function activateNew(string $key, array $name, array $tokens, ?string $notes, ?int $suggestionId, ?int $adminId, ?string $startsAt = null, ?string $endsAt = null): array
     {
-        $r = DB::transaction(function () use ($key, $name, $tokens, $notes, $suggestionId, $adminId) {
+        $now = ! $startsAt || now()->gte($startsAt);
+        $r = DB::transaction(function () use ($key, $name, $tokens, $notes, $suggestionId, $adminId, $startsAt, $endsAt, $now) {
             $current = MarketingTheme::query()->where('is_active', true)->lockForUpdate()->first();
             $version = (int) MarketingTheme::query()->where('key', $key)->max('version') + 1;
-            MarketingTheme::query()->where('is_active', true)->update(['is_active' => false, 'deactivated_at' => now()]);
-            $theme = MarketingTheme::create(['key' => $key, 'name' => $name, 'version' => $version, 'tokens' => $tokens, 'notes' => $notes, 'is_active' => true,
-                'suggestion_id' => $suggestionId, 'previous_theme_id' => $current?->id, 'created_by' => $adminId, 'activated_by' => $adminId, 'activated_at' => now()]);
+            $now && MarketingTheme::query()->where('is_active', true)->update(['is_active' => false, 'deactivated_at' => now()]);
+            $theme = MarketingTheme::create(['key' => $key, 'name' => $name, 'version' => $version, 'tokens' => $tokens, 'notes' => $notes, 'is_active' => $now,
+                'suggestion_id' => $suggestionId, 'previous_theme_id' => $current?->id, 'created_by' => $adminId, 'activated_by' => $now ? $adminId : null,
+                'activated_at' => $now ? now() : null, 'starts_at' => $startsAt, 'ends_at' => $endsAt]);
 
-            return ['before' => $current?->id, 'after' => $theme->id];
+            return ['before' => $current?->id, 'after' => $theme->id, 'active' => $now];
         });
         Cache::forget(self::CACHE_KEY);
 
@@ -201,6 +209,35 @@ class ThemeService
         Cache::forget(self::CACHE_KEY);
 
         return $r;
+    }
+
+    /** The dates between which runSchedule() keeps this version active (both null = switched by hand only). */
+    public function setWindow(int $themeId, ?string $startsAt, ?string $endsAt): void
+    {
+        MarketingTheme::query()->whereKey($themeId)->update(['starts_at' => $startsAt, 'ends_at' => $endsAt]);
+    }
+
+    /**
+     * Scheduler (`marketing:switch-theme`, every 5 minutes). The windows decide the theme only at the moment one opens or closes, so an
+     * activation or a switch-off done by hand in between stands. Opens: of the live windows the one that started last, when its version
+     * was not activated since it opened (so an occasion inside a longer one shows, and the longer one waits). Closes: the active version's
+     * window has ended ⇒ the version of the live window that started last, else the default colours.
+     *
+     * @return ?array{before:?int,after:?int} null = nothing to change
+     */
+    public function runSchedule(): ?array
+    {
+        $live = MarketingTheme::query()->where('starts_at', '<=', now())->where(fn ($q) => $q->whereNull('ends_at')->orWhere('ends_at', '>', now()))
+            ->orderByDesc('starts_at')->orderByDesc('id')->first();
+        if ($live && ! $live->activated_at?->gte($live->starts_at)) {
+            return $this->activateVersion($live->id, null);
+        }
+        $active = $this->active();
+        if ($active?->ends_at?->lte(now()) && $active->activated_at?->lt($active->ends_at)) {
+            return $this->activateVersion($live?->id, null);
+        }
+
+        return null;
     }
 
     /** Revert: the active theme's previous version becomes active again (defaults when it has none). */

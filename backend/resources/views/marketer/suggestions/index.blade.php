@@ -75,7 +75,7 @@
                     @endcan
                 </div>
                 <x-ui.table>
-                    <thead><tr><th>{{ $t('fields.name') }}</th><th>{{ $t('themes.version') }}</th><th>{{ $t('themes.swatches') }}</th><th>{{ $t('cols.when') }}</th><th></th></tr></thead>
+                    <thead><tr><th>{{ $t('fields.name') }}</th><th>{{ $t('themes.version') }}</th><th>{{ $t('themes.swatches') }}</th><th>{{ $t('cols.when') }}</th><th>{{ $t('themes.window') }}</th><th></th></tr></thead>
                     <tbody>
                     @forelse ($themeVersions as $v)
                         <tr data-theme-version="{{ $v->id }}">
@@ -83,13 +83,25 @@
                             <td data-label="{{ $t('themes.version') }}">v{{ $v->version }}</td>
                             <td data-label="{{ $t('themes.swatches') }}"><div class="flex flex-wrap gap-0.5">@foreach (array_slice((array) $v->tokens, 0, 12) as $k => $hex)<span class="inline-block size-4 rounded border border-panel-border" style="background: {{ $hex }}" title="{{ $k }} {{ $hex }}"></span>@endforeach</div></td>
                             <td data-label="{{ $t('cols.when') }}" class="text-xs" dir="ltr">{{ $v->activated_at?->format('Y-m-d H:i') }}</td>
+                            <td data-label="{{ $t('themes.window') }}">
+                                @can('ai_theme.approve')
+                                    <form id="theme-window-{{ $v->id }}" class="flex flex-wrap items-center gap-1">
+                                        <input type="datetime-local" name="starts_at" value="{{ $v->starts_at?->format('Y-m-d\TH:i') }}" class="form-control !w-auto" dir="ltr" aria-label="{{ $t('fields.starts_at') }}" title="{{ $t('fields.starts_at') }}">
+                                        <input type="datetime-local" name="ends_at" value="{{ $v->ends_at?->format('Y-m-d\TH:i') }}" class="form-control !w-auto" dir="ltr" aria-label="{{ $t('fields.ends_at') }}" title="{{ $t('fields.ends_at') }}">
+                                        <button type="button" class="btn-sm btn-secondary" data-sugg-post="{{ route('marketer.suggestions.themes.window', $v->id) }}" data-form="#theme-window-{{ $v->id }}">{{ $t('btn.save') }}</button>
+                                    </form>
+                                @else
+                                    <span class="text-xs" dir="ltr">{{ $v->starts_at?->format('Y-m-d H:i') }}{{ $v->starts_at || $v->ends_at ? ' → ' : '' }}{{ $v->ends_at?->format('Y-m-d H:i') }}</span>
+                                @endcan
+                            </td>
                             <td class="ui-table-actions">@can('ai_theme.approve')@unless ($v->is_active)<button type="button" class="btn-sm btn-secondary" data-sugg-post="{{ route('marketer.suggestions.themes.activate', $v->id) }}" data-confirm="{{ $t('confirm.activate') }}">{{ $t('btn.activate') }}</button>@endunless @endcan</td>
                         </tr>
                     @empty
-                        <tr><td colspan="5" class="py-2 text-panel-text-muted">{{ $t('themes.none') }}</td></tr>
+                        <tr><td colspan="6" class="py-2 text-panel-text-muted">{{ $t('themes.none') }}</td></tr>
                     @endforelse
                     </tbody>
                 </x-ui.table>
+                <p class="mt-2 text-xs text-panel-text-muted">{{ $t('themes.window_hint') }}</p>
             </x-ui.card>
         @endif
 

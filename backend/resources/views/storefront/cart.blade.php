@@ -21,7 +21,9 @@
                 <h2 class="section-title !text-[22px]/[30px]">{{ __('store.order_summary') }}</h2>
                 @include('storefront._packaging')
                 <dl class="space-y-2.5 text-sm" data-totals></dl>
-                <a href="{{ route('storefront.checkout.create') }}" class="btn btn-primary btn-lg flex w-full items-center justify-center">{{ __('store.proceed_checkout') }}</a>
+                {{-- minimum order: storefront.js fills the note and disables the link while the cart is below it --}}
+                <p class="hidden rounded-2xl bg-sun-100 px-4 py-3 text-sm font-semibold text-slate-950" role="status" data-min-order-note></p>
+                <a href="{{ route('storefront.checkout.create') }}" data-checkout-link class="btn btn-primary btn-lg flex w-full items-center justify-center aria-disabled:pointer-events-none aria-disabled:opacity-50">{{ __('store.proceed_checkout') }}</a>
                 <p class="flex items-center justify-center gap-1.5 text-xs text-slate-600">
                     <svg class="size-4 shrink-0 text-emerald-700" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 4 6v6c0 5 3.5 8 8 9 4.5-1 8-4 8-9V6zM9 12l2 2 4-4"/></svg>
                     {{ __('store.secure_note') }}

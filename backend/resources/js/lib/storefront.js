@@ -54,6 +54,10 @@ function init() {
         if (!beganCheckout && /\/checkout\/?$/.test(location.pathname) && c.items?.length) { beganCheckout = true; document.dispatchEvent(new CustomEvent('cart:begin', { detail: c })); }
         $('[data-cart-count]').text(count(c));
         renderMini(c);
+        // minimum order (goods subtotal before coupon, no shipping): checkout links are off until the cart reaches it; the server enforces it too
+        const short = Number(c.min_order?.remaining || 0) > 0;
+        $('[data-checkout-link]').attr({ 'aria-disabled': short ? 'true' : null, tabindex: short ? -1 : null });
+        $('[data-min-order-note]').toggleClass('hidden', !short).text(short ? T.min_order_more.replace(':min', money(c.min_order.amount)).replace(':more', money(c.min_order.remaining)) : '');
     });
 
     function renderMini(c) {

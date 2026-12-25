@@ -8,7 +8,7 @@ storefront without rebuilding CSS. Compiled CSS is **never edited**.
 
 ## Runtime override
 - `marketing_themes`: key (family, e.g. `ramadan`), name {locale}, `version` (per key), `tokens` {css-variable: #rrggbb}, notes, is_active (at most
-  one), suggestion_id, previous_theme_id, created_by, activated_by/at, deactivated_at.
+  one), suggestion_id, previous_theme_id, created_by, activated_by/at, deactivated_at, starts_at / ends_at (optional dates of the occasion).
 - `<x-layouts.storefront>` asks `ThemeService::storefront()`; when a theme is active it prints
   `<style id="seasonal-theme">html:root{--color-brand-600:#…;…}</style>` (unlayered, so it beats Tailwind's `@layer theme`) and the
   `theme-color` meta. The CSS string is cached forever (`marketing.theme.active_css`) and cleared on every activation / revert.
@@ -28,6 +28,18 @@ storefront without rebuilding CSS. Compiled CSS is **never edited**.
 5. Revert: theme page buttons (perm `ai_theme.approve`) — **Revert to previous** (the active version's `previous_theme_id`, or defaults),
    **Activate** any stored version, **Turn seasonal theme off** (compiled defaults). Suggestion rollback restores the theme that was active
    before that apply. Stale: if another theme was activated after the suggestion was made, apply asks for a re-snapshot.
+
+## Themes by date
+A suggestion may carry `starts_at` / `ends_at` (payload, shop time; editable in the suggestion form and per version on the themes page,
+`POST /marketer/suggestions/themes/{id}/window`, perm `ai_theme.approve`). Applying a theme whose start is still ahead only stores the
+version: the storefront does not change (warning on the suggestion page). `marketing:switch-theme` (every 5 minutes,
+`ThemeService::runSchedule`) then:
+- of the versions whose dates are live it takes the one that started last, and switches it on unless it was already activated since
+  that start (so an occasion inside a longer one shows, and the longer one comes back when it ends);
+- when the active version's `ends_at` has passed, switches to the live version that started last, else to the default colours.
+
+The dates act only at those two moments: a version switched on or off by hand in between stays as the person left it, and a version
+without dates is never touched. Rolling back the suggestion clears the dates of its version.
 
 ## Contrast check (WCAG 2.x)
 `ThemeService::PAIRS` (foreground / background / minimum): primary button white on brand-600 (4.5), hover white on brand-700 (4.5), promo bar

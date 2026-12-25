@@ -5,6 +5,7 @@ use App\DTOs\Orders\ReturnRequestData;
 use App\Enums\OrderStatus as S;
 use App\Enums\PaymentStatus;
 use App\Enums\StockMovementType as T;
+use App\Models\Admin;
 use App\Models\Branch;
 use App\Models\City;
 use App\Models\Customer;
@@ -18,7 +19,7 @@ use App\Models\Product;
 use App\Models\ShippingCompany;
 use App\Models\StockLevel;
 use App\Models\StockMovement;
-use App\Models\Admin;
+use App\Services\Orders\CarrierSettlementService;
 use App\Services\Orders\DiscountValidator;
 use App\Services\Orders\OrderPaymentService;
 use App\Services\Orders\OrderPlacementService;
@@ -30,6 +31,8 @@ use Database\Seeders\FoundationSeeder;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\ValidationException;
+use Spatie\Activitylog\Models\Activity;
+use Spatie\Permission\Models\Role;
 
 beforeEach(function () {
     $this->seed(FoundationSeeder::class);
@@ -250,4 +253,59 @@ it('runs the storefront cart -> checkout flow and the admin order pages', functi
     $this->get("{$this->t}/discount-codes")->assertOk();
     $this->get("{$this->t}/flash-sales/create")->assertOk();
     $this->get("{$this->t}/discount-codes/create")->assertOk();
+});
+
+it('lets an admin correct what the carrier charges for an order: profit recalculated, absorbed shipping shown, change audited', function () {
+    $order = ($this->place)(2);                                       // seeded Cairo rate: the customer pays 40, the carrier charges 30
+    app(OrderStatusService::class)->change($order, S::CONFIRMED);
+    actAsOwner();
+
+    $this->postJson("{$this->t}/orders/{$order->id}/shipping-cost", ['shipping_cost' => '55.5'])
+        ->assertOk()->assertJsonPath('message', __('orders.shipping_cost_updated'));
+
+    $order->refresh();
+    expect((string) $order->shipping_cost)->toBe('55.50')->and((string) $order->net_profit)->toBe('64.50');   // (200 - 120) + 40 - 55.50
+    $log = Activity::where('subject_type', Order::class)->where('subject_id', $order->id)->latest('id')->first();
+    expect($log->causer_id)->toBe(Admin::query()->where('email', 'owner@egy.test')->value('id'))
+        ->and((string) $log->properties['old']['shipping_cost'])->toBe('30.00')->and((string) $log->properties['attributes']['shipping_cost'])->toBe('55.50');
+    $this->get("{$this->t}/orders/{$order->id}")->assertOk()->assertSee(__('ops.shipping_absorbed'))->assertSee('15.50');   // 55.50 - 40
+});
+
+it('rejects a carrier cost that is negative or missing', function () {
+    $order = ($this->place)(2);
+    actAsOwner();
+
+    $this->postJson("{$this->t}/orders/{$order->id}/shipping-cost", ['shipping_cost' => -1])->assertUnprocessable()->assertJsonValidationErrors(['shipping_cost']);
+    $this->postJson("{$this->t}/orders/{$order->id}/shipping-cost", [])->assertUnprocessable()->assertJsonValidationErrors(['shipping_cost']);
+
+    expect((string) $order->fresh()->shipping_cost)->toBe('30.00');
+});
+
+it('refuses to change the carrier cost once the carrier is settled', function () {
+    $order = ($this->place)(2);
+    foreach ([S::CONFIRMED, S::PROCESSING, S::SHIPPED, S::DELIVERED] as $to) {
+        app(OrderStatusService::class)->change($order, $to);
+    }
+    app(CarrierSettlementService::class)->settle($order->shipping_company_id, now()->subDay()->toDateString(), now()->toDateString());
+    actAsOwner();
+
+    $this->postJson("{$this->t}/orders/{$order->id}/shipping-cost", ['shipping_cost' => 55])
+        ->assertUnprocessable()->assertJsonPath('errors.shipping_cost.0', __('orders.shipping_cost_locked'));
+
+    expect((string) $order->fresh()->shipping_cost)->toBe('30.00');
+    $this->get("{$this->t}/orders/{$order->id}")->assertOk()->assertSee(__('orders.shipping_cost_locked'))->assertDontSee("orders/{$order->id}/shipping-cost");
+});
+
+it('forbids the carrier cost and its edit to an admin without the order payments permission', function () {
+    $order = ($this->place)(2);
+    $role = Role::create(['name' => 'order-desk', 'guard_name' => 'admin']);
+    $role->givePermissionTo(['orders.view', 'orders.edit']);
+    $desk = Admin::query()->create(['name' => 'Desk', 'email' => 'desk@egy.test', 'password' => 'password', 'is_active' => true]);
+    $desk->assignRole($role);
+    $this->actingAs($desk, 'admin');
+
+    $this->postJson("{$this->t}/orders/{$order->id}/shipping-cost", ['shipping_cost' => 55])->assertForbidden();
+
+    expect((string) $order->fresh()->shipping_cost)->toBe('30.00');
+    $this->get("{$this->t}/orders/{$order->id}")->assertOk()->assertDontSee(__('orders.shipping_internal'));
 });

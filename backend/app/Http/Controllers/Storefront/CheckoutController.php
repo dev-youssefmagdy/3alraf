@@ -5,24 +5,34 @@ namespace App\Http\Controllers\Storefront;
 use App\DTOs\Orders\CheckoutData;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Storefront\CheckoutRequest;
+use App\Models\City;
+use App\Models\PaymentMethod;
 use App\Services\CustomerAddressService;
 use App\Services\Orders\CartService;
+use App\Services\Orders\CartSummary;
 use App\Services\Orders\OrderPaymentService;
 use App\Services\Orders\OrderPlacementService;
 use App\Services\Orders\OrderQuoteService;
 use App\Services\Orders\ShippingOptions;
-use App\Models\City;
-use App\Models\PaymentMethod;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Validation\ValidationException;
 
 class CheckoutController extends Controller
 {
-    public function __construct(private CartService $cart, private OrderPlacementService $placement, private OrderQuoteService $quotes, private ShippingOptions $shipping, private OrderPaymentService $payments, private CustomerAddressService $addresses) {}
+    public function __construct(private CartService $cart, private OrderPlacementService $placement, private OrderQuoteService $quotes, private ShippingOptions $shipping, private OrderPaymentService $payments, private CustomerAddressService $addresses, private CartSummary $summary) {}
 
     public function create(string $locale)
     {
         if (! $this->cart->lines()) {
+            return redirect()->route('storefront.cart.show');
+        }
+        try {
+            $short = $this->summary->build()['min_order']['remaining'] > 0;
+        } catch (ValidationException) {
+            $short = false; // the cart cannot be priced (an item went off sale): the page opens as before and its own quote says why
+        }
+        if ($short) { // below the minimum order: back to the cart, which says how much is missing
             return redirect()->route('storefront.cart.show');
         }
         $customer = auth('web')->user();
@@ -56,6 +66,7 @@ class CheckoutController extends Controller
     {
         $d = CheckoutData::fromRequest($r);
         $q = $this->quotes->quote($this->cart->lines(), $d);
+        $this->quotes->assertMinimum($q);
         $this->quotes->assertPrepay($q);
         $this->payments->precheckCheckoutProof($q, $d->proof);
 

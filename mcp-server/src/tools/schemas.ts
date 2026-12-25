@@ -249,6 +249,8 @@ export const seasonalThemePayload = z.strictObject({
   tokens: z
     .record(z.string().regex(/^color-[a-z0-9-]+$/), z.string().regex(/^#([0-9a-fA-F]{3}|[0-9a-fA-F]{6})$/))
     .describe('Allowed token names: get_current_theme → overridable_tokens.'),
+  starts_at: dateTime.optional().describe('Start of the occasion: once approved, the theme goes live by itself at this time (empty or past = on approval).'),
+  ends_at: dateTime.optional().describe('End of the occasion: the storefront returns to the default colours by itself at this time.'),
   design_direction: advisory(2000).optional(),
   decorations: advisory(2000).optional(),
   typography: advisory(2000).optional(),

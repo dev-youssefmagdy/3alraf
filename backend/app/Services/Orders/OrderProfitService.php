@@ -3,9 +3,12 @@
 namespace App\Services\Orders;
 
 use App\Enums\OrderStatus;
+use App\Events\Erp\OrderShippingCostChanged;
 use App\Models\Order;
 use App\Models\OrderReturn;
 use App\Support\Money;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 
 /** orders.net_profit lifecycle (docs/CALCULATIONS.md §Profit): 0 until an admin confirms; reduced by approved returns; 0 again on cancel/returned. */
 class OrderProfitService
@@ -29,6 +32,25 @@ class OrderProfitService
             $net = Money::add(Money::sub($net, $loss), $vat);
         }
         $order->forceFill(['net_profit' => $net])->save();
+
+        return $order;
+    }
+
+    /**
+     * An admin corrects what the carrier really charges for this order (docs/CALCULATIONS.md §Shipping): profit follows, the ledger gets
+     * the delta. Refused once the carrier is settled: that settlement already netted the old cost off the COD cash.
+     */
+    public function setShippingCost(Order $order, string $cost): Order
+    {
+        DB::transaction(function () use ($order, $cost) {
+            $locked = Order::whereKey($order->id)->lockForUpdate()->first();
+            if ($locked->carrier_settled_at) {
+                throw ValidationException::withMessages(['shipping_cost' => __('orders.shipping_cost_locked')]);
+            }
+            $this->recalculate($locked->forceFill(['shipping_cost' => Money::round($cost)])); // one save: the audit row shows cost and profit together
+            $order->setRawAttributes($locked->getAttributes(), true);
+        });
+        event(new OrderShippingCostChanged($order));
 
         return $order;
     }

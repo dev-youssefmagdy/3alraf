@@ -1454,6 +1454,12 @@ abstract class AppLocalizations {
   /// **'أزل المنتجات غير المتوفرة للمتابعة'**
   String get cartUnavailableNotice;
 
+  /// No description provided for @cartMinOrderNotice.
+  ///
+  /// In ar, this message translates to:
+  /// **'ضيف منتجات بـ {amount} كمان عشان توصل للحد الأدنى للطلب'**
+  String cartMinOrderNotice(String amount);
+
   /// No description provided for @cartComponent.
   ///
   /// In ar, this message translates to:

@@ -124,7 +124,7 @@ class ReportRepository implements ReportRepositoryInterface
 
     public function netProfit(ReportFilter $f): array
     {
-        $o = (array) $this->orders($f)->selectRaw("COUNT(*) as orders, {$this->m($f, $this->revenueGoods())} as revenue, {$this->m($f, 'o.cogs')} as cogs, {$this->m($f, 'o.shipping_net')} as shipping_net, {$this->m($f, 'o.shipping_cost')} as shipping_cost, {$this->m($f, 'o.payment_fee')} as fee, {$this->m($f, 'o.payment_fee_charged')} as fee_charged, {$this->m($f, 'o.cod_fee')} as cod_fee, {$this->m($f, "o.packaging_fee - CASE WHEN {$this->taxIncluded()} THEN o.packaging_tax ELSE 0 END - o.packaging_cost")} as packaging, {$this->m($f, 'o.affiliate_commission')} as commission")->first();
+        $o = (array) $this->orders($f)->selectRaw("COUNT(*) as orders, {$this->m($f, $this->revenueGoods())} as revenue, {$this->m($f, 'o.cogs')} as cogs, {$this->m($f, 'o.shipping_net')} as shipping_net, {$this->m($f, 'o.shipping_cost')} as shipping_cost, {$this->m($f, 'GREATEST(o.shipping_cost - o.shipping_net, 0)')} as shipping_absorbed, {$this->m($f, 'o.payment_fee')} as fee, {$this->m($f, 'o.payment_fee_charged')} as fee_charged, {$this->m($f, 'o.cod_fee')} as cod_fee, {$this->m($f, "o.packaging_fee - CASE WHEN {$this->taxIncluded()} THEN o.packaging_tax ELSE 0 END - o.packaging_cost")} as packaging, {$this->m($f, 'o.affiliate_commission')} as commission")->first();
 
         // goods reversal only for returns whose order is still in the sales set (a fully-returned order is already out of the
         // order profit — subtracting its returns again would remove it twice); return shipping is a real cost for every return.
@@ -161,7 +161,7 @@ class ReportRepository implements ReportRepositoryInterface
             $q->where('o.branch_id', $f->branchId);
         }
 
-        return $this->rows($q->selectRaw("r.number as number, o.number as order_number, DATE(r.created_at) as day, r.status as status, r.restock as restock, COALESCE(ri.q, 0) as qty, ROUND(r.return_value, 2) as return_value, ROUND(r.returned_cogs, 2) as returned_cogs, ROUND(r.return_shipping_cost, 2) as return_shipping")
+        return $this->rows($q->selectRaw('r.number as number, o.number as order_number, DATE(r.created_at) as day, r.status as status, r.restock as restock, COALESCE(ri.q, 0) as qty, ROUND(r.return_value, 2) as return_value, ROUND(r.returned_cogs, 2) as returned_cogs, ROUND(r.return_shipping_cost, 2) as return_shipping')
             ->orderByDesc('r.created_at'));
     }
 

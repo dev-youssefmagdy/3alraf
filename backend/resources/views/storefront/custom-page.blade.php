@@ -3,6 +3,32 @@
     {{-- Custom page (design 28:9674 / 28:10039, lower part): pop H1 → GET filter form in a pop-soft panel (price min / max, sort, Apply) → product grid 2 / 3 / 4 / 5 → pagination. --}}
     <x-breadcrumbs :items="$bc" />
     <h1 class="page-title !text-pop-600 [overflow-wrap:anywhere]">{{ $page->title }}</h1>
+    @if ($coupons->isNotEmpty())
+        {{-- The page's coupons a shopper can use right now: the code with a copy button, what it gives, on what, and until when. --}}
+        <ul class="mt-4 grid gap-3 sm:grid-cols-2 lg:mt-5 lg:grid-cols-3" aria-label="{{ __('growth.page_coupons') }}" data-page-coupons>
+            @foreach ($coupons as $coupon)
+                <li class="rounded-3xl border-2 border-dashed border-pop-100 bg-white p-4">
+                    <div class="flex items-center justify-between gap-3">
+                        <bdi dir="ltr" class="min-w-0 text-xl font-extrabold tracking-wide text-pop-600 [overflow-wrap:anywhere]">{{ $coupon->code }}</bdi>
+                        <x-ui.button variant="secondary" size="sm" icon="copy" class="shrink-0" data-copy="{{ $coupon->code }}">{{ __('growth.copy_code') }}</x-ui.button>
+                    </div>
+                    <p class="mt-2 text-sm font-bold text-slate-950">
+                        @if ((float) $coupon->value > 0)
+                            @if ($coupon->type === \App\Enums\DiscountType::PERCENT){{ __('store.off', ['p' => (float) $coupon->value]) }}@else{{ __('orders.fields.discount') }}: <bdi dir="ltr">{{ \App\Support\Money::format($coupon->value) }}</bdi>@endif
+                            @if ($coupon->free_shipping) + @endif
+                        @endif
+                        @if ($coupon->free_shipping){{ __('orders.fields.free_shipping') }}@endif
+                    </p>
+                    <p class="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs/5 text-slate-600">
+                        @forelse ($coupon->categories as $category)<a href="{{ route('storefront.category.show', $category->slug) }}" class="link">{{ $category->name }}</a>@empty<span>{{ $coupon->scope?->label() }}</span>@endforelse
+                        @if ((float) $coupon->min_order > 0)<span>{{ __('orders.fields.min_order') }}: <bdi dir="ltr">{{ \App\Support\Money::format($coupon->min_order) }}</bdi></span>@endif
+                        @if ($coupon->max_discount !== null)<span>{{ __('orders.fields.max_discount') }}: <bdi dir="ltr">{{ \App\Support\Money::format($coupon->max_discount) }}</bdi></span>@endif
+                        @if ($coupon->ends_at)<span>{{ __('growth.coupon_until') }} <bdi dir="ltr">{{ $coupon->ends_at->format('Y-m-d') }}</bdi></span>@endif
+                    </p>
+                </li>
+            @endforeach
+        </ul>
+    @endif
     <form method="GET" class="mt-4 grid gap-3 rounded-3xl bg-pop-50 p-4 sm:grid-cols-2 lg:mt-5 lg:grid-cols-[1fr_1fr_1fr_auto] lg:items-end lg:px-5 lg:py-4">
         <x-input class="space-y-1" name="price_min" type="number" step="0.01" min="0" inputmode="decimal" :label="__('growth.fields.price_min')" :value="request('price_min')" />
         <x-input class="space-y-1" name="price_max" type="number" step="0.01" min="0" inputmode="decimal" :label="__('growth.fields.price_max')" :value="request('price_max')" />

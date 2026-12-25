@@ -17,7 +17,7 @@ final readonly class CustomPageData
             'categories' => $ids($f['categories'] ?? []), 'brands' => $ids($f['brands'] ?? []), 'attribute_values' => $ids($f['attribute_values'] ?? []),
             'price_min' => ($f['price_min'] ?? '') === '' ? null : (string) $f['price_min'],
             'price_max' => ($f['price_max'] ?? '') === '' ? null : (string) $f['price_max'],
-            'flash_sale' => ! empty($f['flash_sale']),
+            'flash_sale' => ! empty($f['flash_sale']), 'on_sale' => ! empty($f['on_sale']), 'coupons' => $ids($f['coupons'] ?? []),
             'sort' => $f['sort'] ?? 'newest',
         ], fn ($v) => $v !== null && $v !== [] && $v !== false);
 

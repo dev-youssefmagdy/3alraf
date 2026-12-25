@@ -151,8 +151,8 @@
             </div>
         </div>
 
-        {{-- Customer return requests hidden for now; flip to true to re-enable. --}}
-        @if (false && $mine && $order->status === S::DELIVERED)
+        {{-- Customer return requests are closed unless config checkout.customer_returns is on: orders are final once delivered (page returns-policy); admins create exceptional returns from the panel. --}}
+        @if ($mine && $order->status === S::DELIVERED && config('checkout.customer_returns'))
             <section class="panel">
                 <h2 class="{{ $h2 }} mb-3">{{ __('store.request_return') }}</h2>
                 <form data-ajax-form action="{{ route('storefront.orders.return', $order->public_token) }}" method="POST" class="space-y-3 text-sm" novalidate>
@@ -166,6 +166,9 @@
                     <button class="btn btn-secondary">{{ __('store.request_return') }}</button>
                 </form>
             </section>
+        @elseif ($mine && $order->status === S::DELIVERED)
+            <p class="text-center text-xs/[18px] text-slate-600">{{ __('orders.customer_returns_closed') }}
+                <a class="font-bold text-brand-600 underline" href="{{ route('storefront.pages.show', 'returns-policy') }}">{{ __('store.returns_policy') }}</a></p>
         @endif
     </div>
     @if ($order->placed_at && $order->placed_at->gt(now()->subHours(2)))

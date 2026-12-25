@@ -135,6 +135,7 @@ class Cart {
     this.totals = const CartTotals(),
     this.packagingName,
     this.hasFlash = false,
+    this.minOrderRemaining = '0',
   });
 
   factory Cart.fromJson(Map<String, Object?> j) {
@@ -144,6 +145,7 @@ class Cart {
       totals: CartTotals.fromJson(asMap(j['totals'])),
       packagingName: pack is Map ? strOrNull(asMap(pack)['name']) : null,
       hasFlash: boolOf(j['has_flash']),
+      minOrderRemaining: strOrNull(asMap(j['min_order'])['remaining']) ?? '0',
     );
   }
 
@@ -151,6 +153,13 @@ class Cart {
   final CartTotals totals;
   final String? packagingName;
   final bool hasFlash;
+
+  /// What the cart still needs to reach the store's minimum order (goods
+  /// subtotal before the coupon, without shipping); "0.00" when reached.
+  final String minOrderRemaining;
+
+  /// Checkout stays closed while true; the server refuses it as well.
+  bool get belowMinOrder => (double.tryParse(minOrderRemaining) ?? 0) > 0;
 
   bool get isEmpty => items.isEmpty;
 
@@ -165,5 +174,6 @@ class Cart {
     totals: totals,
     packagingName: packagingName,
     hasFlash: hasFlash,
+    minOrderRemaining: minOrderRemaining,
   );
 }

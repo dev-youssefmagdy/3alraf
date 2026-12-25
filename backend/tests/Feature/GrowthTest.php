@@ -8,20 +8,25 @@ use App\Enums\OrderStatus as S;
 use App\Enums\ProductListType as L;
 use App\Enums\ReviewStatus;
 use App\Enums\StockMovementType as T;
+use App\Models\Admin;
 use App\Models\Affiliate;
 use App\Models\AffiliateClick;
 use App\Models\AffiliateCommission;
 use App\Models\Branch;
+use App\Models\Category;
 use App\Models\City;
 use App\Models\Customer;
 use App\Models\CustomPage;
+use App\Models\DiscountCode;
+use App\Models\FlashSale;
+use App\Models\FlashSaleItem;
 use App\Models\Order;
 use App\Models\PaymentMethod;
 use App\Models\Product;
 use App\Models\ProductListItem;
+use App\Models\ProductVariant;
 use App\Models\Review;
 use App\Models\ShippingCompany;
-use App\Models\Admin;
 use App\Services\Affiliates\AffiliateCommissionService;
 use App\Services\Affiliates\AffiliateService;
 use App\Services\BarcodeService;
@@ -280,6 +285,51 @@ it('serves custom pages at /{slug} with pinned products first, filters and reser
     $this->get('/ar')->assertOk();          // static routes still win
     CustomPage::where('slug', 'cheap-stuff')->update(['is_active' => false]);
     $this->get('/cheap-stuff')->assertNotFound();
+});
+
+it('lists every discounted product and the coupons picked for the page while each can be used', function () {
+    $sale = ($this->mk)('on-sale');
+    $sale->forceFill(['sale_price' => 80])->save();
+    $flash = ($this->mk)('in-flash');
+    $ended = ($this->mk)('flash-over');
+    foreach ([[$flash, now()->addDay()], [$ended, now()->subMinute()]] as [$product, $endsAt]) {
+        $run = FlashSale::create(['name' => [], 'starts_at' => now()->subDay(), 'ends_at' => $endsAt, 'is_active' => true]);
+        FlashSaleItem::create(['flash_sale_id' => $run->id, 'product_id' => $product->id, 'product_variant_id' => 0, 'discount_type' => 'percent', 'value' => 10]);
+    }
+    // a variant with a sale price: below its own price, or below the product's (100) when it has no price of its own
+    foreach ([['variant-sale', 120, 90], ['variant-inherits', null, 70]] as [$slug, $price, $salePrice]) {
+        $variable = ($this->mk)($slug);
+        $variable->forceFill(['type' => 'variable'])->save();
+        ProductVariant::create(['product_id' => $variable->id, 'combination_hash' => 'x', 'sku' => 'V-'.$slug, 'barcode' => app(BarcodeService::class)->generateUnique(), 'is_active' => true, 'price' => $price, 'sale_price' => $salePrice]);
+    }
+
+    $watches = Category::create(['name' => ['ar' => 'ساعات اليد', 'en' => 'Wrist watches'], 'slug' => 'wrist-watches', 'is_active' => true]);
+    $coupon = fn (string $code, array $o = []) => DiscountCode::create(['code' => $code, 'type' => 'percent', 'value' => 10, 'scope' => 'all', 'is_active' => true, 'min_order' => 0, ...$o]);
+    $picked = [
+        $coupon('AHLAN10', ['ends_at' => now()->addDays(40)]),
+        $coupon('NY2027', ['value' => 7, 'scope' => 'categories', 'category_ids' => [$watches->id], 'starts_at' => now()->subDay(), 'ends_at' => now()->addDay()]),
+        $coupon('MILAD5', ['starts_at' => now()->addDays(8), 'ends_at' => now()->addDays(11)]),   // not started yet
+        $coupon('OLD5', ['ends_at' => now()->subMinute()]),
+        $coupon('FULL5', ['usage_limit' => 30, 'used_count' => 30]),
+        $coupon('PAUSED5', ['is_active' => false]),
+    ];
+    $coupon('PRIVATE20');   // can be used, but nobody picked it for the page
+
+    $this->actingAs(Admin::query()->where('email', 'owner@egy.test')->first(), 'admin');
+    $page = ['slug' => 'deals', 'title' => ['ar' => 'عروضنا', 'en' => 'Deals'], 'is_active' => 1];
+    $this->postJson("{$this->t}/custom-pages", $page + ['filters' => ['on_sale' => 1, 'coupons' => [999999]]])->assertStatus(422)->assertJsonValidationErrors(['filters.coupons.0']);
+    $this->postJson("{$this->t}/custom-pages", $page + ['filters' => ['on_sale' => 1, 'coupons' => array_map(fn ($c) => $c->id, $picked)]])->assertOk();
+    $this->get("{$this->t}/custom-pages/".CustomPage::where('slug', 'deals')->value('id').'/edit')->assertOk()->assertSee('AHLAN10')->assertSee('PRIVATE20');
+    auth('admin')->logout();
+
+    $this->get('/deals')->assertOk()
+        ->assertSee('/product/on-sale', false)->assertSee('/product/in-flash', false)->assertSee('/product/variant-sale', false)->assertSee('/product/variant-inherits', false)
+        ->assertDontSee('/product/p1"', false)->assertDontSee('/product/flash-over', false)
+        ->assertSee('data-copy="AHLAN10"', false)->assertSee('data-copy="NY2027"', false)->assertSee('ساعات اليد')->assertSee('/category/wrist-watches', false)
+        ->assertDontSee('MILAD5')->assertDontSee('OLD5')->assertDontSee('FULL5')->assertDontSee('PAUSED5')->assertDontSee('PRIVATE20');
+
+    $this->travelTo(now()->addDays(9));   // the new year coupon is over, the next one has started
+    $this->get('/deals')->assertOk()->assertSee('data-copy="MILAD5"', false)->assertSee('data-copy="AHLAN10"', false)->assertDontSee('NY2027')->assertDontSee('/product/in-flash', false);
 });
 
 it('manages static pages, tiers, affiliates and payouts from the admin panel', function () {

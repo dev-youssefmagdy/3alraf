@@ -5,6 +5,11 @@
  | Windows are in minutes. All counters are keyed by (client IP | normalised phone | normalised e-mail).
  */
 return [
+    // Minimum goods subtotal for a customer order while setting('min_order_amount') is unset (owner decision: 300). 0 = no minimum.
+    'min_order_default' => (float) env('CHECKOUT_MIN_ORDER_DEFAULT', 300),
+    // Customer return requests (web and API). Off: an order is final once delivered (owner decision, page returns-policy);
+    // admins still create exceptional returns from the order page. On brings the request form and endpoint back.
+    'customer_returns' => (bool) env('CHECKOUT_CUSTOMER_RETURNS', false),
     'proof' => [
         'max_kb' => (int) env('CHECKOUT_PROOF_MAX_KB', 5120),
         'max_dimension' => (int) env('CHECKOUT_PROOF_MAX_DIMENSION', 8000), // px, each side

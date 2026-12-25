@@ -105,7 +105,8 @@
             @include('storefront._packaging')
             <dl class="space-y-2.5 border-t border-slate-200 pt-4 text-sm" data-totals></dl>
             <button type="submit" class="btn btn-primary btn-lg w-full">{{ __('store.place_order') }}</button>
-            <p class="text-center text-xs/[18px] text-slate-600">{{ __('store.order_policy_note') }}</p>
+            <p class="text-center text-xs/[18px] text-slate-600">{{ __('store.order_policy_note') }}
+                <a class="font-bold text-brand-600 underline" href="{{ route('storefront.pages.show', 'returns-policy') }}" target="_blank" rel="noopener">{{ __('store.returns_policy') }}</a></p>
         </aside>
     </form>
 

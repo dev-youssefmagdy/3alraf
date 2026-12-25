@@ -7,14 +7,15 @@
 
 use App\DTOs\Marketing\SuggestionEditData;
 use App\DTOs\Marketing\SuggestionInput;
+use App\Enums\Marketing\SuggestionTypeKey;
 use App\Enums\ProductListType;
-use App\Models\Admin;
 use App\Models\Banner;
 use App\Models\BlogPost;
 use App\Models\Bundle;
 use App\Models\Category;
 use App\Models\DiscountCode;
 use App\Models\FlashSale;
+use App\Models\Marketer;
 use App\Models\MarketingSuggestion;
 use App\Models\MarketingSuggestionExecution;
 use App\Models\MarketingTheme;
@@ -31,7 +32,6 @@ use App\Services\Marketing\ThemeService;
 use App\Support\Marketing\RichText;
 use Database\Seeders\FoundationSeeder;
 use Illuminate\Support\Facades\Cache;
-use Spatie\Permission\PermissionRegistrar;
 
 beforeEach(function () {
     $this->seed(FoundationSeeder::class);
@@ -52,7 +52,7 @@ beforeEach(function () {
 
         return $s;
     };
-    $this->approveApply = function (MarketingSuggestion $s, array $options = [], ?\App\Models\Marketer $by = null) {
+    $this->approveApply = function (MarketingSuggestion $s, array $options = [], ?Marketer $by = null) {
         $by ??= $this->owner;
         $this->engine->approve($s->fresh(), $by);
 
@@ -310,6 +310,111 @@ it('previews seasonal themes only for authorised admins, warns on contrast, appl
     expect(MarketingTheme::where('is_active', true)->value('id'))->toBe($v1->id);
 });
 
+it('keeps a theme with later dates off the storefront when applied, switches it on at its start and back to the default colours at its end', function () {
+    $this->travelTo('2026-12-26 10:00:00');
+    $themes = app(ThemeService::class);
+    $s = ($this->make)('seasonal_theme', ['key' => 'new-year', 'name' => ['ar' => 'رأس السنة'], 'tokens' => ['color-brand-600' => '#1e5b4f'],
+        'starts_at' => '2026-12-27 00:00', 'ends_at' => '2027-01-02 00:00']);
+    expect($this->engine->warnings($s)['warnings'])->toContain(__('marketing.suggestions.warnings.theme_scheduled', ['at' => '2026-12-27 00:00:00']));
+
+    $exec = ($this->approveApply)($s);
+    $theme = MarketingTheme::query()->sole();
+    expect($theme->is_active)->toBeFalse()
+        ->and($theme->starts_at->format('Y-m-d H:i'))->toBe('2026-12-27 00:00')
+        ->and($exec->after)->toBe(['active_theme_id' => null, 'scheduled_theme_id' => $theme->id])
+        ->and($themes->activeCss())->toBe('');
+    $this->artisan('marketing:switch-theme')->expectsOutput('No change.')->assertSuccessful();
+    expect($themes->activeCss())->toBe('');
+
+    $this->travelTo('2026-12-27 00:01:00');
+    $this->artisan('marketing:switch-theme')->expectsOutput('Theme switched: default → '.$theme->id)->assertSuccessful();
+    expect($themes->activeCss())->toContain('--color-brand-600:#1e5b4f;');
+    $this->artisan('marketing:switch-theme')->expectsOutput('No change.')->assertSuccessful();
+
+    $this->travelTo('2027-01-02 00:01:00');
+    $this->artisan('marketing:switch-theme')->expectsOutput('Theme switched: '.$theme->id.' → default')->assertSuccessful();
+    expect($themes->activeCss())->toBe('')->and($themes->active())->toBeNull();
+    $this->artisan('marketing:switch-theme')->expectsOutput('No change.')->assertSuccessful();
+});
+
+it('lets a switch made by hand stand between the dates, and goes straight from one occasion to the next', function () {
+    $this->travelTo('2027-02-01 09:00:00');
+    $themes = app(ThemeService::class);
+    $apply = fn (string $key, array $dates = []) => MarketingTheme::query()->findOrFail(($this->approveApply)(($this->make)('seasonal_theme',
+        ['key' => $key, 'name' => ['ar' => $key], 'tokens' => ['color-brand-600' => '#1e5b4f']] + $dates))->after['scheduled_theme_id'] ?? $themes->active()->id);
+
+    // live dates: on at once; switched off by hand ⇒ the scheduler does not bring it back
+    $ramadan = $apply('ramadan', ['starts_at' => '2027-02-01 00:00', 'ends_at' => '2027-03-09 00:00']);
+    expect($themes->active()?->id)->toBe($ramadan->id);
+    $this->actingAs($this->owner, 'marketer')->postJson(route('marketer.suggestions.themes.off'))->assertOk();
+    $this->artisan('marketing:switch-theme')->expectsOutput('No change.');
+    expect($themes->active())->toBeNull();
+
+    // a theme without dates, activated by hand, is never switched off by the scheduler
+    $manual = $apply('brand-refresh');
+    $this->travelTo('2027-03-08 23:00:00');
+    $this->artisan('marketing:switch-theme')->expectsOutput('No change.');
+    expect($themes->active()?->id)->toBe($manual->id);
+
+    // Ramadan back on by hand; Eid starts the minute Ramadan ends ⇒ Eid, without the default colours in between; then the defaults
+    $this->postJson(route('marketer.suggestions.themes.activate', $ramadan->id))->assertOk();
+    $eid = $apply('eid', ['starts_at' => '2027-03-09 00:00', 'ends_at' => '2027-03-12 00:00']);
+    expect($eid->is_active)->toBeFalse()->and($themes->active()?->id)->toBe($ramadan->id);
+    $this->travelTo('2027-03-09 00:02:00');
+    $this->artisan('marketing:switch-theme')->expectsOutput('Theme switched: '.$ramadan->id.' → '.$eid->id);
+    $this->travelTo('2027-03-12 00:02:00');
+    $this->artisan('marketing:switch-theme')->expectsOutput('Theme switched: '.$eid->id.' → default');
+    expect($themes->active())->toBeNull();
+});
+
+it('shows the occasion that started last when two are live at once, and returns to the longer one when it ends', function () {
+    $this->travelTo('2027-02-12 09:00:00');
+    $themes = app(ThemeService::class);
+    $stored = fn (string $key) => $themes->activateNew($key, ['ar' => $key], ['color-brand-600' => '#1e5b4f'], null, null, null, '2027-06-01 00:00:00')['after'];
+    [$ramadan, $valentine] = [$stored('ramadan'), $stored('valentine')];
+    // both sets of dates are given when both occasions have already started
+    $themes->setWindow($ramadan, '2027-02-01 00:00:00', '2027-03-09 00:00:00');
+    $themes->setWindow($valentine, '2027-02-10 00:00:00', '2027-02-15 00:00:00');
+
+    $this->artisan('marketing:switch-theme')->expectsOutput("Theme switched: default → {$valentine}");
+    $this->artisan('marketing:switch-theme')->expectsOutput('No change.');
+    expect($themes->active()?->id)->toBe($valentine);
+
+    $this->travelTo('2027-02-15 00:01:00');
+    $this->artisan('marketing:switch-theme')->expectsOutput("Theme switched: {$valentine} → {$ramadan}");
+    $this->artisan('marketing:switch-theme')->expectsOutput('No change.');
+    expect($themes->active()?->id)->toBe($ramadan);
+});
+
+it('edits the dates of a theme version from the themes page (ai_theme.approve), and a rolled-back scheduled theme never goes live', function () {
+    $this->travelTo('2027-02-01 09:00:00');
+    $s = ($this->make)('seasonal_theme', ['key' => 'ramadan', 'name' => ['ar' => 'رمضان'], 'tokens' => ['color-brand-600' => '#1e5b4f'], 'starts_at' => '2027-02-10 00:00']);
+    ($this->approveApply)($s);
+    $theme = MarketingTheme::query()->sole();
+    $url = route('marketer.suggestions.themes.window', $theme->id);
+
+    $this->actingAs(($this->staff)(['ai_suggestions.view', 'ai_suggestions.approve']), 'marketer')->postJson($url, ['starts_at' => '2027-02-08T00:00'])->assertForbidden();
+    $this->actingAs($this->owner, 'marketer')->postJson($url, ['starts_at' => '2027-02-08T00:00', 'ends_at' => '2027-02-07T00:00'])->assertStatus(422)->assertJsonValidationErrors('ends_at');
+    $this->postJson($url, ['starts_at' => '2027-02-08T00:00', 'ends_at' => '2027-03-11T00:00'])->assertOk();
+    expect($theme->fresh()->starts_at->format('Y-m-d H:i'))->toBe('2027-02-08 00:00')->and($theme->fresh()->ends_at->format('Y-m-d H:i'))->toBe('2027-03-11 00:00');
+    $this->get(route('marketer.suggestions.themes'))->assertOk()->assertSee('value="2027-02-08T00:00"', false)->assertSee('value="2027-03-11T00:00"', false);
+
+    $this->engine->rollback($s->fresh(), $this->owner);
+    expect($theme->fresh()->starts_at)->toBeNull()->and($theme->fresh()->ends_at)->toBeNull();
+    $this->travelTo('2027-02-08 00:05:00');
+    $this->artisan('marketing:switch-theme')->expectsOutput('No change.');
+    expect(app(ThemeService::class)->active())->toBeNull();
+});
+
+it('refuses theme dates that end before they start or have already ended', function () {
+    $this->travelTo('2027-02-01 09:00:00');
+    $theme = fn (array $dates) => ($this->make)('seasonal_theme', ['key' => 'x', 'name' => ['ar' => 'x'], 'tokens' => ['color-brand-600' => '#1e5b4f']] + $dates);
+
+    expect(fn () => $theme(['starts_at' => '2027-02-05 00:00', 'ends_at' => '2027-02-04 00:00']))->toThrow(SuggestionException::class)
+        ->and(fn () => $theme(['ends_at' => '2027-01-31 00:00']))->toThrow(SuggestionException::class)
+        ->and(MarketingSuggestion::count())->toBe(0);
+});
+
 it('guards coupon and offer margins (incl. flash + coupon stacking) and applies offers / bundles / sliders inactive', function () {
     $p = ($this->product)('alpha', '100', '80');
     // coupon 30% on a 20% margin product ⇒ refused; 10% ⇒ fine
@@ -371,10 +476,10 @@ it('renders every Suggestions Center page for the owner (ar + en) and lights the
         ($this->make)('product', ['name' => ['ar' => 'اسم']], 'product', $p->id)->id,
         ($this->make)('seasonal_theme', ['key' => 'eid', 'name' => ['ar' => 'عيد'], 'tokens' => ['color-accent' => '#ffcc00']])->id,
         ($this->make)('seo', ['meta_title' => ['ar' => 'x']], 'product', $p->id)->id,
-        ($this->make)('social_content', ['platform' => 'tiktok', 'format' => 'video', 'caption' => ['ar' => 'x']], 'product', $p->id)->id,
+        ($this->make)('social_content', ['platform' => 'tiktok', 'format' => 'video', 'caption' => ['ar' => 'x'], 'media' => ['https://3alraf.test/v.mp4']], 'product', $p->id)->id,
         ($this->make)('blog', ['title' => ['ar' => 'مقال'], 'slug' => 'maqal', 'content' => ['ar' => '<p>x</p>']])->id,
     ];
-    $pages = ['/marketer/suggestions', '/marketer/suggestions/log', ...array_map(fn ($pg) => '/marketer/suggestions/'.$pg, \App\Enums\Marketing\SuggestionTypeKey::pages())];
+    $pages = ['/marketer/suggestions', '/marketer/suggestions/log', ...array_map(fn ($pg) => '/marketer/suggestions/'.$pg, SuggestionTypeKey::pages())];
     $this->actingAs($this->owner, 'marketer');
     foreach (['ar', 'en'] as $loc) {
         $this->withSession(['marketer_locale' => $loc]);

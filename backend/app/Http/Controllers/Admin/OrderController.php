@@ -8,6 +8,7 @@ use App\Enums\OrderStatus;
 use App\Enums\PaymentStatus;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Admin\OrderReturnRequest;
+use App\Http\Requests\Admin\OrderShippingCostRequest;
 use App\Http\Requests\Admin\OrderStatusRequest;
 use App\Models\Branch;
 use App\Models\Order;
@@ -16,6 +17,7 @@ use App\Repositories\Contracts\OrderRepositoryInterface;
 use App\Services\ActivityTimeline;
 use App\Services\Orders\InvoicePdf;
 use App\Services\Orders\OrderPaymentService;
+use App\Services\Orders\OrderProfitService;
 use App\Services\Orders\OrderStatusService;
 use App\Services\Orders\ReturnService;
 use Illuminate\Http\JsonResponse;
@@ -32,7 +34,7 @@ class OrderController extends Controller implements HasMiddleware
         return [
             new Middleware('can:orders.view', only: ['index', 'datatable', 'show', 'invoice', 'invoicePdf', 'proofFile']),
             new Middleware('can:orders.edit', only: ['changeStatus', 'validateStatus']),
-            new Middleware('can:orders.payments', only: ['approveProof', 'rejectProof']),
+            new Middleware('can:orders.payments', only: ['approveProof', 'rejectProof', 'updateShippingCost']),
             new Middleware('can:returns.create', only: ['createReturn', 'validateReturn']),
         ];
     }
@@ -106,6 +108,14 @@ class OrderController extends Controller implements HasMiddleware
         $this->payments->rejectProof($this->find($id), $r->input('reason'));
 
         return $this->ok(__('orders.proof_rejected'), route('admin.orders.show', $id));
+    }
+
+    /** What the carrier really charges for this order (profit and ledger follow); locked once the carrier is settled. */
+    public function updateShippingCost(OrderShippingCostRequest $r, int $id, OrderProfitService $profit): JsonResponse
+    {
+        $profit->setShippingCost($this->orders->query()->findOrFail($id), (string) $r->validated('shipping_cost'));
+
+        return $this->ok(__('orders.shipping_cost_updated'), route('admin.orders.show', $id));
     }
 
     public function validateReturn(OrderReturnRequest $r, int $id): JsonResponse

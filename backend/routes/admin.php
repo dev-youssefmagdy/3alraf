@@ -374,6 +374,7 @@ Route::prefix('admin')->middleware('admin.locale')->name('admin.')->group(functi
         Route::get('orders/{id}/proof', [OrderController::class, 'proofFile'])->whereNumber('id')->name('orders.proof.file');
         Route::post('orders/{id}/proof/approve', [OrderController::class, 'approveProof'])->name('orders.proof.approve');
         Route::post('orders/{id}/proof/reject', [OrderController::class, 'rejectProof'])->name('orders.proof.reject');
+        Route::post('orders/{id}/shipping-cost', [OrderController::class, 'updateShippingCost'])->whereNumber('id')->name('orders.shipping-cost');
         Route::post('orders/{id}/returns/validate', [OrderController::class, 'validateReturn'])->name('orders.returns.validate');
         Route::post('orders/{id}/returns', [OrderController::class, 'createReturn'])->name('orders.returns.store');
 

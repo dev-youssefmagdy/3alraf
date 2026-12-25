@@ -207,7 +207,9 @@ class Order {
   bool get canCancel =>
       const {'pending', 'confirmed', 'processing'}.contains(statusValue);
 
-  bool get canReturn => statusValue == 'delivered';
+  /// Customer return requests are closed: an order is final once delivered
+  /// (returns policy). The server refuses them too.
+  bool get canReturn => false;
 }
 
 /// `next_action` after placing an order.

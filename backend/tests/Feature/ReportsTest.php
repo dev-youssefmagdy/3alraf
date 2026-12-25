@@ -1,8 +1,10 @@
 <?php
 
 use App\DTOs\Orders\CheckoutData;
+use App\DTOs\Orders\ReturnRequestData;
 use App\Enums\OrderStatus as S;
 use App\Enums\StockMovementType as T;
+use App\Models\Admin;
 use App\Models\Branch;
 use App\Models\City;
 use App\Models\Expense;
@@ -11,12 +13,14 @@ use App\Models\Order;
 use App\Models\PaymentMethod;
 use App\Models\Product;
 use App\Models\ShippingCompany;
-use App\Models\Admin;
+use App\Services\BarcodeService;
 use App\Services\Orders\OrderPlacementService;
+use App\Services\Orders\OrderProfitService;
 use App\Services\Orders\OrderStatusService;
+use App\Services\Orders\ReturnService;
+use App\Services\Reports\ReportService;
 use App\Services\Stock\StockLedger;
 use Database\Seeders\FoundationSeeder;
-use Illuminate\Support\Facades\DB;
 use Spatie\Permission\Models\Role;
 
 beforeEach(function () {
@@ -25,7 +29,7 @@ beforeEach(function () {
     $this->t = '/admin';
     $this->c = '/admin';
     $branch = Branch::first();
-    $p = Product::create(['type' => 'simple', 'name' => ['ar' => 'منتج', 'en' => 'Prod'], 'slug' => 'rp', 'sku' => 'RP', 'barcode' => app(\App\Services\BarcodeService::class)->generateUnique()]);
+    $p = Product::create(['type' => 'simple', 'name' => ['ar' => 'منتج', 'en' => 'Prod'], 'slug' => 'rp', 'sku' => 'RP', 'barcode' => app(BarcodeService::class)->generateUnique()]);
     listProduct($p, ['price' => 100, 'cost' => 60, 'is_active' => true]);
     app(StockLedger::class)->record($branch->id, $p->id, 0, T::PURCHASE_IN, 100, '60.00');
     $this->product = $p;
@@ -78,7 +82,7 @@ it('computes the sales and net profit reports from orders per CALCULATIONS.md', 
     $prod = reportData($this, "{$this->t}/reports/products");
     expect($prod['rows'][0]['qty'])->toBe('5')->and($prod['rows'][0]['revenue'])->toBe('500.00');   // 2 delivered + 3 confirmed
 
-    foreach (\App\Services\Reports\ReportService::KEYS as $k) {
+    foreach (ReportService::KEYS as $k) {
         $this->get("{$this->t}/reports/$k")->assertOk();
         $this->get("{$this->t}/reports/$k/export?from=2020-01-01")->assertOk()->assertHeader('content-type', 'text/csv; charset=UTF-8');
     }
@@ -92,8 +96,8 @@ it('computes the sales and net profit reports from orders per CALCULATIONS.md', 
 it('subtracts returns and shows refunds', function () {
     $o = ($this->deliver)(($this->place)(2));
     $item = $o->items()->first();
-    $ret = app(\App\Services\Orders\ReturnService::class);
-    $r = $ret->request($o, new \App\DTOs\Orders\ReturnRequestData(quantities: [$item->id => 1], reason: 'x', restock: true, refundShipping: false, returnShippingCost: '5.00'));
+    $ret = app(ReturnService::class);
+    $r = $ret->request($o, new ReturnRequestData(quantities: [$item->id => 1], reason: 'x', restock: true, refundShipping: false, returnShippingCost: '5.00'));
     $ret->approve($r);
     $rep = reportData($this, "{$this->t}/reports/returns");
     expect(card($rep, 'returns'))->toBe('1')->and(card($rep, 'return_value'))->toBe('100.00');
@@ -101,6 +105,18 @@ it('subtracts returns and shows refunds', function () {
     // reversal = return_value(100) - returned_cogs(60) = 40 ; return shipping 5
     expect(card($np, 'net_profit'))->toBe(number_format((float) $o->net_profit - 40 - 5, 2));
     expect(reportData($this, "{$this->t}/reports/products")['rows'][0]['qty'])->toBe('1');
+});
+
+it('shows the shipping absorbed by the store as an "of which" line that is not deducted a second time', function () {
+    $a = ($this->deliver)(($this->place)(2));                       // seeded Cairo rate: the customer pays 40, the carrier charges 30
+    ($this->deliver)(($this->place)(1));                            // keeps its 10 shipping margin: it must not offset what the other order absorbs
+    app(OrderProfitService::class)->setShippingCost($a, '65');      // the carrier really charged 65: the store absorbs 25
+
+    $np = reportData($this, "{$this->t}/reports/net-profit");
+
+    $line = fn (string $key) => collect($np['rows'])->firstWhere('line', __("reports.line.$key"))['amount'];
+    expect($line('shipping_paid'))->toBe('95.00')->and($line('shipping_absorbed'))->toBe('25.00')
+        ->and(card($np, 'net_profit'))->toBe('105.00');             // (200 - 120 + 40 - 65) + (100 - 60 + 40 - 30)
 });
 
 it('enforces report permissions', function () {

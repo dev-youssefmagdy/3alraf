@@ -9,20 +9,28 @@ use App\Models\Brand;
 use App\Models\Category;
 use App\Models\City;
 use App\Models\Customer;
+use App\Models\Order;
+use App\Models\OrderReturn;
 use App\Models\PaymentMethod;
 use App\Models\Product;
 use App\Models\ShippingCompany;
+use App\Models\StaticPage;
+use App\Models\StockLevel;
 use App\Notifications\AuthCodeNotification;
+use App\Services\BarcodeService;
+use App\Services\Orders\OrderPaymentService;
 use App\Services\Orders\OrderPlacementService;
 use App\Services\Orders\OrderStatusService;
 use App\Services\Stock\StockLedger;
 use Database\Seeders\FoundationSeeder;
+use Illuminate\Http\Client\Factory;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
 
 beforeEach(function () {
     Cache::flush();
@@ -43,7 +51,7 @@ beforeEach(function () {
     $this->cat->update(['path' => (string) $this->cat->id]);
     $this->brand = Brand::create(['name' => ['ar' => 'سوني', 'en' => 'Sony'], 'slug' => 'sony', 'is_active' => true]);
     $this->mk = function (string $slug, $price, $sale = null, bool $inCat = true) {
-        $p = Product::create(['type' => 'simple', 'name' => ['ar' => "منتج $slug", 'en' => "P $slug"], 'slug' => $slug, 'sku' => strtoupper($slug), 'barcode' => app(\App\Services\BarcodeService::class)->generateUnique(), 'brand_id' => $this->brand->id]);
+        $p = Product::create(['type' => 'simple', 'name' => ['ar' => "منتج $slug", 'en' => "P $slug"], 'slug' => $slug, 'sku' => strtoupper($slug), 'barcode' => app(BarcodeService::class)->generateUnique(), 'brand_id' => $this->brand->id]);
         $inCat && $p->categories()->attach($this->cat->id);
         listProduct($p, ['price' => $price, 'sale_price' => $sale, 'cost' => 60, 'is_active' => true]);
         app(StockLedger::class)->record($this->branch->id, $p->id, 0, T::PURCHASE_IN, 50, '60.00');
@@ -184,7 +192,7 @@ it('a customer token keeps working whatever X-Tenant an old build sends; orders 
     $this->postJson("{$this->api}/auth/register", ['name' => 'X', 'email' => 'customer@egy.test', 'password' => 'secret123', 'password_confirmation' => 'secret123'], ['X-Tenant' => 'sa'])->assertStatus(422); // one store: e-mail taken
     $o = app(OrderPlacementService::class)->place(new CheckoutData(name: 'A', phone: '1', cityId: $this->city->id, address: 'x', shippingCompanyId: $this->company->id, paymentMethodId: $this->cod->id), [['product_id' => $this->p1->id, 'variant_id' => 0, 'qty' => 1]])['order'];
     $this->getJson("{$this->api}/orders/{$o->public_token}", ['X-Tenant' => 'sa'])->assertOk();
-    $this->getJson("{$this->api}/orders/".\Illuminate\Support\Str::uuid())->assertNotFound();
+    $this->getJson("{$this->api}/orders/".Str::uuid())->assertNotFound();
 });
 
 // ------------------------------------------------------------------ catalog
@@ -207,7 +215,7 @@ it('serves home, menu, catalog with filters/sort/pagination, facets, suggest, pr
     expect($d->json('data.variants.0.price'))->toBe('250.00')->and($d->json('data.variants.0.in_stock'))->toBeTrue()->and($d->json('data'))->not->toHaveKey('cost');
     $this->getJson("{$this->api}/products/missing")->assertNotFound();
 
-    \App\Models\StaticPage::where('slug', 'terms')->first()->update(['content' => ['ar' => 'نص', 'en' => 'Body']]);
+    StaticPage::where('slug', 'terms')->first()->update(['content' => ['ar' => 'نص', 'en' => 'Body']]);
     $this->getJson("{$this->api}/pages")->assertOk()->assertJsonFragment(['slug' => 'terms']);
     $this->getJson("{$this->api}/pages/terms", ['Accept-Language' => 'en'])->assertOk()->assertJsonPath('data.content', 'Body');
 });
@@ -273,7 +281,7 @@ it('places a plain COD order (upfront shipping off): pending admin confirmation,
     expect($json)->not->toContain('cogs')->not->toContain('net_profit')->not->toContain('unit_cost')->not->toContain('affiliate_commission')->not->toContain('shipping_cost');
     $this->getJson("{$this->api}/cart", $h)->assertJsonCount(0, 'data.items'); // cart cleared
     // stock reserved by the placement service
-    expect((int) \App\Models\StockLevel::where('product_id', $this->p1->id)->value('reserved'))->toBe(2);
+    expect((int) StockLevel::where('product_id', $this->p1->id)->value('reserved'))->toBe(2);
     $this->postJson("{$this->api}/checkout", $this->body + ['payment_method_id' => $this->cod->id], $h)->assertStatus(422); // empty cart
 });
 
@@ -294,13 +302,13 @@ it('requires a prepay method for COD with upfront shipping and follows the walle
     $this->postJson("{$this->api}/orders/$token/proof", ['proof' => UploadedFile::fake()->create('x.exe', 10)])->assertStatus(422);
     $p = $this->postJson("{$this->api}/orders/$token/proof", ['proof' => UploadedFile::fake()->image('p.png')])->assertOk()->assertJsonPath('data.payment_status', 'pending_review')->assertJsonPath('data.has_proof', true);
     expect(json_encode($p->json()))->not->toContain('payment-proofs');   // private path never exposed
-    Storage::disk('private')->assertExists(\App\Models\Order::where('public_token', $token)->value('payment_proof'));
+    Storage::disk('private')->assertExists(Order::where('public_token', $token)->value('payment_proof'));
 
     // the upload alone confirms nothing: only the admin does
-    $order = \App\Models\Order::where('public_token', $token)->first();
+    $order = Order::where('public_token', $token)->first();
     expect($order->status)->toBe(S::PENDING);
     $this->getJson("{$this->api}/orders/$token")->assertJsonPath('data.status.value', 'pending');
-    app(\App\Services\Orders\OrderPaymentService::class)->approveProof($order->fresh());
+    app(OrderPaymentService::class)->approveProof($order->fresh());
     $this->getJson("{$this->api}/orders/$token/track")->assertOk()->assertJsonPath('data.payment_status', 'partially_paid')->assertJsonPath('data.status', 'pending');
 });
 
@@ -318,7 +326,7 @@ it('starts an online payment (redirect URL), offers a retry link and reports the
     $this->postJson("{$this->api}/orders/$token/pay")->assertOk()->assertJsonPath('data.payment_url', 'https://accept.paymob.com/api/acceptance/iframes/22?payment_token=PKEY');
 
     // gateway down -> order still placed, app is told to retry
-    Http::swap(new \Illuminate\Http\Client\Factory);
+    Http::swap(new Factory);
     Http::fake(['*' => Http::response([], 500)]);
     $h2 = ['X-Cart-Token' => $this->postJson("{$this->api}/cart/items", ['product_id' => $this->p1->id, 'variant_id' => 0, 'quantity' => 1])->headers->get('X-Cart-Token')];
     $this->postJson("{$this->api}/checkout", $this->body + ['payment_method_id' => $this->paymob->id], $h2)->assertCreated()->assertJsonPath('meta.next_action', 'retry_payment')->assertJsonPath('meta.payment_url', null);
@@ -341,16 +349,24 @@ it('lists only the caller own orders, shows by token, and handles returns for de
     $this->getJson("{$this->api}/orders/nope")->assertNotFound();
 
     $item = $mine->items()->first();
-    $this->postJson("{$this->api}/orders/{$mine->public_token}/return", ['items' => [['order_item_id' => $item->id, 'quantity' => 1]], 'reason' => 'x'], $h)->assertStatus(422); // not delivered yet
     foreach ([S::CONFIRMED, S::PROCESSING, S::SHIPPED, S::DELIVERED] as $to) {
         app(OrderStatusService::class)->change($mine, $to);
         app(OrderStatusService::class)->change($theirs, $to);
     }
     $this->postJson("{$this->api}/orders/{$theirs->public_token}/return", ['items' => [['order_item_id' => $theirs->items()->first()->id, 'quantity' => 1]]], $h)->assertForbidden(); // not the owner
+    // customer return requests are closed (no returns after delivery): a clear 422, nothing created; admins still create exceptional returns
+    $this->postJson("{$this->api}/orders/{$mine->public_token}/return", ['items' => [['order_item_id' => $item->id, 'quantity' => 1]], 'reason' => 'broken'], $h)
+        ->assertStatus(422)->assertJsonPath('errors.order.0', __('orders.customer_returns_closed'));
+    expect(OrderReturn::count())->toBe(0);
+    $this->getJson("{$this->api}/orders/{$mine->public_token}", $h)->assertJsonCount(0, 'data.returns');
+    $this->postJson("{$this->api}/orders/{$mine->public_token}/return", ['items' => [['order_item_id' => $item->id, 'quantity' => 1]]])->assertUnauthorized();
+
+    // the switch brings the request back as it was
+    config(['checkout.customer_returns' => true]);
+    $this->postJson("{$this->api}/orders/{$mine->public_token}/return", ['reason' => 'broken'], $h)->assertStatus(422)->assertJsonValidationErrors('items');
     $this->postJson("{$this->api}/orders/{$mine->public_token}/return", ['items' => [['order_item_id' => $item->id, 'quantity' => 1]], 'reason' => 'broken'], $h)
         ->assertCreated()->assertJsonPath('data.status', 'requested');
     $this->getJson("{$this->api}/orders/{$mine->public_token}", $h)->assertJsonPath('data.returns.0.reason', 'broken');
-    $this->postJson("{$this->api}/orders/{$mine->public_token}/return", ['items' => [['order_item_id' => $item->id, 'quantity' => 1]]])->assertUnauthorized();
 });
 
 // ------------------------------------------------------------------ addresses / wishlist / reviews
@@ -421,7 +437,7 @@ it('attributes an order to the affiliate sent in X-Affiliate-Ref', function () {
     $aff = Affiliate::where('email', 'aff@egy.test')->first();
     $h = ['X-Affiliate-Ref' => $aff->uuid, 'X-Cart-Token' => $this->postJson("{$this->api}/cart/items", ['product_id' => $this->p1->id, 'variant_id' => 0, 'quantity' => 1])->headers->get('X-Cart-Token')];
     $t = $this->postJson("{$this->api}/checkout", $this->body + ['payment_method_id' => $this->cod->id], $h)->assertCreated()->json('data.token');
-    expect(\App\Models\Order::where('public_token', $t)->value('affiliate_id'))->toBe($aff->id);
+    expect(Order::where('public_token', $t)->value('affiliate_id'))->toBe($aff->id);
 });
 
 it('keeps every route name unique and registers the mobile API once (no api.v1.h.* twin)', function () {

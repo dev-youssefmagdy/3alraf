@@ -18,6 +18,7 @@ class CartResource extends JsonResource
                 'name' => $i['name'], 'slug' => $i['slug'], 'image' => $i['image'], 'unit_price' => $i['unit_price'], 'available' => $i['available']])->values(),
             'packaging' => $c['packaging'] ?? null,
             'has_flash' => (bool) ($c['flash'] ?? false),
+            'min_order' => $c['min_order'] ?? null, // {amount, remaining}: checkout is refused while remaining > 0
             'totals' => $t ? [
                 'subtotal' => $t['subtotal'], 'discount' => $t['discount'], 'shipping' => $t['shipping'], 'shipping_discount' => $t['shippingDiscount'], 'shipping_net' => $t['shippingNet'],
                 'tax' => $t['tax'], 'payment_fee' => $t['paymentFeeCharged'], 'total' => $t['total'], 'cod_fee' => $t['codFee'], 'cod_fee_label' => $t['codFeeLabel'] ?? null, 'packaging_fee' => $t['packagingFee'], 'cod_amount' => $t['codAmount'], 'prepaid_shipping' => $t['prepaidShipping'],

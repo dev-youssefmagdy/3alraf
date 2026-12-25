@@ -330,6 +330,14 @@
   "cartRemoved": "تمت إزالة المنتج من السلة.",
   "cartUnavailable": "غير متوفر",
   "cartUnavailableNotice": "أزل المنتجات غير المتوفرة للمتابعة",
+  "cartMinOrderNotice": "ضيف منتجات بـ {amount} كمان عشان توصل للحد الأدنى للطلب",
+  "@cartMinOrderNotice": {
+    "placeholders": {
+      "amount": {
+        "type": "String"
+      }
+    }
+  },
   "cartComponent": "{name} × {count}",
   "@cartComponent": {
     "placeholders": {

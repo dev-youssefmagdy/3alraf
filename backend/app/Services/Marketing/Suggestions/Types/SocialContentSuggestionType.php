@@ -4,6 +4,7 @@ namespace App\Services\Marketing\Suggestions\Types;
 
 use App\Enums\Marketing\SuggestionTypeKey;
 use App\Jobs\PublishSocialPostJob;
+use App\Models\Category;
 use App\Models\MarketingSuggestion;
 use App\Models\Product;
 use App\Models\SocialAccount;
@@ -18,8 +19,9 @@ use Illuminate\Validation\Rule;
 /**
  * One social post for ONE platform (facebook | instagram | tiktok): caption, hashtags, CTA, link and media (public HTTPS image / video URLs).
  * Claude drafts it (MCP create_social_posts makes one suggestion per platform); a person with social.publish approves; apply = publish:
- * a SocialPost row + PublishSocialPostJob (delayed to suggested_publish_at when that is in the future). There is no rollback: a live post
- * is removed by a person on the platform itself. Optional target: the product the post is about.
+ * a SocialPost row + PublishSocialPostJob, or, when suggested_publish_at is in the future, only the row: `social:publish-due` sends it at
+ * that time. There is no rollback: a live post is removed by a person on the platform itself. Optional target: the product or category the
+ * post is about (a post is held back while that page is not live: SocialPublisher::blocked).
  */
 class SocialContentSuggestionType extends AbstractSuggestionType
 {
@@ -27,7 +29,7 @@ class SocialContentSuggestionType extends AbstractSuggestionType
 
     public const FORMATS = ['post', 'story', 'reel', 'carousel', 'video'];
 
-    protected array $targetModels = ['product' => Product::class];
+    protected array $targetModels = ['product' => Product::class, 'category' => Category::class];
 
     public function key(): SuggestionTypeKey
     {
@@ -112,13 +114,16 @@ class SocialContentSuggestionType extends AbstractSuggestionType
     {
         $p = (array) $s->payload;
         $this->ensure($this->check($p, $target, $s));
-        if (! SocialAccount::for($p['platform'])->isConnected()) {
-            throw SuggestionException::make('social_not_connected', 409, ['platform' => $p['platform']]);
-        }
         $at = isset($p['suggested_publish_at']) ? CarbonImmutable::parse($p['suggested_publish_at']) : null;
         $at = $at?->isFuture() ? $at : null;
+        // a post for later is checked against its account when its time comes (the account may be connected by then)
+        if (! $at && ! SocialAccount::for($p['platform'])->isConnected()) {
+            throw SuggestionException::make('social_not_connected', 409, ['platform' => $p['platform']]);
+        }
         $post = SocialPost::query()->firstOrCreate(['suggestion_id' => $s->id], ['platform' => $p['platform'], 'status' => 'queued', 'scheduled_at' => $at, 'requested_by' => $adminId]);
-        PublishSocialPostJob::dispatch($post->id)->delay($at)->afterCommit();
+        if (! $at) {
+            PublishSocialPostJob::dispatch($post->id)->afterCommit();
+        }
 
         return new ApplyResult(['published' => false], ['social_post_id' => $post->id, 'platform' => $post->platform, 'scheduled_at' => $at?->toDateTimeString()],
             'social_post', $post->id, [__('marketing.social.queued')]);

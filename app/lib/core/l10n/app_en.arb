@@ -282,6 +282,7 @@
   "cartRemoved": "Item removed from your cart.",
   "cartUnavailable": "Unavailable",
   "cartUnavailableNotice": "Remove unavailable items to continue",
+  "cartMinOrderNotice": "Add {amount} more to reach the minimum order",
   "cartComponent": "{name} × {count}",
   "discountCode": "Discount code",
   "discountApply": "Apply",

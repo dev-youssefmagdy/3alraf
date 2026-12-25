@@ -10,7 +10,9 @@ use App\Enums\AdjustmentReason;
 use App\Enums\AdjustmentType;
 use App\Enums\OrderStatus as S;
 use App\Enums\StockMovementType as T;
+use App\Events\OrderPaymentUpdated;
 use App\Events\OrderStatusChanged;
+use App\Models\Admin;
 use App\Models\Branch;
 use App\Models\City;
 use App\Models\DiscountCode;
@@ -26,19 +28,23 @@ use App\Models\PaymentMethod;
 use App\Models\Product;
 use App\Models\ShippingCompany;
 use App\Models\Supplier;
-use App\Models\Admin;
-use App\Services\ExpenseService;
+use App\Services\BarcodeService;
 use App\Services\Erp\Accounting\PeriodService;
+use App\Services\Erp\Posting\DocumentPoster;
+use App\Services\Erp\Posting\PaymentPoster;
 use App\Services\Erp\Posting\PurchasePoster;
+use App\Services\Erp\Posting\SalesPoster;
 use App\Services\Erp\Reports\LedgerReports;
+use App\Services\ExpenseService;
 use App\Services\Orders\CarrierSettlementService;
 use App\Services\Orders\OrderPlacementService;
+use App\Services\Orders\OrderProfitService;
 use App\Services\Orders\OrderStatusService;
 use App\Services\Orders\ReturnService;
 use App\Services\PurchaseService;
+use App\Services\Stock\StockLedger;
 use App\Services\StockAdjustmentService;
 use App\Services\StockTransferService;
-use App\Services\Stock\StockLedger;
 use Database\Seeders\FoundationSeeder;
 
 beforeEach(function () {
@@ -46,14 +52,14 @@ beforeEach(function () {
     codUpfront(false);   // carrier collects the full total
     $this->t = '/admin';
     $this->branch = Branch::first();
-    $mk = fn (string $slug, string $price, string $cost) => tap(Product::create(['type' => 'simple', 'name' => ['ar' => 'م', 'en' => $slug], 'slug' => $slug, 'sku' => strtoupper($slug), 'barcode' => app(\App\Services\BarcodeService::class)->generateUnique()]), function ($p) use ($price, $cost) {
+    $mk = fn (string $slug, string $price, string $cost) => tap(Product::create(['type' => 'simple', 'name' => ['ar' => 'م', 'en' => $slug], 'slug' => $slug, 'sku' => strtoupper($slug), 'barcode' => app(BarcodeService::class)->generateUnique()]), function ($p) use ($price, $cost) {
         listProduct($p, ['price' => $price, 'cost' => $cost, 'is_active' => true]);
         app(StockLedger::class)->record(Branch::first()->id, $p->id, 0, T::PURCHASE_IN, 100, $cost);
     });
     $this->product = $mk('pa', '100', '60');
     $this->product2 = $mk('pb', '50', '30');
     // purchase_in above is raw stock set-up (no PO), so the ledger inventory starts at 0; business documents below drive it
-    $this->place = function (array $lines = null, array $o = []) {
+    $this->place = function (?array $lines = null, array $o = []) {
         $lines ??= [[$this->product->id, 2]];
 
         return app(OrderPlacementService::class)->place(new CheckoutData(
@@ -121,7 +127,7 @@ it('posts sale + COGS at shipment (default recognition) and the payment on deliv
 
 it('handles partial payments by cumulative amount and never double posts a replay', function () {
     $o = ($this->ship)(($this->place)());
-    $poster = app(\App\Services\Erp\Posting\PaymentPoster::class);
+    $poster = app(PaymentPoster::class);
     $o->update(['paid_amount' => '50.00']);
     $poster->sync($o->refresh());
     $poster->sync($o->refresh());                                   // replay
@@ -241,7 +247,7 @@ it('cancel before recognition posts nothing, cancel after shipment (returned to 
 it('cancel of a paid wallet-style order refunds the money in the ledger', function () {
     $o = ($this->ship)(($this->place)());
     $o->update(['paid_amount' => $o->total]);
-    app(\App\Services\Erp\Posting\PaymentPoster::class)->sync($o->refresh());
+    app(PaymentPoster::class)->sync($o->refresh());
     app(OrderStatusService::class)->change($o, S::CANCELLED);
     // the COD money sits with the carrier (receivable), the refund is paid by the merchant from cash (ERP-001), never credited to the carrier
     expect((float) ($this->bal)('receivable'))->toBe(0.0)->and((float) ($this->bal)('carrier_receivable'))->toBe((float) $o->total)->and((float) ($this->bal)('cash'))->toBe(-(float) $o->total);
@@ -315,7 +321,7 @@ it('never double posts when an event is replayed', function () {
     foreach (range(1, 3) as $_) {
         event(new OrderStatusChanged($o->refresh(), S::PENDING, S::CONFIRMED));
         event(new OrderStatusChanged($o->refresh(), S::SHIPPED, S::DELIVERED));
-        event(new \App\Events\OrderPaymentUpdated($o->refresh(), 'paid'));
+        event(new OrderPaymentUpdated($o->refresh(), 'paid'));
     }
     expect(JournalEntry::count())->toBe($n)->and(Account::pluck('current_balance', 'id'))->toEqual($before);
 });
@@ -326,6 +332,35 @@ it('settles a carrier: cash minus carrier fee, receivable cleared', function () 
     $o = ($this->deliver)($o);
     app(CarrierSettlementService::class)->settle($o->shipping_company_id, now()->subDay()->toDateString(), now()->toDateString());
     expect((float) ($this->bal)('carrier_receivable'))->toBe(0.0)->and((float) ($this->bal)('cash'))->toBe((float) $o->total - 25)->and((float) ($this->bal)('shipping_payable'))->toBe(0.0);
+    assertLedgerBalanced();
+});
+
+it('posts only the delta when the carrier cost of a recognised order is corrected; retry, repost and cancel never double it', function () {
+    $profit = app(OrderProfitService::class);
+    $o = ($this->place)();
+
+    $profit->setShippingCost($o, '25');                               // not recognised yet: no entry, the recognition books 25
+    expect(JournalEntry::count())->toBe(0);
+    $o = ($this->ship)($o);
+    $before = (float) $o->net_profit;
+    $profit->setShippingCost($o, '55');                               // the carrier invoice came 30 higher
+    $profit->setShippingCost($o, '55');                               // replay: zero delta, no second entry
+    expect((float) ($this->bal)('shipping_expense'))->toBe(55.0)->and((float) ($this->bal)('shipping_payable'))->toBe(55.0)
+        ->and(JournalEntry::where('idempotency_key', 'like', 'order:'.$o->id.':shipping-cost:%')->count())->toBe(1);
+    $profit->setShippingCost($o, '35');                               // corrected down: Dr payable / Cr expense 20
+    expect((float) ($this->bal)('shipping_expense'))->toBe(35.0)->and((float) ($this->bal)('shipping_payable'))->toBe(35.0)
+        ->and((float) $o->net_profit)->toBe($before - 10);
+    expect(ledgerNet())->toBe(number_format((float) $o->net_profit, 2));
+
+    $o->update(['shipping_cost' => '40.00']);                         // a delta the listener missed (posting failure): the retry posts it
+    app(DocumentPoster::class)->post('order', $o->id);
+    expect((float) ($this->bal)('shipping_expense'))->toBe(40.0);
+    app(DocumentPoster::class)->repost(JournalEntry::where('idempotency_key', 'order:'.$o->id.':confirm')->first(), $this->admin->id, 'fix');
+    expect((float) ($this->bal)('shipping_expense'))->toBe(40.0)->and((float) ($this->bal)('shipping_payable'))->toBe(40.0);   // family reversed, re-posted from the order
+    assertLedgerBalanced();
+
+    ($this->to)($o, S::CANCELLED);                                    // returned to sender: the whole family goes
+    expect((float) ($this->bal)('shipping_expense'))->toBe(0.0)->and((float) ($this->bal)('shipping_payable'))->toBe(0.0);
     assertLedgerBalanced();
 });
 
@@ -343,8 +378,8 @@ it('logs a closed-period posting failure without breaking the business flow, and
     foreach ($periods->reverse() as $p) {
         $ps->reopen($p->refresh(), $this->admin->id, 'fix');
     }
-    app(\App\Services\Erp\Posting\SalesPoster::class)->confirmed($o);
-    app(\App\Services\Erp\Posting\SalesPoster::class)->confirmed($o);
+    app(SalesPoster::class)->confirmed($o);
+    app(SalesPoster::class)->confirmed($o);
     expect(JournalEntry::count())->toBe(1);
 });
 

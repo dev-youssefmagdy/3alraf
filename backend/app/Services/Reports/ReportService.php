@@ -170,12 +170,13 @@ class ReportService
         return $d + compact('gross', 'fees', 'order', 'reversal', 'net');
     }
 
+    /** `shipping_absorbed` is an "of which" line: it is part of shipping_paid, never a second deduction (CALCULATIONS.md §Reports). */
     private function buildNetProfit(ReportFilter $f): array
     {
         $l = $this->netProfitLines($f);
         $rows = collect([
             ['revenue', $l['revenue'], 'income'], ['cogs', $l['cogs'], 'cost'], ['gross_profit', $l['gross'], 'total'],
-            ['shipping_collected', $l['shipping_net'], 'income'], ['cod_fee', $l['cod_fee'], 'income'], ['packaging', $l['packaging'], 'income'], ['shipping_paid', $l['shipping_cost'], 'cost'], ['payment_fees', $l['fees'], 'cost'], ['affiliate_commission', $l['commission'], 'cost'],
+            ['shipping_collected', $l['shipping_net'], 'income'], ['cod_fee', $l['cod_fee'], 'income'], ['packaging', $l['packaging'], 'income'], ['shipping_paid', $l['shipping_cost'], 'cost'], ['shipping_absorbed', $l['shipping_absorbed'], 'info'], ['payment_fees', $l['fees'], 'cost'], ['affiliate_commission', $l['commission'], 'cost'],
             ['order_profit', $l['order'], 'total'], ['returns_reversal', $l['reversal'], 'cost'], ['return_shipping', $l['return_shipping'], 'cost'], ['expenses', $l['expenses'], 'cost'], ['net_profit', $l['net'], 'total'],
         ])->map(fn ($r) => ['line' => __('reports.line.'.$r[0]), 'amount' => $r[1], 'kind' => $r[2]])->all();
 

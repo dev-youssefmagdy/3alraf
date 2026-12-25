@@ -6,6 +6,7 @@ use App\DTOs\Marketing\SuggestionEditData;
 use App\DTOs\Marketing\SuggestionInput;
 use App\Enums\Marketing\SuggestionExecutionStatus as X;
 use App\Enums\Marketing\SuggestionStatus as S;
+use App\Enums\Marketing\SuggestionTypeKey;
 use App\Models\Marketer;
 use App\Models\MarketingSuggestion;
 use App\Models\MarketingSuggestionActivityLog;
@@ -173,6 +174,41 @@ class SuggestionEngine
         }
 
         return $s;
+    }
+
+    /**
+     * social:import-campaign re-run: new content for an APPLIED social post that has not gone out yet (the caller holds its row and has
+     * checked that). Unlike update() the suggestion stays applied: the campaign was approved as a whole, so a corrected caption, picture
+     * or time needs no second approval. New version + revision, as for an edit. Returns false when nothing changed.
+     */
+    public function amend(MarketingSuggestion $s, SuggestionInput $in, SuggestionActor $actor): bool
+    {
+        return DB::transaction(function () use ($s, $in, $actor) {
+            $s = $this->repo->lockForUpdate($s->id);
+            if ($s->type !== SuggestionTypeKey::SOCIAL_CONTENT || $s->status !== S::APPLIED) {
+                throw SuggestionException::make('not_editable', 409, ['status' => $s->status->value]);
+            }
+            $h = $this->types->get($s->type);
+            $payload = $h->normalize($in->payload, $in->targetType);
+            $target = $h->resolveTarget($in->targetType, $in->targetId);
+            if ($in->targetType !== null && ! $target) {
+                throw SuggestionException::make('target_not_found', 422);
+            }
+            $check = $h->check($payload, $target, $s);
+            if ($check['errors']) {
+                throw SuggestionException::validation($check['errors']);
+            }
+            $hash = SuggestionHasher::content($s->type->value, $in->targetType, $target?->getKey(), $payload);
+            if ($hash === $s->content_hash && $in->title === $s->title) {
+                return false;
+            }
+            $this->repo->update($s, ['title' => mb_substr($in->title, 0, 200), 'payload' => $payload, 'target_entity_type' => $in->targetType,
+                'target_entity_id' => $target?->getKey(), 'content_hash' => $hash, 'version' => $s->version + 1]);
+            $this->revision($s, $actor, [], 'amended');
+            $this->log($s, 'edited', $actor, ['version' => $s->version, 'amended' => true]);
+
+            return true;
+        });
     }
 
     // ------------------------------------------------------------------ review

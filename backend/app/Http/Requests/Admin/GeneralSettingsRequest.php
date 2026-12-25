@@ -29,6 +29,7 @@ class GeneralSettingsRequest extends FormRequest
             'timezone' => ['required', 'timezone:all'],
             'gift_finder_enabled' => ['nullable', 'boolean'],
             'customer_cancel_enabled' => ['nullable', 'boolean'],
+            'min_order_amount' => ['sometimes', 'required', 'numeric', 'min:0', 'max:999999'], // goods subtotal before coupon, without shipping; 0 = no minimum
             // affiliate sales bonus (docs/CALCULATIONS.md §Affiliate sales bonus): saved when the threshold field is submitted; the launch date is read-only
             'affiliate_bonus_enabled' => ['nullable', 'boolean'],
             // threshold ≥ 1,000 so a typo cannot mint hundreds of withdrawable bonuses; 0 < amount < threshold (0 would burn sales into 0.00 bonuses)

@@ -12,8 +12,11 @@ return [
     'review_approved' => 'Review approved.', 'review_rejected' => 'Review rejected.', 'review_submitted' => 'Thanks! Your review will appear after moderation.',
     'review_not_purchased' => 'Only customers who received this product can review it.',
     'slug_reserved' => 'This slug is reserved.', 'min_sales_hint' => 'Lifetime delivered sales from which this percentage applies.',
+    'cover_hint' => 'Shown on the post card, at the top of the post and when its link is shared. Best size: 1200 × 630.',
     'static_slug_hint' => 'Shown at /{locale}/page/{slug}.', 'blog_slug_hint' => 'Shown at /{locale}/blog/{slug}.', 'custom_slug_hint' => 'Page address: :url (slug after the domain).',
     'filters' => 'Filters', 'pinned_products' => 'Pinned products', 'pinned_hint' => 'Pinned products always show first, in this order.', 'pin' => 'Pin',
+    'coupons_hint' => 'Each coupon shows on the page only while it can be used, and leaves by itself when it ends or its uses run out.',
+    'page_coupons' => 'Discount coupons', 'copy_code' => 'Copy code', 'coupon_until' => 'Valid until',
     'lists_intro' => 'Pinned products are shown first (in order); remaining slots are filled automatically and duplicates are removed.',
     'fill_hint' => [
         'recommended' => 'Auto fill: same category / bought together (on a product page), then best sellers, then newest.',
@@ -48,9 +51,9 @@ return [
     'related' => 'You may also like', 'option' => 'Option', 'qty' => 'Qty', 'apply' => 'Apply',
     'sort' => ['newest' => 'Newest', 'price_asc' => 'Price: low to high', 'price_desc' => 'Price: high to low', 'best_selling' => 'Best selling'],
     'fields' => [
-        'title' => 'Title', 'content' => 'Content', 'excerpt' => 'Excerpt', 'meta_description' => 'Meta description', 'published_at' => 'Publish date', 'amount' => 'Amount', 'rating' => 'Rating', 'body' => 'Comment', 'min_sales' => 'Minimum lifetime sales',
+        'title' => 'Title', 'content' => 'Content', 'excerpt' => 'Excerpt', 'meta_description' => 'Meta description', 'meta_title' => 'Meta title', 'cover' => 'Cover image', 'published_at' => 'Publish date', 'amount' => 'Amount', 'rating' => 'Rating', 'body' => 'Comment', 'min_sales' => 'Minimum lifetime sales',
         'percent' => 'Commission %', 'limit' => 'Max items', 'categories' => 'Categories', 'brands' => 'Brands', 'attributes' => 'Attribute values',
-        'price_min' => 'Min price', 'price_max' => 'Max price', 'sort' => 'Sort', 'flash_sale' => 'Only flash-sale products', 'password_confirmation' => 'Confirm password',
+        'price_min' => 'Min price', 'price_max' => 'Max price', 'sort' => 'Sort', 'flash_sale' => 'Only flash-sale products', 'on_sale' => 'All discounted products (flash sale or sale price)', 'coupons' => 'Coupons shown on the page', 'password_confirmation' => 'Confirm password',
         'filters.price_min' => 'Min price', 'filters.price_max' => 'Max price', 'product_ids' => 'Products',
     ],
     'enums' => [

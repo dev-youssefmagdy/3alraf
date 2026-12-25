@@ -146,6 +146,17 @@ class _CartPageState extends ConsumerState<CartPage> {
                               ),
                               const SizedBox(height: AppSpacing.smd),
                             ],
+                            if (cart.belowMinOrder) ...[
+                              NoteBar(
+                                text: l10n.cartMinOrderNotice(
+                                  l10n.money(cart.minOrderRemaining, currency),
+                                ),
+                                icon: Icons.info_outline_rounded,
+                                background: context.extra.sunSoft,
+                                foreground: context.extra.warningText,
+                              ),
+                              const SizedBox(height: AppSpacing.smd),
+                            ],
                             SectionCard(
                               child: Column(
                                 crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -212,7 +223,10 @@ class _CartPageState extends ConsumerState<CartPage> {
                               ? l10n.cartUnavailableNotice
                               : l10n.cartCheckout,
                           size: AppButtonSize.l,
-                          onPressed: cart.hasUnavailable || state.busy
+                          onPressed:
+                              cart.hasUnavailable ||
+                                  cart.belowMinOrder ||
+                                  state.busy
                               ? null
                               : () => context.push(AppRoutes.checkout),
                         ),

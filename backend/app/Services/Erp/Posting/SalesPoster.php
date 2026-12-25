@@ -24,6 +24,7 @@ use App\Support\Money;
  *            Dr Affiliate expense / Cr Affiliate payable ; Dr Packaging / Cr Packaging supplies
  *  shipment : policy delivered -> Dr Goods out for delivery / Cr Inventory (order:{id}:ship);
  *             already recognised (legacy confirmed) -> COGS true-up to the shipped cost (order:{id}:cogs-trueup)
+ *  carrier cost corrected by an admin after recognition : delta Dr Shipping expense / Cr Shipping payable (order:{id}:shipping-cost:{tag})
  *  cancel (before shipment, or returned-to-sender after it): the recognition family is reversed; never recognised -> nothing.
  */
 class SalesPoster extends Poster
@@ -126,7 +127,7 @@ class SalesPoster extends Poster
             return 0;
         }
 
-        return $this->reverseLive('order', $o->id, [self::confirmKey($o), 'order:'.$o->id.':commission:', self::shipKey($o), self::trueUpKey($o)], 'order cancelled');
+        return $this->reverseLive('order', $o->id, [self::confirmKey($o), 'order:'.$o->id.':commission:', 'order:'.$o->id.':shipping-cost:', self::shipKey($o), self::trueUpKey($o)], 'order cancelled');
     }
 
     /**
@@ -153,6 +154,27 @@ class SalesPoster extends Poster
             : [$this->dr('affiliate_payable', $abs, $o->branch_id, $o->number), $this->cr('affiliate_expense', $abs, $o->branch_id, $o->number)];
 
         return $this->post($this->deltaKey('order:'.$o->id.':commission:'.$tag), $this->today(), 'Order '.$o->number.' commission adjustment', 'order', $o->id, $lines, $o->branch_id);
+    }
+
+    /**
+     * Shipping expense follows orders.shipping_cost (an admin corrects what the carrier really charges, CALCULATIONS §Shipping): post only
+     * the delta against Shipping payable. The edit is locked once the carrier is settled, so the settlement entry never goes stale.
+     */
+    public function syncShippingCost(Order $o, string $tag): ?JournalEntry
+    {
+        if (! $this->live(self::confirmKey($o))) {
+            return null; // not recognised yet (recognition will book the current cost) or already reversed
+        }
+        $delta = Money::sub((string) $o->shipping_cost, Money::round($this->netDebit('order', $o->id, 'shipping_expense')));
+        if (Money::cmp($delta, '0') === 0) {
+            return null;
+        }
+        $abs = ltrim($delta, '-');
+        $lines = Money::cmp($delta, '0') > 0
+            ? [$this->dr('shipping_expense', $abs, $o->branch_id, $o->number), $this->cr('shipping_payable', $abs, $o->branch_id, $o->number)]
+            : [$this->dr('shipping_payable', $abs, $o->branch_id, $o->number), $this->cr('shipping_expense', $abs, $o->branch_id, $o->number)];
+
+        return $this->post($this->deltaKey('order:'.$o->id.':shipping-cost:'.$tag), $this->today(), 'Order '.$o->number.' shipping cost adjustment', 'order', $o->id, $lines, $o->branch_id);
     }
 
     /**

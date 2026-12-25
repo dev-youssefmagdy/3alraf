@@ -16,6 +16,7 @@ use App\Models\Order;
 use App\Repositories\Contracts\OrderRepositoryInterface;
 use App\Services\Affiliates\AffiliateCommissionService;
 use App\Services\Stock\StockLedger;
+use App\Services\Storefront\AttributionService;
 use App\Support\Money;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -33,8 +34,11 @@ class OrderPlacementService
         private PaymentProofFiles $proofs,
     ) {}
 
-    /** @return array{order:Order,payment:?PaymentResult} */
-    public function place(CheckoutData $d, array $cartLines): array
+    /**
+     * @param  bool  $enforceMinimum  false only for the POS (staff sales have no minimum order)
+     * @return array{order:Order,payment:?PaymentResult}
+     */
+    public function place(CheckoutData $d, array $cartLines, bool $enforceMinimum = true): array
     {
         if (! $d->shippingCompanyId || ! $d->cityId || ! $d->paymentMethodId) {
             throw ValidationException::withMessages(['shipping_company_id' => __('orders.checkout_incomplete')]);
@@ -42,8 +46,9 @@ class OrderPlacementService
 
         $storedProof = null; // file written inside the transaction; removed again when placement fails
         try {
-            $order = DB::transaction(function () use ($d, $cartLines, &$storedProof) {
+            $order = DB::transaction(function () use ($d, $cartLines, $enforceMinimum, &$storedProof) {
                 $q = $this->quotes->quote($cartLines, $d, true);
+                $enforceMinimum && $this->quotes->assertMinimum($q);
                 $this->quotes->assertPrepay($q);
                 $t = $q['totals'];
                 $proof = null;
@@ -61,7 +66,7 @@ class OrderPlacementService
                 $order = $this->orders->create([
                     'public_token' => (string) Str::uuid(), 'customer_id' => $d->customerId, 'customer_name' => $d->name, 'customer_phone' => $d->phone, 'phone_country_code' => $d->phoneCode,
                     'customer_email' => $d->email, 'city_id' => $d->cityId, 'address' => $d->address, 'notes' => $d->notes, 'branch_id' => $branchId,
-                    'shipping_company_id' => $d->shippingCompanyId, 'payment_method_id' => $d->paymentMethodId, 'prepay_method_id' => ($t->prepaidShipping > 0 && $q['prepay']) ? $q['prepay']->id : null, 'discount_code_id' => $q['discount']?->id, 'affiliate_id' => $q['affiliate']?->id, ...\App\Services\Storefront\AttributionService::forOrder($q['affiliate']?->id),
+                    'shipping_company_id' => $d->shippingCompanyId, 'payment_method_id' => $d->paymentMethodId, 'prepay_method_id' => ($t->prepaidShipping > 0 && $q['prepay']) ? $q['prepay']->id : null, 'discount_code_id' => $q['discount']?->id, 'affiliate_id' => $q['affiliate']?->id, ...AttributionService::forOrder($q['affiliate']?->id),
                     'status' => OrderStatus::PENDING, 'payment_status' => $proof ? PaymentStatus::REVIEW : PaymentStatus::UNPAID,
                     'subtotal' => $t->subtotal, 'discount' => $t->discount, 'shipping' => $t->shipping, 'shipping_discount' => $t->shippingDiscount, 'shipping_net' => $t->shippingNet,
                     'shipping_cost' => $t->shippingCost, 'tax' => $t->tax, 'payment_fee' => $t->paymentFee, 'payment_fee_charged' => $t->paymentFeeCharged, 'cod_fee' => $t->codFee, 'cod_fee_label' => bccomp($t->codFee, '0', 2) > 0 ? $q['cod_fee_label'] : null, 'total' => $t->total, 'cod_amount' => $t->codAmount, 'prepaid_shipping' => $t->prepaidShipping,
