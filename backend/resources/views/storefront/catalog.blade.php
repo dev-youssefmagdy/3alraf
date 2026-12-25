@@ -11,7 +11,7 @@
     $resetUrl = $action.($isSearch && $filter->q ? '?q='.urlencode($filter->q) : '');
     $check = '<svg class="size-4 shrink-0" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12 5 5 9-10"/></svg>';
 @endphp
-<x-layouts.storefront :title="$category ? ($category->name) : $pageTitle" :description="$category?->description ?? ($listing['description'] ?? null)" :image="$category?->image_url ?? ($listing['image'] ?? null)" :noindex="$isSearch" :breadcrumbs="$bc">
+<x-layouts.storefront :title="$category ? ($category->name) : $pageTitle" :description="$category?->description ?? ($listing['description'] ?? null)" :image="$category?->image_url ?? ($listing['image'] ?? null)" :noindex="$isSearch || $items->total() === 0" :breadcrumbs="$bc">
     <x-breadcrumbs :items="$bc" />
     <div data-catalog data-action="{{ $action }}">
 
@@ -108,6 +108,8 @@
             </div>
             <div class="grid grid-cols-2 gap-3 transition-opacity md:grid-cols-3 lg:gap-5 xl:grid-cols-4" data-grid>@include('storefront._grid', ['items' => $items])</div>
             <div class="mt-8" data-pagination>{{ $items->links('storefront._pagination') }}</div>
+            {{-- with JS the next page is appended when this comes near (the numbered links above stay for crawlers and no-JS) --}}
+            <p class="hidden py-8 text-center text-sm font-bold text-slate-500" data-load-more role="status" data-loading="{{ __('store.loading_more') }}" data-end="{{ __('store.no_more_products') }}"></p>
         </section>
     </div>
     </div>

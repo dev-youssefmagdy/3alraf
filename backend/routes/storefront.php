@@ -88,6 +88,7 @@ Route::prefix('{locale}')->where(['locale' => '[a-z]{2,3}(-[A-Za-z]{2})?'])->mid
     Route::get('payments/return/{token}', [OrderController::class, 'paymentReturn'])->name('payments.return');
 
     // Phase 7: catalog
+    Route::get('products', [CatalogController::class, 'all'])->name('products.index');
     Route::get('category/{slug}', [CatalogController::class, 'category'])->name('category.show');
     Route::get('brands', [CatalogController::class, 'brands'])->name('brands.index');
     Route::get('brand/{slug}', [CatalogController::class, 'brand'])->name('brand.show');

@@ -222,10 +222,29 @@ function init() {
         $(document).on('keydown', (e) => { if (e.key === 'Escape' && $p.hasClass('grid')) close(); });
     });
 
-    /* ---------- catalog: AJAX filters ---------- */
+    /* ---------- catalog: AJAX filters + infinite scroll ---------- */
     $('[data-catalog]').each(function () {
         const $c = $(this), $form = $c.find('[data-filter-form]'), action = $c.data('action');
-        let busy = null;
+        const $grid = $c.find('[data-grid]'), $pages = $c.find('[data-pagination]'), $more = $c.find('[data-load-more]');
+        let busy = null, more = null, appended = false, io = null;
+        // infinite scroll: the next page is appended when the end of the grid comes near. The numbered links stay in the HTML (crawlers,
+        // no JS) and come back if a request fails.
+        const nextUrl = () => $pages.find('a[rel=next]').attr('href');
+        const sync = () => {
+            if (!io) return;
+            const next = nextUrl();
+            $pages.addClass('hidden');
+            $more.text(next ? $more.data('loading') : $more.data('end')).toggleClass('hidden', !next && !appended);
+            io.unobserve($more[0]);   // observing again reports the marker's place now: an appended page can leave it in view
+            if (next) io.observe($more[0]);
+        };
+        const loadMore = () => {
+            const url = nextUrl();
+            if (!url || more || busy?.state() === 'pending') return;
+            more = $.get(url).done((r) => { $grid.append(r.html); $pages.html(r.pagination); appended = true; })
+                .fail((x) => { if (x.statusText !== 'abort') { io.disconnect(); io = null; $more.addClass('hidden'); $pages.removeClass('hidden'); } })
+                .always(() => { more = null; sync(); });
+        };
         // active filter chips (each removes its filter) + the count on the phone "Filters" button
         const chips = () => {
             const on = [];
@@ -243,11 +262,13 @@ function init() {
             const params = $form.serialize() + (page > 1 ? '&page=' + page : '');
             $c.find('[data-grid]').css('opacity', 0.5);
             if (busy) busy.abort();
+            if (more) more.abort();
             busy = $.get(action, params).done((r) => {
                 $c.find('[data-grid]').html(r.html).css('opacity', 1);
                 $c.find('[data-pagination]').html(r.pagination);
                 $c.find('[data-count]').text(r.label);
                 chips();
+                appended = false; sync();
                 if (push) history.pushState(null, '', action + '?' + params);
                 $c.find('[data-grid]')[0].scrollIntoView({ block: 'start', behavior: 'smooth' });
             }).fail((x) => { if (x.statusText !== 'abort') { $c.find('[data-grid]').css('opacity', 1); toastr.error(window.__t?.error); } });
@@ -261,6 +282,22 @@ function init() {
         $c.on('click', '[data-page-link]', function (e) { e.preventDefault(); const p = new URL(this.href).searchParams.get('page'); load(parseInt(p, 10) || 1); });
         window.addEventListener('popstate', () => location.reload());
         chips();
+        if ('IntersectionObserver' in window && $more.length) {
+            io = new IntersectionObserver((es) => { if (es.some((e) => e.isIntersecting)) loadMore(); }, { rootMargin: '0px 0px 800px 0px' });
+            sync();
+        }
+        // back from a product page: put back what was loaded and where the visitor was (the browser's own page cache does this when it
+        // can keep the page; this covers when it cannot)
+        try {
+            const s = JSON.parse(sessionStorage.getItem('sf:catalog') || 'null');
+            if (io && s && s.url === location.href && performance.getEntriesByType('navigation')[0]?.type === 'back_forward') {
+                $grid.html(s.html); $pages.html(s.pages); appended = true; sync();
+                requestAnimationFrame(() => scrollTo(0, s.y));
+            }
+        } catch (e) { /* storage blocked or full: the first page stays */ }
+        window.addEventListener('pagehide', () => {
+            try { if (appended) sessionStorage.setItem('sf:catalog', JSON.stringify({ url: location.href, html: $grid.html(), pages: $pages.html(), y: scrollY })); } catch (e) { /* same */ }
+        });
     });
 
     /* ---------- product page ---------- */

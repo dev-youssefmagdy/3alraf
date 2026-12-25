@@ -30,15 +30,21 @@ class SitemapController extends Controller
             }
         };
         $add('storefront.home', []);
+        $add('storefront.products.index', []);
         $add('storefront.brands.index', []);
         $add('storefront.affiliate.register', []); // public affiliate program page
         if (Bundle::where('is_active', true)->exists()) {
             $add('storefront.bundles.index', []);
         }
-        foreach (Category::where('is_active', true)->get(['slug', 'updated_at']) as $c) {
-            $add('storefront.category.show', ['slug' => $c->slug], $c->updated_at?->toDateString());
+        // a category or brand with nothing to sell is an empty listing (noindex): left out
+        $sellable = fn ($p) => $p->where('is_active', true)->whereNotNull('price');
+        $filled = Category::where('is_active', true)->whereHas('products', $sellable)->pluck('path');
+        foreach (Category::where('is_active', true)->get(['slug', 'path', 'updated_at']) as $c) {
+            if ($filled->contains(fn ($p) => $p === $c->path || str_starts_with($p, $c->path.'/'))) {
+                $add('storefront.category.show', ['slug' => $c->slug], $c->updated_at?->toDateString());
+            }
         }
-        foreach (Brand::where('is_active', true)->get(['slug', 'updated_at']) as $b) {
+        foreach (Brand::where('is_active', true)->whereHas('products', $sellable)->get(['slug', 'updated_at']) as $b) {
             $add('storefront.brand.show', ['slug' => $b->slug], $b->updated_at?->toDateString());
         }
         foreach (Product::where('is_active', true)->whereNotNull('price')->with('images')->get(['id', 'slug', 'name', 'updated_at']) as $p) {

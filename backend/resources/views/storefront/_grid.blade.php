@@ -1,1 +1,1 @@
-@forelse ($items as $item)<x-product-card :product="$item" :eager="$loop->index < 4" />@empty<x-empty-state type="search" :title="__('store.no_results')" :text="__('store.no_results_text')" />@endforelse
+@forelse ($items as $item)<x-product-card :product="$item" :eager="$loop->index < 4 && $items->currentPage() === 1" />@empty<x-empty-state type="search" :title="__('store.no_results')" :text="__('store.no_results_text')" />@endforelse

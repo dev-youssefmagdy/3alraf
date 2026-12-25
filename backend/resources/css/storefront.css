@@ -202,7 +202,7 @@
 /* hero autoplay toggle (WCAG 2.2.2): pause icon while playing, play icon while paused */
 .hero-toggle .hero-toggle-play, .hero-toggle[data-state='paused'] .hero-toggle-pause { display: none; }
 .hero-toggle[data-state='paused'] .hero-toggle-play { display: block; }
-[data-swiper='hero'] [data-swiper-pagination] .swiper-pagination-bullet { margin: 0 !important; }
+[data-swiper='hero'] [data-swiper-pagination] .swiper-pagination-bullet { margin: -8px 0 !important; } /* 24px touch target, the pill stays 8px + padding tall */
 [data-swiper='gallery'] [data-swiper-thumbs] .swiper-slide-thumb-active { outline: 2px solid var(--color-brand-600); outline-offset: -2px; border-radius: 12px; }
 
 /* our controls (Figma "Slider controls" 19:354): 44px circles, hidden below 1024 and while Swiper is locked */
@@ -214,9 +214,12 @@
 [dir='rtl'] [data-swiper-prev] svg, [dir='rtl'] [data-swiper-next] svg { transform: scaleX(-1); }
 
 /* pagination: bullets (hero), progressbar (rails, below 1024), fraction (gallery counter) */
-[data-swiper-pagination].swiper-pagination-bullets { display: inline-flex; align-items: center; gap: 6px; }
-[data-swiper-pagination] .swiper-pagination-bullet { display: block; width: 8px; height: 8px; border-radius: 9999px; background: rgb(255 255 255 / .7); cursor: pointer; transition: width .25s var(--ease-pop), background .25s; }
-[data-swiper-pagination] .swiper-pagination-bullet-active { width: 24px; background: var(--color-sun-400); }
+[data-swiper-pagination].swiper-pagination-bullets { display: inline-flex; align-items: center; }
+/* each dot sits in a 24px touch target (WCAG 2.5.8): the button is the target, ::after draws the 8px dot */
+[data-swiper-pagination] .swiper-pagination-bullet { display: grid; place-items: center; width: 24px; height: 24px; background: none; cursor: pointer; transition: width .25s var(--ease-pop); }
+[data-swiper-pagination] .swiper-pagination-bullet::after { content: ''; width: 8px; height: 8px; border-radius: 9999px; background: rgb(255 255 255 / .7); transition: width .25s var(--ease-pop), background .25s; }
+[data-swiper-pagination] .swiper-pagination-bullet-active { width: 40px; }
+[data-swiper-pagination] .swiper-pagination-bullet-active::after { width: 24px; background: var(--color-sun-400); }
 [data-swiper-pagination].swiper-pagination-progressbar { position: relative; height: 4px; overflow: hidden; border-radius: 9999px; background: var(--color-brand-100); }
 [data-swiper-pagination] .swiper-pagination-progressbar-fill { position: absolute; inset: 0; transform-origin: left top; background: var(--color-brand-600); border-radius: 9999px; }
 [dir='rtl'] [data-swiper-pagination] .swiper-pagination-progressbar-fill { transform-origin: right top; }

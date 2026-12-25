@@ -23,6 +23,12 @@ class CatalogController extends Controller
         return $this->render($request, $category, null);
     }
 
+    /** Every sellable product of the shop, with the usual filters. */
+    public function all(Request $request)
+    {
+        return $this->render($request, null, null, ['title' => __('store.all_products'), 'action' => route('storefront.products.index'), 'image' => null, 'description' => __('store.all_products_text')]);
+    }
+
     /** All brands that have at least one sellable product. */
     public function brands()
     {

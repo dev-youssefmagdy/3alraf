@@ -11,6 +11,7 @@ use App\Models\City;
 use App\Models\Customer;
 use App\Models\FlashSale;
 use App\Models\FlashSaleItem;
+use App\Models\Order;
 use App\Models\PaymentMethod;
 use App\Models\Product;
 use App\Models\ProductVariant;
@@ -172,7 +173,30 @@ test('Phone: checkout snapshots national number + code on the order and renders 
     $c = Customer::where('email', 'customer@egy.test')->first();
     $a = $c->addresses()->create(['label' => 'T', 'name' => 'Ali', 'phone' => '01008489183', 'phone_country_code' => '+20', 'city_id' => $this->city->id, 'address' => 'St 1']);
     $res = $this->withCredentials()->postJson("{$this->s}/checkout", ['address_id' => $a->id, 'shipping_company_id' => $this->company->id, 'payment_method_id' => $this->cod->id])->assertOk();
-    $o = \App\Models\Order::where('public_token', $res->json('data.token'))->first();
+    $o = Order::where('public_token', $res->json('data.token'))->first();
     expect($o->customer_phone)->toBe('01008489183')->and($o->phone_country_code)->toBe('+20')->and($o->phone_full)->toBe('+201008489183');
     $this->get("{$this->s}/order/{$o->public_token}")->assertOk()->assertSee('<bdi dir="ltr">+20 100 848 9183</bdi>', false);
+});
+
+test('all products page lists every sellable product, pages through AJAX for the infinite scroll and is in the sitemap', function () {
+    $this->get("{$this->s}/products")->assertOk()->assertSee('كل المنتجات')->assertSee('منتج cheap')->assertSee('منتج mid')->assertSee('منتج sale')
+        ->assertSee('data-load-more', false)->assertDontSee('noindex', false);
+    $this->get('/en/products')->assertOk()->assertSee('All products');
+
+    // the script asks for the next page as JSON and appends its cards
+    $one = $this->getJson("{$this->s}/products?per_page=1&sort=price_asc")->assertOk()->json();
+    expect($one['count'])->toBe(3)->and($one['html'])->toContain('منتج cheap')->not->toContain('منتج mid')->and($one['pagination'])->toContain('rel="next"');
+    preg_match('/href="([^"]+)"[^>]*rel="next"/', $one['pagination'], $m);
+    $two = $this->getJson(html_entity_decode($m[1]))->assertOk()->json();
+    expect($two['html'])->toContain('منتج mid')->not->toContain('منتج cheap');
+    $this->get("{$this->s}/products?page=99")->assertNotFound();
+
+    // an empty listing is not indexable and stays out of the sitemap
+    $empty = Category::create(['name' => ['ar' => 'قسم فاضي', 'en' => 'Empty'], 'slug' => 'empty-cat', 'path' => 'x', 'depth' => 0, 'is_active' => true]);
+    $empty->update(['path' => (string) $empty->id]);
+    $idle = Brand::create(['name' => ['ar' => 'ماركة فاضية', 'en' => 'Idle'], 'slug' => 'idle-brand', 'is_active' => true]);
+    $this->get("{$this->s}/category/empty-cat")->assertOk()->assertSee('noindex', false);
+    $this->get("{$this->s}/brand/idle-brand")->assertOk()->assertSee('noindex', false);
+    $this->get('/sitemap.xml')->assertOk()->assertSee('/ar/products', false)->assertSee('/ar/category/devices', false)->assertSee('/ar/category/phones', false)
+        ->assertDontSee('empty-cat', false)->assertDontSee('idle-brand', false);
 });

@@ -195,6 +195,7 @@
             <div class="sf-container flex items-center gap-3 py-2">
                 <button type="button" data-drawer-open class="inline-flex min-h-9 shrink-0 items-center gap-2 rounded-full bg-sun-400 px-4 text-sm font-bold text-slate-950 hover:bg-sun-300">{!! $svg('grid', 'size-4') !!}{{ __('store.all_categories') }}{!! $svg('down', 'size-4') !!}</button>
                 <ul class="flex min-w-0 flex-1 items-center gap-1 overflow-x-auto overscroll-x-contain text-sm font-bold [scrollbar-width:none] [&::-webkit-scrollbar]:hidden" data-mega data-drag-scroll>
+                    <li class="shrink-0"><a href="{{ route('storefront.products.index') }}" class="block whitespace-nowrap rounded-full px-3 py-2 text-white/95 hover:bg-white/15 hover:text-white">{{ __('store.all_products') }}</a></li>
                     @foreach ($menu as $root)
                         <li class="static shrink-0" data-mega-item>
                             <a href="{{ route('storefront.category.show', $root['slug']) }}" @if ($root['children']) aria-haspopup="true" aria-expanded="false" @endif
@@ -258,6 +259,7 @@
                 <div>
                     <p class="mb-2 font-display text-lg font-bold text-slate-950">{{ __('store.categories') }}</p>
                     <ul class="divide-y divide-slate-100 text-sm">
+                        <li><a class="flex min-h-11 items-center font-bold text-slate-950 hover:text-brand-600" href="{{ route('storefront.products.index') }}">{{ __('store.all_products') }}</a></li>
                         @foreach ($menu as $root)
                             <li>
                                 <div class="flex items-center">
@@ -341,6 +343,7 @@
                     <ul class="space-y-1 text-sm">@foreach ($footer['pages'] as $fp)<li><a class="inline-flex min-h-11 items-center text-white/85 lg:min-h-9 hover:text-white hover:underline" href="{{ route('storefront.pages.show', $fp['slug']) }}">{{ $fp['title'] }}</a></li>@endforeach @if ($footer['blog'] ?? false)<li><a class="inline-flex min-h-11 items-center text-white/85 lg:min-h-9 hover:text-white hover:underline" href="{{ route('storefront.blog.index') }}">{{ __('growth.blog') }}</a></li>@endif</ul></div>
                 <div><h2 class="mb-3 text-base font-bold text-sun-400">{{ __('store.customer_service') }}</h2>
                     <ul class="space-y-1 text-sm">
+                        <li><a class="inline-flex min-h-11 items-center text-white/85 lg:min-h-9 hover:text-white hover:underline" href="{{ route('storefront.products.index') }}">{{ __('store.all_products') }}</a></li>
                         <li><a class="inline-flex min-h-11 items-center text-white/85 lg:min-h-9 hover:text-white hover:underline" href="{{ route('storefront.account.index') }}">{{ __('store.my_orders') }}</a></li>
                         <li><a class="inline-flex min-h-11 items-center text-white/85 lg:min-h-9 hover:text-white hover:underline" href="{{ route('storefront.cart.show') }}">{{ __('store.cart') }}</a></li>
                         <li><a class="inline-flex min-h-11 items-center text-white/85 lg:min-h-9 hover:text-white hover:underline" href="{{ route('storefront.affiliate.login') }}">{{ __('store.affiliate_program') }}</a></li>
