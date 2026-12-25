@@ -69,7 +69,8 @@ it('saves a cover image and a meta title from the blog form, shows the cover on 
     $this->get('/admin/blog-posts/'.$post()->id.'/edit')->assertOk()->assertSee('أحلى أفكار الهدايا')->assertSee($post()->cover_url, false);
     $this->get('/ar/blog')->assertOk()->assertSee('src="'.$post()->cover_url.'"', false);
     $this->get('/ar/blog/gift-ideas')->assertOk()->assertSee('src="'.$post()->cover_url.'"', false)
-        ->assertSee('<meta property="og:image" content="'.$post()->cover_url.'">', false)->assertSee('<title>أحلى أفكار الهدايا | ', false);
+        ->assertSee('<meta property="og:image" content="'.app(ImageUploadService::class)->shareUrl($post()->cover_url).'">', false)   // the cover's JPEG copy
+        ->assertSee('<title>أحلى أفكار الهدايا | ', false);
 
     // a save that carries no cover and no meta title (suggestions, publish) keeps both
     app(BlogPostService::class)->update($post(), EntityDtos::blogPost($post(), ['is_active' => false]));

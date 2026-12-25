@@ -4,8 +4,8 @@ namespace App\Services\Images;
 
 use Intervention\Image\Drivers\Gd\Driver;
 use Intervention\Image\Format;
-use Intervention\Image\Interfaces\ImageInterface;
 use Intervention\Image\ImageManager;
+use Intervention\Image\Interfaces\ImageInterface;
 use Throwable;
 
 /**
@@ -83,6 +83,12 @@ class ImageOptimizer
         return $this->result($best, $p, $format, $info, $attempts); // flagged: caller sees withinLimit() === false
     }
 
+    /** The same picture as JPEG bytes, for readers that cannot open AVIF / WebP (link previews); transparency becomes white. */
+    public function toJpeg(string $file, int $quality = 85): string
+    {
+        return (string) $this->manager->decodePath($file)->encodeUsingFormat(Format::JPEG, quality: $quality);
+    }
+
     /** Validate the real content (never the extension). @return array{mime:string,bytes:int,w:int,h:int} */
     public function inspect(string $file): array
     {
@@ -97,7 +103,7 @@ class ImageOptimizer
         if ($i === false || ! in_array($i['mime'] ?? '', config('images.allowed_mimes'), true)) {
             throw new InvalidImageException('Not a supported raster image ('.($i['mime'] ?? 'unknown').').');
         }
-        if ($i[0] * $i[1] > config('images.max_source_pixels')) {
+        if (config('images.max_source_pixels') < $i[0] * $i[1]) {
             throw new InvalidImageException("Image dimensions {$i[0]}x{$i[1]} exceed the pixel limit.");
         }
         if ($i['mime'] === 'image/gif' && $this->isAnimatedGif($file)) {

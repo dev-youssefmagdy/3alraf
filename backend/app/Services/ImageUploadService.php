@@ -3,14 +3,15 @@
 namespace App\Services;
 
 use App\Models\Image;
-use Illuminate\Database\Eloquent\Model;
-use Illuminate\Http\UploadedFile;
-use Illuminate\Support\Facades\Storage;
-use Illuminate\Support\Str;
 use App\Services\Images\ImageOptimizer;
 use App\Services\Images\InvalidImageException;
 use App\Support\MediaPaths;
+use Illuminate\Contracts\Filesystem\Filesystem;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use Intervention\Image\Format;
 
@@ -22,7 +23,7 @@ class ImageUploadService
         $this->optimizer ??= new ImageOptimizer;
     }
 
-    public static function disk(): \Illuminate\Contracts\Filesystem\Filesystem
+    public static function disk(): Filesystem
     {
         return Storage::disk(config('media.disk'));
     }
@@ -117,7 +118,35 @@ class ImageUploadService
     public function deletePath(?string $path): void
     {
         if ($path) {
-            self::disk()->delete(MediaPaths::family($path));
+            self::disk()->delete([...MediaPaths::family($path), MediaPaths::shareOf($path)]);
         }
+    }
+
+    /**
+     * Link previews (WhatsApp, X, LinkedIn) do not read AVIF: a stored AVIF / WebP image gets a JPEG copy beside it the first time a page names it
+     * as its preview image, and the copy's URL is returned. Any other URL (another host, already JPEG / PNG) and an image that cannot be read come
+     * back unchanged.
+     */
+    public function shareUrl(string $url): string
+    {
+        $base = config('media.url').'/';
+        $path = str_starts_with($url, $base) ? substr($url, strlen($base)) : '';
+        if (! in_array(strtolower(pathinfo($path, PATHINFO_EXTENSION)), MediaPaths::EXTENSIONS, true)) {
+            return $url;
+        }
+        $copy = MediaPaths::shareOf($path);
+        try {
+            if (! self::disk()->exists($copy)) {
+                $main = MediaPaths::stem($path).'.'.pathinfo($path, PATHINFO_EXTENSION);   // a thumbnail is shared as its full-size image
+                $from = self::disk()->exists($main) ? $main : $path;
+                if (! self::disk()->exists($from) || ! self::disk()->put($copy, $this->optimizer->toJpeg(self::disk()->path($from)))) {
+                    return $url;
+                }
+            }
+        } catch (\Throwable) {
+            return $url;   // not decodable on this server: the page keeps the image it has
+        }
+
+        return media_url($copy);
     }
 }

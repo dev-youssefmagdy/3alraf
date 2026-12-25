@@ -21,7 +21,8 @@
     $filtered = collect(request()->query())->except(['page', 'aff', 'gclid', 'fbclid', 'msclkid', 'ttclid'])->reject(fn ($v, $k) => str_starts_with((string) $k, 'utm_'))->filter(fn ($v) => $v !== null && $v !== '' && $v !== [])->isNotEmpty();
     $robots = ($noindex || ! $seo['indexable']) ? 'noindex,nofollow' : ($filtered ? 'noindex,follow' : 'index,follow,max-image-preview:large,max-snippet:-1,max-video-preview:-1');
     $abs = fn ($u) => $u ? (preg_match('#^https?://#', $u) ? $u : url($u)) : null;
-    $ogImage = $abs($image ?: ($seo['default_og_image'] ?: asset('logo-512.png')));
+    // WhatsApp, X and LinkedIn previews do not read AVIF: a stored image is named by its JPEG copy (made on first use)
+    $ogImage = app(\App\Services\ImageUploadService::class)->shareUrl($abs($image ?: ($seo['default_og_image'] ?: asset('logo-512.png'))));
     $ogLocale = ['ar' => 'ar_AR', 'en' => 'en_US', 'fr' => 'fr_FR', 'de' => 'de_DE', 'es' => 'es_ES', 'tr' => 'tr_TR'];
     $routeLocale = request()->route('locale');
     $sf = app(\App\Services\Storefront\StorefrontData::class);

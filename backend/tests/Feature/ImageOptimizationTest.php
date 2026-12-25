@@ -1,14 +1,15 @@
 <?php
 
 use App\Models\ImageOptimization;
-use App\Services\Images\ExistingImageMigrator;
 use App\Services\Images\ImageOptimizer;
 use App\Services\Images\InvalidImageException;
 use App\Services\ImageUploadService;
 use App\Support\MediaPaths;
+use Database\Seeders\FoundationSeeder;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Validation\ValidationException;
 
 /** Real GD-made fixture. $noise => incompressible pixels (forces extra quality/scale attempts). */
 function imgFixture(string $type, int $w, int $h, bool $alpha = false, bool $noise = false): string
@@ -30,7 +31,9 @@ function imgFixture(string $type, int $w, int $h, bool $alpha = false, bool $noi
         }
     }
     $f = tempnam(sys_get_temp_dir(), 'fx');
-    match ($type) { 'jpg' => imagejpeg($im, $f, 95), 'png' => imagepng($im, $f), 'webp' => imagewebp($im, $f, 95), 'gif' => imagegif($im, $f) };
+    match ($type) {
+        'jpg' => imagejpeg($im, $f, 95), 'png' => imagepng($im, $f), 'webp' => imagewebp($im, $f, 95), 'gif' => imagegif($im, $f)
+    };
 
     return $f;
 }
@@ -104,7 +107,7 @@ it('uploads: AVIF + thumb + webp fallback for several files, valid fixtures only
         Storage::disk('media')->assertExists(MediaPaths::family($p['path']));
         expect(Storage::disk('media')->size($p['path']))->toBeLessThanOrEqual(102400)->and(Storage::disk('media')->size($p['thumb_path']))->toBeLessThanOrEqual(40960);
     }
-    expect(fn () => $svc->store(UploadedFile::fake()->createWithContent('x.jpg', 'not an image'), 'products'))->toThrow(\Illuminate\Validation\ValidationException::class);
+    expect(fn () => $svc->store(UploadedFile::fake()->createWithContent('x.jpg', 'not an image'), 'products'))->toThrow(ValidationException::class);
     expect(Storage::disk('media')->allFiles())->toHaveCount(18); // the rejected upload left nothing behind
 });
 
@@ -114,13 +117,41 @@ it('MediaPaths treats avif/webp, main/thumb as one family', function () {
         ->and(MediaPaths::family(null))->toBe([]);
 });
 
+it('gives a stored image a JPEG copy for link previews, once, and removes it with the image', function () {
+    $svc = new ImageUploadService;
+    Storage::disk('media')->put($path = 'catalog/products/2026/12/abc-x1.webp', file_get_contents(imgFixture('webp', 600, 400)));   // WebP: every PHP build here can read it
+    $url = $svc->shareUrl(media_url($path));
+    expect($url)->toBe(media_url('catalog/products/2026/12/abc-x1_share.jpg'))
+        ->and(getimagesizefromstring(Storage::disk('media')->get('catalog/products/2026/12/abc-x1_share.jpg')))->toMatchArray([0 => 600, 1 => 400, 'mime' => 'image/jpeg'])
+        ->and(MediaPaths::stem('catalog/products/2026/12/abc-x1_share.jpg'))->toBe('catalog/products/2026/12/abc-x1');   // prune-orphans keeps it with its image
+
+    Storage::disk('media')->put('catalog/products/2026/12/abc-x1_share.jpg', 'made before');
+    expect($svc->shareUrl(media_url($path)))->toBe($url)->and(Storage::disk('media')->get('catalog/products/2026/12/abc-x1_share.jpg'))->toBe('made before');   // not encoded twice
+
+    // a thumbnail is shared as its full-size image
+    Storage::disk('media')->put('catalog/products/2026/12/abc-x2.webp', file_get_contents(imgFixture('webp', 600, 400)));
+    Storage::disk('media')->put('catalog/products/2026/12/abc-x2_thumb.webp', file_get_contents(imgFixture('webp', 300, 200)));
+    expect($svc->shareUrl(media_url('catalog/products/2026/12/abc-x2_thumb.webp')))->toBe(media_url('catalog/products/2026/12/abc-x2_share.jpg'))
+        ->and(getimagesizefromstring(Storage::disk('media')->get('catalog/products/2026/12/abc-x2_share.jpg'))[0])->toBe(600);
+
+    // unchanged: another host, a file that is already JPEG / PNG, an image that is not there or cannot be read
+    Storage::disk('media')->put('catalog/products/2026/12/bad.avif', 'not an image');
+    foreach (['https://cdn.example.com/a.avif', media_url('brand/og.jpg'), media_url('catalog/products/gone.avif'), media_url('catalog/products/2026/12/bad.avif')] as $same) {
+        expect($svc->shareUrl($same))->toBe($same);
+    }
+
+    $svc->deletePath($path);
+    $svc->deletePath('catalog/products/2026/12/abc-x2_thumb.webp');
+    expect(Storage::disk('media')->allFiles('catalog/products/2026/12'))->toBe(['catalog/products/2026/12/bad.avif']);
+});
+
 function seedLegacy(string $path, int $w = 900, int $h = 600): void
 {
     Storage::disk('media')->put($path, file_get_contents(imgFixture('webp', $w, $h)));
 }
 
 it('migrates referenced images: original kept, refs untouched until --apply, then switched and rolled back exactly', function () {
-    $this->seed(\Database\Seeders\FoundationSeeder::class);
+    $this->seed(FoundationSeeder::class);
     seedLegacy('catalog/products/2026/10/a.webp');
     seedLegacy('catalog/products/2026/10/a_thumb.webp', 400, 400);
     seedLegacy('tenants/1/banners/2026/10/b.webp', 1600, 700);
