@@ -33,7 +33,6 @@ class SystemSettingsRequest extends FormRequest
         $rules['app_url'] = ['required', 'url:http,https', 'max:255'];
         $rules['media_url'] = ['required', 'url:http,https', 'max:255'];
         $rules['whatsapp_service_url'] = ['required', 'url:http,https', 'max:255'];
-        $rules['meta_graph_url'] = ['required', 'url:https', 'max:255'];
         $rules['reverb_scheme'] = ['required', 'in:http,https'];
         // mail: SMTP (real sending) or log (development: messages go to the log file, nothing is sent)
         $rules['mail_mailer'] = ['required', 'in:smtp,log'];
@@ -54,7 +53,7 @@ class SystemSettingsRequest extends FormRequest
         $rules['product_ai_cache_hours'] = ['required', 'integer', 'min:0', 'max:720'];
         $rules['product_ai_throttle_per_minute'] = ['required', 'integer', 'min:1', 'max:120'];
         $rules['product_ai_max_page_fetches'] = ['required', 'integer', 'min:0', 'max:8'];
-        foreach (['media_disk', 'media_private_disk', 'app_fallback_locale', 'app_faker_locale', 'mobile_legacy_store_slug', 'meta_graph_version', 'meta_currency'] as $k) {
+        foreach (['media_disk', 'media_private_disk', 'app_fallback_locale', 'app_faker_locale', 'mobile_legacy_store_slug'] as $k) {
             $rules[$k] = ['required', 'string', 'max:100'];
         }
 
