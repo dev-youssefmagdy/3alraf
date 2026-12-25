@@ -93,9 +93,16 @@ class SocialController extends Controller
         return $this->ok(__('marketing.social.disconnected'), route('marketer.social.accounts'));
     }
 
-    public function posts()
+    /** ?platform= & ?status= narrow the log, e.g. Instagram + failed = the posts to send again once it is connected, or to post by hand. */
+    public function posts(Request $r)
     {
-        return view('marketer.social.posts', ['posts' => SocialPost::query()->with('suggestion:id,title')->latest('id')->paginate(25)]);
+        $platform = in_array($r->query('platform'), (array) config('social.platforms'), true) ? $r->query('platform') : null;
+        $status = in_array($r->query('status'), ['queued', 'publishing', 'published', 'failed'], true) ? $r->query('status') : null;
+        $posts = SocialPost::query()->with('suggestion:id,title')
+            ->when($platform, fn ($q) => $q->where('platform', $platform))->when($status, fn ($q) => $q->where('status', $status))
+            ->latest('id')->paginate(25)->withQueryString();
+
+        return view('marketer.social.posts', ['posts' => $posts, 'platform' => $platform, 'status' => $status]);
     }
 
     public function retry(int $id): JsonResponse
@@ -104,7 +111,7 @@ class SocialController extends Controller
         abort_unless($post->status === 'failed', 409, __('marketing.social.errors.not_failed'));
         PublishSocialPostJob::dispatch($post->id);
 
-        return $this->ok(__('marketing.social.queued'), route('marketer.social.posts'));
+        return $this->ok(__('marketing.social.queued'));   // no redirect: the log reloads where it is, so its filter and page stay
     }
 
     private function attempt(callable $fn): JsonResponse

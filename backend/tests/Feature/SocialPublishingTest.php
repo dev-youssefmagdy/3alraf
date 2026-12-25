@@ -157,9 +157,19 @@ it('records a platform failure without throwing and lets a publisher retry it', 
     $post = SocialPost::query()->where('suggestion_id', $s->id)->firstOrFail();
     expect($post->status)->toBe('failed')->and($post->error)->toContain('(#200) permission');
 
-    $this->postJson("/marketer/social/posts/{$post->id}/retry")->assertOk();
+    $this->postJson("/marketer/social/posts/{$post->id}/retry")->assertOk()->assertJsonMissingPath('redirect');   // the log reloads where it is: its filter stays
     expect($post->fresh()->status)->toBe('published')->and($post->fresh()->attempts)->toBe(2);
     $this->postJson("/marketer/social/posts/{$post->id}/retry")->assertStatus(409);   // never re-sends a published post
+});
+
+it('narrows the posts log to one platform and one status', function () {
+    $post = fn (string $platform, string $status) => SocialPost::create(['platform' => $platform, 'status' => $status,   // one post per suggestion
+        'suggestion_id' => ($this->draft)(['platform' => $platform, 'format' => 'post', 'caption' => ['ar' => "نص {$status}"], 'media' => ['https://3alraf.test/m/a.jpg']])->id]);
+    [$fb, $ig, $igDone, $fbFailed] = [$post('facebook', 'published'), $post('instagram', 'failed'), $post('instagram', 'published'), $post('facebook', 'failed')];
+    $this->get('/marketer/social/posts')->assertOk()->assertSee("data-social-post=\"{$fb->id}\"", false)->assertSee("data-social-post=\"{$ig->id}\"", false);
+    $this->get('/marketer/social/posts?platform=instagram&status=failed')->assertOk()->assertSee("data-social-post=\"{$ig->id}\"", false)
+        ->assertDontSee("data-social-post=\"{$fb->id}\"", false)->assertDontSee("data-social-post=\"{$igDone->id}\"", false)->assertDontSee("data-social-post=\"{$fbFailed->id}\"", false);
+    $this->get('/marketer/social/posts?platform=x&status[]=y')->assertOk()->assertSee("data-social-post=\"{$fb->id}\"", false);   // unknown values = no filter
 });
 
 it('blocks approval of posts a platform cannot take, and of platforms that are not connected', function () {

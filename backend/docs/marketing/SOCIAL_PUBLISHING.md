@@ -12,6 +12,8 @@ Replaces the private social-media library, the Meta ad drafts and the AI Casting
    Applying creates a `social_posts` row. Without a future `suggested_publish_at` it queues `PublishSocialPostJob` (publish now);
    with one, the row waits and `social:publish-due` sends it at that time (see Scheduled posts).
 4. **Track**: `/marketer/social/posts` shows status, permalink and error, with Retry for failed posts (`social.publish`).
+   `?platform=` and `?status=` narrow the list (the two selects above it), e.g. Instagram + failed = the posts to send again once the
+   account is connected, or to post by hand from their suggestion page (caption, hashtags and media are there).
    Reject = never published. There is no rollback: delete a live post on the platform itself.
 
 ## Scheduled posts and the campaign import

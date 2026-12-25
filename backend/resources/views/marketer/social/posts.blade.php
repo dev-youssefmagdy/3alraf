@@ -4,6 +4,11 @@
 @endphp
 <x-layouts.marketer :title="$s('posts_title')">
     <x-slot:header><x-ui.page-header :title="$s('posts_title')" :subtitle="$s('posts_hint')" :count="$posts->total()" /></x-slot:header>
+    <form method="GET" class="mb-4 flex flex-wrap items-end gap-3">
+        <x-ui.select name="platform" :label="$s('col.platform')" :value="$platform" :options="['' => __('marketing.suggestions.filters.all')] + collect(config('social.platforms'))->mapWithKeys(fn ($p) => [$p => ucfirst($p)])->all()" />
+        <x-ui.select name="status" :label="$s('col.status')" :value="$status" :options="['' => __('marketing.suggestions.filters.all')] + (array) $s('post_status')" />
+        <x-ui.button type="submit">{{ __('marketing.suggestions.filters.apply') }}</x-ui.button>
+    </form>
     <x-ui.card flush>
         @if ($posts->isEmpty())
             <x-ui.empty-state :title="$s('posts_empty')" :message="$s('posts_empty_hint')" />

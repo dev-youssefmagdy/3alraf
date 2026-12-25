@@ -161,7 +161,8 @@ class SuggestionImages
             }
         }
         foreach ($disk->files(self::DIR.'/urls') as $file) {
-            if ($disk->lastModified($file) < $cutoff) {
+            // the entry of a kept file stays with it: an edit of the suggestion reads it again, and an upload:// reference cannot be fetched a second time
+            if ($disk->lastModified($file) < $cutoff && ! isset($keep[json_decode((string) $disk->get($file), true)['sha256'] ?? ''])) {
                 $disk->delete($file);
             }
         }

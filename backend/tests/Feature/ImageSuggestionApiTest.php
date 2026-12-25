@@ -10,6 +10,7 @@ use App\Models\Product;
 use App\Services\BarcodeService;
 use App\Services\Marketing\MarketingTokenService;
 use App\Services\Marketing\Suggestions\SuggestionEngine;
+use App\Services\Marketing\Suggestions\SuggestionImages;
 use App\Support\Marketing\SuggestionScopes;
 use Database\Seeders\FoundationSeeder;
 use Illuminate\Http\UploadedFile;
@@ -153,4 +154,62 @@ it('refuses a banner call without an image, with a bad file, an unknown banner o
     $send($ok, ['image' => ($this->img)(), 'title_ar' => 'x', 'banner_id' => 9999])->assertNotFound();
     $send($tok([SuggestionScopes::for('product_update')]), ['image' => ($this->img)(), 'title_ar' => 'x'])->assertForbidden();
     expect(MarketingSuggestion::count())->toBe(0);
+});
+
+// ---------------------------------------------------------------- bulk import (marketing:import-image-suggestions)
+
+/** A real image file that stays on disk (a fake upload's temp file goes away with its object). */
+function importImage(int $width = 600): string
+{
+    $fake = UploadedFile::fake()->image('a.jpg', $width, $width);
+    copy($fake->getRealPath(), $path = tempnam(sys_get_temp_dir(), 'img'));
+
+    return $path;
+}
+
+it('imports image suggestions as pending gallery additions, once per key, and applying one only adds', function () {
+    $rows = [['key' => 'scene-p'.$this->product->id, 'product_id' => $this->product->id, 'title' => 'صور جديدة: قلم كحل', 'reasoning' => 'مشهد للمنتج وصورة لكل لون',
+        'images' => [importImage(600), importImage(640)]]];
+    file_put_contents($file = tempnam(sys_get_temp_dir(), 'imp'), json_encode($rows));
+
+    $this->artisan('marketing:import-image-suggestions', ['file' => $file, '--dry-run' => true])->expectsOutputToContain('nothing was written')->assertSuccessful();
+    expect(MarketingSuggestion::count())->toBe(0);
+
+    $this->artisan('marketing:import-image-suggestions', ['file' => $file])->expectsOutputToContain('Created: 1, failed: 0')->assertSuccessful();
+    $s = MarketingSuggestion::query()->sole();
+    expect($s->status->value)->toBe('pending')->and($s->type->value)->toBe('product_update')->and($s->target_entity_id)->toBe($this->product->id)
+        ->and(array_keys($s->payload))->toBe(['images_add'])->and(array_column($s->payload['images_add'], 'width'))->toBe([600, 640])
+        ->and($s->expires_at->gt(now()->addDays(170)))->toBeTrue()
+        ->and($this->product->images()->pluck('id')->all())->toBe([$this->oldImage->id]);   // nothing changes until a person applies it
+
+    $this->artisan('marketing:import-image-suggestions', ['file' => $file])->expectsOutputToContain('imported before (skipped): 1')->assertSuccessful();
+    expect(MarketingSuggestion::count())->toBe(1);
+
+    $this->travel(10)->days();   // the daily clean-up keeps the pictures of an open suggestion AND their upload:// entries: it can still be edited
+    expect(app(SuggestionImages::class)->prune(7))->toBe(0)
+        ->and(app(SuggestionImages::class)->stage($s->payload['images_add'][0]['url']))->toMatchArray(['sha256' => $s->payload['images_add'][0]['sha256'], 'width' => 600]);
+
+    $this->engine->approve($s->fresh(), $this->owner);
+    $this->engine->apply($s->fresh(), $this->owner);
+    $gallery = $this->product->fresh()->images()->reorder()->orderBy('sort_order')->orderBy('id')->pluck('id')->all();
+    expect($gallery)->toHaveCount(3)->and($gallery[0])->toBe($this->oldImage->id)   // the main image stays the old one
+        ->and($this->gold->fresh()->images()->pluck('id')->all())->toBe([$this->oldGold->id]);   // variant images are not touched
+
+    $this->artisan('marketing:import-image-suggestions', ['file' => $file])->expectsOutputToContain('imported before (skipped): 1')->assertSuccessful();
+    expect(MarketingSuggestion::count())->toBe(1);   // a key is imported once, whatever became of its suggestion (here: applied)
+});
+
+it('imports nothing when a row names an unknown product, a missing file, a file that is not an image or a repeated key', function () {
+    $ok = ['key' => 'a', 'product_id' => $this->product->id, 'title' => 'صور جديدة', 'images' => [importImage()]];
+    $run = function (array $rows) {
+        file_put_contents($file = tempnam(sys_get_temp_dir(), 'imp'), json_encode($rows));
+
+        return $this->artisan('marketing:import-image-suggestions', ['file' => $file]);
+    };
+    $run([$ok, ['key' => 'b', 'product_id' => 999999] + $ok])->expectsOutputToContain('product #999999 does not exist')->assertFailed();
+    $run([$ok, ['key' => 'b', 'images' => ['/nonexistent/x.jpg']] + $ok])->expectsOutputToContain('/nonexistent/x.jpg: Source file is missing or unreadable.')->assertFailed();
+    file_put_contents($text = tempnam(sys_get_temp_dir(), 'txt'), 'not an image');
+    $run([$ok, ['key' => 'b', 'images' => [$text]] + $ok])->expectsOutputToContain('Not a supported raster image')->assertFailed();
+    $run([$ok, $ok])->expectsOutputToContain('the same key is used by an earlier row')->assertFailed();
+    expect(MarketingSuggestion::count())->toBe(0);   // one bad row stops the whole file, the good row included
 });
