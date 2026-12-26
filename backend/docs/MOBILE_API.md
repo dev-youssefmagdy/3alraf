@@ -87,7 +87,7 @@ Default `api`: 120 req/min. Stricter: auth 10/min per route (login, register, go
 
 Wallet/bank-transfer methods (`requires_proof`) and the prepay leg of COD (when `cod_collect_shipping_upfront`) require the proof file on `checkout` and `checkout/validate`.
 
-Minimum order: `GET /store` returns `min_order_amount` (goods subtotal before the coupon, without shipping; `"0.00"` = none) and every cart response carries `min_order: {amount, remaining}`. While `remaining` > 0, `checkout/validate` and `checkout` answer 422 with `errors.cart`.
+Minimum order: `GET /store` returns `min_order_amount` (the general one: goods subtotal before the coupon, without shipping; `"0.00"` = none) and every cart response carries `min_order: {amount, remaining}`. A shipping zone can have its own minimum: `GET /cart` gives the lowest one that may apply, `cart/quote` and `checkout/validate` with a city (or `address_id`) + `shipping_company_id` give that zone's. While the zone's `remaining` > 0, `checkout/validate` and `checkout` answer 422 with `errors.cart` (text with the amounts), even when the cart itself showed 0.
 
 **Account deletion:** `DELETE /auth/me` then drop all local state (tokens, cart token, caches).
 

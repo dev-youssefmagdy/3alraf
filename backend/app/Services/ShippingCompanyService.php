@@ -2,8 +2,10 @@
 
 namespace App\Services;
 
+use App\Enums\DiscountType;
 use App\Models\City;
 use App\Repositories\Contracts\ShippingCompanyRepositoryInterface;
+use App\Support\Money;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\DB;
 
@@ -40,7 +42,7 @@ class ShippingCompanyService extends CrudService
      */
     public function formRows(Model $company): array
     {
-        $f = ['price', 'cost', 'free_over', 'eta_min_days', 'eta_max_days', 'supports_cod'];
+        $f = ['price', 'cost', 'absorb_type', 'absorb_value', 'free_over', 'min_order', 'eta_min_days', 'eta_max_days', 'supports_cod'];
         $rates = $company->rates->keyBy('city_id');
         $rows = [];
         foreach (City::byState() as $state => $cities) {
@@ -69,10 +71,28 @@ class ShippingCompanyService extends CrudService
         $own = array_filter(array_column($rates, 'city_id'), 'is_int');
         $byState = City::byState();
         foreach ($rates as $rate) {
+            $rate['price'] = $this->customerPrice($company, $rate);
             $ids = is_int($rate['city_id']) ? [$rate['city_id']] : $byState->get(substr($rate['city_id'], 6), collect())->pluck('id')->diff($own)->all();
             foreach ($ids as $id) {
                 $company->rates()->create(['city_id' => $id] + $rate);
             }
         }
+    }
+
+    /**
+     * What the customer pays: carrier cost − the store's share (the row's own rule, else the company's), or the typed price when there is
+     * no rule. Stored in `price`, so checkout, POS, reports and the ledger keep reading one figure. See docs/CALCULATIONS.md step 2.
+     */
+    private function customerPrice(Model $company, array $rate): string
+    {
+        $rule = $rate['absorb_type'] ? $rate : $company->only(['absorb_type', 'absorb_value']);
+        if (! $rule['absorb_type']) {
+            return $rate['price'];
+        }
+        $cost = Money::round($rate['cost']);
+        $value = Money::round($rule['absorb_value']);   // as stored, so the next save gives the same price
+        $share = $rule['absorb_type'] === DiscountType::PERCENT->value ? Money::percent($cost, $value) : Money::min($value, $cost);
+
+        return Money::sub($cost, $share);
     }
 }

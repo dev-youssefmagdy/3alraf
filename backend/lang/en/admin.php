@@ -117,7 +117,7 @@ return [
     'nothing_new' => 'No new combinations.',
     'attribute_types' => ['select' => 'Select', 'color' => 'Color', 'text' => 'Text'],
     'product_types' => ['simple' => 'Simple', 'variable' => 'Variable'],
-    'min_order_amount_hint' => 'Products value before the coupon and without shipping. Orders below it are refused on the website and the app (the POS is exempt). Enter 0 for no minimum.',
+    'min_order_amount_hint' => 'Products value before the coupon and without shipping. Orders below it are refused on the website and the app (the POS is exempt). Enter 0 for no minimum. A governorate with its own minimum in "Shipping companies" follows that one instead.',
     'fields' => [
         'min_order_amount' => 'Minimum order amount',
         'affiliate_bonus_enabled' => 'Affiliate sales bonus enabled', 'affiliate_bonus_threshold' => 'Bonus every (sales amount)', 'affiliate_bonus_amount' => 'Bonus amount', 'affiliate_bonus_started_at' => 'Bonus start date',

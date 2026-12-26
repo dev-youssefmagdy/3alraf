@@ -7,6 +7,14 @@
         <x-ui.input name="sort_order" type="number" min="0" :label="__('admin.fields.sort_order')" :value="$model->sort_order ?? 0" />
         <div class="flex items-end"><x-ui.checkbox name="is_active" :label="__('admin.fields.is_active')" :checked="$model->is_active" /></div>
     </div>
+    {{-- the store's share of the carrier cost for every row that has no choice of its own; live: ops-form.js --}}
+    <div data-absorb-default class="border-t border-panel-border pt-4">
+        <div class="grid gap-4 sm:grid-cols-2">
+            <x-ui.select name="absorb_type" :label="__('ops.fields.absorb_type')" :options="\App\Enums\DiscountType::options()" :value="$model->absorb_type" :placeholder="__('ops.absorb_none')" data-absorb-type />
+            <x-ui.input name="absorb_value" type="number" step="0.01" min="0" :label="__('ops.fields.absorb_value')" :value="$model->absorb_value" data-absorb-value />
+        </div>
+        <p class="field-help">{{ __('ops.absorb_help') }}</p>
+    </div>
     <div data-repeater class="space-y-2 border-t border-panel-border pt-4">
         <div class="flex items-center justify-between">
             <h3 class="text-sm font-semibold text-panel-text">{{ __('ops.rates') }}</h3>

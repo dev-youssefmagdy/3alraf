@@ -144,23 +144,41 @@ class OrderQuoteService
         }
     }
 
-    /** Minimum goods subtotal for a customer order (Settings → General `min_order_amount`, default config checkout.min_order_default); 0 = none. */
-    public function minimum(): string
+    /**
+     * Minimum goods subtotal for a customer order: the zone's own (`shipping_rates.min_order`) when its price row has one, else the general
+     * setting (Settings → General `min_order_amount`, default config checkout.min_order_default); 0 = none.
+     */
+    public function minimum(?ShippingRate $rate = null): string
     {
-        return Money::max('0', (string) (setting('min_order_amount') ?? config('checkout.min_order_default', 300)));
+        return Money::max('0', (string) ($rate?->min_order ?? setting('min_order_amount') ?? config('checkout.min_order_default', 300)));
     }
 
-    /** What is still missing to reach the minimum. Measured on the goods subtotal BEFORE the coupon and without shipping, so a coupon never blocks an order. */
-    public function minimumShortfall(string $subtotal): string
+    /**
+     * The minimum that applies to a quote and what is still missing. Measured on the goods subtotal BEFORE the coupon and without shipping,
+     * so a coupon never blocks an order.
+     *
+     * @return array{amount:string,remaining:string}
+     */
+    public function minimumFor(array $quote): array
     {
-        return Money::max('0', Money::sub($this->minimum(), $subtotal));
+        $min = $quote['rate'] ? $this->minimum($quote['rate']) : $this->lowestMinimum();
+
+        return ['amount' => $min, 'remaining' => Money::max('0', Money::sub($min, $quote['totals']->subtotal))];
     }
 
     /** Strict checkout only (web + API); live quotes stay lenient and the POS skips it. */
     public function assertMinimum(array $quote): void
     {
-        if (Money::cmp($short = $this->minimumShortfall($quote['totals']->subtotal), '0') > 0) {
-            throw ValidationException::withMessages(['cart' => __('orders.min_order_required', ['min' => Money::format($this->minimum()), 'more' => Money::format($short)])]);
+        $min = $this->minimumFor($quote);
+        if (Money::cmp($min['remaining'], '0') > 0) {
+            throw ValidationException::withMessages(['cart' => __('orders.min_order_required', ['min' => Money::format($min['amount']), 'more' => Money::format($min['remaining'])])]);
         }
+    }
+
+    /** Before the zone is known (cart, mini cart, app cart): the lowest minimum of the zones we ship to, so the cart never stops an order that one of them accepts. */
+    private function lowestMinimum(): string
+    {
+        return ShippingRate::whereHas('company', fn ($q) => $q->where('is_active', true))->distinct()->get(['min_order'])
+            ->map(fn (ShippingRate $r) => $this->minimum($r))->min() ?? $this->minimum();
     }
 }
