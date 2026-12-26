@@ -1,4 +1,4 @@
-{{-- Customer support → Inbox: conversation list + the open thread. AI = sparkles, team = user, customer = platform mark. Refreshes itself every 20 s
+{{-- Customer support → Inbox: conversation list + the open thread. automatic reply = sparkles, team = user, customer = platform mark. Refreshes itself every 20 s
      (only while nothing is being typed). --}}
 @php
     $t = fn ($k, $r = []) => __('support.'.$k, $r);
@@ -132,6 +132,7 @@
                                             <form data-ajax-form action="{{ route('marketer.support.messages.approve', $m->id) }}" method="POST" class="space-y-2">
                                                 @csrf
                                                 <textarea name="text" rows="3" class="form-control" dir="auto" aria-label="{{ $t('actions.edit_draft') }}">{{ $m->body }}</textarea>
+                                                @if ($current->kind === 'comment' && str_contains($m->body, '://'))<p class="text-xs">{{ $t('private.draft') }}</p>@endif
                                                 <div class="flex justify-end gap-2">
                                                     <x-ui.button size="sm" variant="ghost" data-post-action="{{ route('marketer.support.messages.discard', $m->id) }}">{{ $t('actions.discard') }}</x-ui.button>
                                                     <x-ui.button size="sm" type="submit" :icon="$send">{{ $t('actions.approve') }}</x-ui.button>
@@ -140,6 +141,7 @@
                                         @else
                                             <p class="whitespace-pre-line break-words" dir="auto">{{ $m->body }}</p>
                                         @endif
+                                        @if ($private = $m->meta['private'] ?? null)<p class="mt-1 text-xs opacity-80" dir="auto">{{ $private === 'sent' ? $t('private.sent') : $t('private.failed', ['error' => \Illuminate\Support\Str::limit($private, 200)]) }}</p>@endif
                                         @if ($m->error)<p class="mt-1 text-xs" dir="auto">{{ \Illuminate\Support\Str::limit($m->error, 200) }}</p>@endif
                                     </div>
                                 </div>

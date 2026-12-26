@@ -42,8 +42,7 @@ it('answers Meta\'s URL verification only with the right token and rejects unsig
     expect(SupportConversation::count())->toBe(0);
 });
 
-it('stores a message once and, in supervised mode, keeps the AI answer as a draft until a person sends it', function () {
-    ($this->ai)([]);
+it('stores a message once and, in supervised mode, keeps the answer as a draft until a person sends it', function () {
     ($this->dm)('عندكم كريم مرطب؟')->assertOk();
     ($this->dm)('عندكم كريم مرطب؟')->assertOk();   // Meta redelivers the same event
 
@@ -57,17 +56,19 @@ it('stores a message once and, in supervised mode, keeps the AI answer as a draf
     Http::assertSent(fn (HttpRequest $r) => str_ends_with($r->url(), '/123456789/messages') && str_contains($r['recipient'], 'PSID-7') && str_contains($r['message'], 'متوفر'));
 });
 
-it('replies alone in auto mode, but hands over an invented price, a complaint and low confidence', function (array $answer, string $status, int $sent, ?string $rule) {
-    SupportSettings::save(['modes' => ['facebook_dm' => 'auto']]);
+it('lets the AI answer alone what no template does, but hands over a price, a complaint and low confidence', function (array $answer, string $status, int $sent, ?string $rule) {
+    SupportSettings::save(['modes' => ['facebook_dm' => 'auto'], 'claude_key' => 'test-key']);
     ($this->ai)($answer);
-    ($this->dm)('السلام عليكم');
+    ($this->dm)('هل الموقع امن؟');
 
     $c = SupportConversation::sole();
     expect($c->status)->toBe($status)->and(($this->sentToCustomer)())->toBe($sent)
         ->and($c->messages()->where('direction', 'note')->first()?->meta['rule'] ?? null)->toBe($rule);
 })->with([
     'safe answer is sent' => [[], 'open', 1, null],
-    'price not in the store data' => [['reply' => 'سعره 999 جنيه', 'intent' => 'price'], 'human', 0, 'unverified_number'],
+    'a price' => [['reply' => 'سعره 999 جنيه', 'intent' => 'price'], 'human', 0, 'price'],
+    'cash on delivery' => [['reply' => 'الدفع عند الاستلام متاح', 'intent' => 'payment'], 'human', 0, 'cash_on_delivery'],
+    'a number not in the store data' => [['reply' => 'بيوصل خلال 72 ساعة'], 'human', 0, 'unverified_number'],
     'complaint' => [['intent' => 'complaint'], 'human', 0, 'sensitive_intent'],
     'not sure enough' => [['confidence' => 40], 'human', 0, 'low_confidence'],
     'link outside the store' => [['reply' => 'شوفي https://evil.example/x'], 'human', 0, 'foreign_link'],
@@ -75,43 +76,40 @@ it('replies alone in auto mode, but hands over an invented price, a complaint an
 
 it('stops the AI once a person takes over and resumes it when the conversation is given back', function () {
     SupportSettings::save(['modes' => ['facebook_dm' => 'auto']]);
-    ($this->ai)([]);
     ($this->dm)('مرحبا', 'mid.1');
     $c = SupportConversation::sole();
     $this->actingAs($this->owner, 'marketer')->postJson("/marketer/support/{$c->id}/reply", ['text' => 'معاكي من الفريق'])->assertOk();
     expect($c->fresh()->ai_paused)->toBeTrue()->and($c->fresh()->assigned_to)->toBe($this->owner->id);
 
     ($this->dm)('طيب شكراً', 'mid.2');
-    expect(($this->sentToCustomer)())->toBe(2);   // the AI's first answer + the person's reply, nothing after the takeover
+    expect(($this->sentToCustomer)())->toBe(2);   // the first automatic answer + the person's reply, nothing after the takeover
 
     $this->postJson("/marketer/support/{$c->id}/release")->assertOk();
     expect(($this->sentToCustomer)())->toBe(3)->and($c->fresh()->status)->toBe('open');
 });
 
 it('refuses a reply after the 24-hour messaging window', function () {
-    ($this->ai)([]);
     ($this->dm)('مرحبا', 'mid.old', now()->subHours(30)->getTimestampMs());
     $c = SupportConversation::sole();
     $this->actingAs($this->owner, 'marketer')->postJson("/marketer/support/{$c->id}/reply", ['text' => 'أهلاً'])->assertStatus(422)->assertJsonPath('message', __('support.errors.window'));
     expect(($this->sentToCustomer)())->toBe(0)->and($c->messages()->where('status', 'failed')->count())->toBe(1);
 });
 
-it('answers a Facebook comment on the comment itself', function () {
+it('stores a Facebook comment with its post and ignores the Page\'s own comments', function () {
     SupportSettings::save(['modes' => ['facebook_comment' => 'auto']]);
-    ($this->ai)([]);
     ($this->meta)(['object' => 'page', 'entry' => [['id' => '123456789', 'changes' => [['field' => 'feed', 'value' => ['item' => 'comment', 'verb' => 'add', 'comment_id' => 'POST1_C9',
         'post_id' => 'POST1', 'from' => ['id' => 'U5', 'name' => 'Sara'], 'message' => 'بكام؟', 'created_time' => now()->timestamp]],
         ['field' => 'feed', 'value' => ['item' => 'comment', 'verb' => 'add', 'comment_id' => 'POST1_C10', 'post_id' => 'POST1', 'from' => ['id' => '123456789', 'name' => '3alraf'], 'message' => 'our own reply']]]]]])->assertOk();
 
-    expect(SupportConversation::sole()->only(['kind', 'customer_name', 'post_id']))->toBe(['kind' => 'comment', 'customer_name' => 'Sara', 'post_id' => 'POST1']);
+    expect(SupportConversation::where('kind', 'comment')->sole()->only(['kind', 'customer_name', 'post_id']))->toBe(['kind' => 'comment', 'customer_name' => 'Sara', 'post_id' => 'POST1']);
     Http::assertSent(fn (HttpRequest $r) => str_ends_with($r->url(), '/POST1_C9/comments'));
 });
 
-it('gives the AI live price, stock and link of matching products, never the cost', function () {
+it('gives the AI the stock and link of matching products, never a price or the cost', function () {
     $p = listProduct(Product::create(['type' => 'simple', 'name' => ['ar' => 'كريم مرطب', 'en' => 'Moisturizer'], 'slug' => 'moist-1', 'sku' => 'MOIST1', 'barcode' => '2000000000991']),
         ['price' => '450.00', 'sale_price' => null, 'cost' => '123.45']);
     $facts = app(SupportKnowledge::class)->facts('محتاجة '.$p->name_ar);
-    expect($facts)->toContain((string) ($p->sale_price ?? $p->price))->toContain('/product/moist-1')->not->toContain('123.45');
+    expect($facts)->toContain('/product/moist-1')->toContain('OUT OF STOCK')->not->toContain('450')->not->toContain('123.45');
 });
 
 it('uses OpenAI when it is the chosen provider', function () {
@@ -123,7 +121,6 @@ it('uses OpenAI when it is the chosen provider', function () {
 });
 
 it('shows the inbox and settings to the right people and never renders a saved secret', function () {
-    ($this->ai)([]);
     ($this->dm)('مرحبا');
     $c = SupportConversation::sole();
 

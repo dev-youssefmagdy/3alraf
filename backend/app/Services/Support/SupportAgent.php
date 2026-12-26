@@ -6,17 +6,25 @@ use App\Models\SupportConversation;
 use App\Models\SupportMessage;
 
 /**
- * Decides the answer to a conversation's latest customer message: intent, confidence, reply text and whether a person must take over.
+ * Decides the answer to what a customer wrote: intent, confidence, reply text and whether a person must take over. The templates answer first
+ * (SupportReplies); the AI only gets what none of them understands, and only when it is set up.
  * The model only sees the store facts SupportKnowledge found plus the knowledge base text; check() then refuses anything it should not
- * send alone (sensitive intents, low confidence, a number or a link that is not in those facts).
+ * send alone (sensitive intents, low confidence, a price, a number or a link that is not in those facts).
  */
 class SupportAgent
 {
-    public function __construct(private SupportBrain $brain, private SupportKnowledge $knowledge) {}
+    public function __construct(private SupportBrain $brain, private SupportKnowledge $knowledge, private SupportReplies $replies) {}
 
-    /** @return array{intent:string,confidence:int,reply:string,needs_human:bool,reason:string,provider:string,tokens:array} */
-    public function decide(SupportConversation $c): array
+    /**
+     * @param  bool  $auto  nobody reads the answer before it is sent
+     * @return array{intent:string,confidence:?int,reply:string,needs_human:bool,reason:string,provider:string,tokens:array,rule?:?string,templates?:list<string>,target?:?array,link?:?string}
+     */
+    public function decide(SupportConversation $c, bool $auto = true): array
     {
+        $template = $this->replies->answer($c, $auto);
+        if ($template['matched'] || ! SupportSettings::usesAi()) {
+            return $template;
+        }
         $history = $c->messages()->whereIn('direction', ['in', 'out'])->whereIn('status', ['received', 'sent'])->latest('id')->limit((int) config('support.history'))->get()->reverse()->values();
         $customerText = $history->where('direction', 'in')->pluck('body')->take(-3)->implode(' ');
         $facts = $this->knowledge->facts($customerText);
@@ -54,12 +62,18 @@ class SupportAgent
         if ($r['reply'] === '' || $r['confidence'] < $minConfidence) {
             return 'low_confidence';
         }
+        if (SupportReplies::statesPrice($r['reply'])) {
+            return 'price';   // the link is the answer to a price question, the AI never says one
+        }
+        if (preg_match('/عند الا?ستلام|cash on delivery|\bcod\b/iu', $r['reply'])) {
+            return 'cash_on_delivery';   // not offered
+        }
         $digits = fn (string $t) => strtr($t, ['٠' => '0', '١' => '1', '٢' => '2', '٣' => '3', '٤' => '4', '٥' => '5', '٦' => '6', '٧' => '7', '٨' => '8', '٩' => '9', '٫' => '.', ',' => '']);
         $known = $digits($facts);
         preg_match_all('/\d{2,}(?:\.\d+)?/', $digits($r['reply']), $m);
         foreach ($m[0] as $n) {
             if (! str_contains($known, str_contains($n, '.') ? rtrim(rtrim($n, '0'), '.') : $n)) {
-                return 'unverified_number';   // a price, a date or a quantity the store data does not contain
+                return 'unverified_number';   // a date or a quantity the store data does not contain
             }
         }
         preg_match_all('#https?://([^/\s]+)#i', $r['reply'], $u);
@@ -79,8 +93,9 @@ class SupportAgent
 
         Language: answer in the customer's own language and dialect (Egyptian Arabic, Modern Standard Arabic or English). Be warm, short and professional.
 
-        Facts: use ONLY the "STORE FACTS" of the request and the knowledge base below. Never invent a price, a specification, stock, a delivery date or a policy.
-        When the facts do not answer the question, say you will check and set needs_human to true. Give the product link from the facts when you recommend or price a product.
+        Facts: use ONLY the "STORE FACTS" of the request and the knowledge base below. Never invent a specification, stock or a policy.
+        Never state a price, a discount or a shipping cost, not even when the customer asks for it or the knowledge base has it: the product link from the facts is the answer.
+        Never mention cash on delivery, a delivery time or a wallet number. When the facts do not answer the question, say you will check and set needs_human to true.
         Recommend only products that are in the facts and in stock; never push a product the customer did not ask about.
 
         Hand over to a person (needs_human = true) when: the customer is angry or asks for a person, a complaint, a refund / payment dispute, an order question

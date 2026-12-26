@@ -117,7 +117,7 @@ Route::prefix('marketer')->middleware(['admin.locale:marketer', 'auth:marketer',
         Route::post('memory/{id}/archive', 'archiveMemory')->whereNumber('id')->middleware('can:ai_memory.manage')->name('memory.archive');
     });
 
-    // AI customer support: unified Facebook / Instagram inbox, AI drafts, human takeover, settings.
+    // Customer support: unified Facebook / Instagram inbox, template replies, drafts, human takeover, settings.
     // Messages arrive on POST /webhooks/meta (signed by Meta); platform tokens are the ones of Social → Accounts.
     Route::prefix('support')->name('support.')->controller(SupportController::class)->group(function () {
         Route::get('/', 'inbox')->middleware('can:support.view')->name('inbox');
@@ -131,6 +131,7 @@ Route::prefix('marketer')->middleware(['admin.locale:marketer', 'auth:marketer',
         Route::middleware('can:support.manage')->group(function () {
             Route::get('settings', 'settings')->name('settings');
             Route::post('settings', 'saveSettings')->name('settings.save');
+            Route::post('settings/try', 'try')->middleware('throttle:60,1')->name('settings.try');
             Route::post('settings/subscribe', 'subscribe')->middleware('throttle:10,1')->name('settings.subscribe');
         });
     });

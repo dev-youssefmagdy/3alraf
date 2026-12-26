@@ -8,7 +8,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 /** One message of a support conversation: customer (in), AI or human reply (out), or an internal note. AI drafts wait as `suggested`. */
 class SupportMessage extends Model
 {
-    protected $fillable = ['conversation_id', 'platform', 'external_id', 'direction', 'author', 'body', 'status', 'meta', 'error', 'sent_by'];
+    protected $fillable = ['conversation_id', 'platform', 'external_id', 'direction', 'author', 'body', 'status', 'meta', 'error', 'sent_by', 'created_at'];
 
     protected function casts(): array
     {

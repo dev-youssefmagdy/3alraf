@@ -6,9 +6,9 @@ use App\Models\Setting;
 use Illuminate\Support\Str;
 
 /**
- * The `support` setting (one encrypted row): on / off, the Meta app secret + webhook verify token, the AI provider (Claude or OpenAI) and its keys, the reply mode of each
- * channel (auto | suggest | manual), the confidence the AI needs to answer alone, the brand voice and the knowledge base text.
- * New installs start supervised: every channel on `suggest`.
+ * The `support` setting (one encrypted row): on / off, the Meta app secret + webhook verify token, the reply mode of each channel (auto | suggest | manual), the reply
+ * templates that were changed (SupportReplies has the defaults), the AI provider (Claude or OpenAI) and its keys, the confidence the AI needs to answer alone, the brand
+ * voice and the knowledge base text. New installs start supervised: Facebook on `suggest`, Instagram on `manual`.
  */
 final class SupportSettings
 {
@@ -26,8 +26,16 @@ final class SupportSettings
         return ['enabled' => (bool) ($s['enabled'] ?? false), 'app_secret' => (string) ($s['app_secret'] ?? ''), 'verify_token' => (string) ($s['verify_token'] ?? ''),
             'claude_key' => (string) ($s['claude_key'] ?? ''), 'openai_key' => (string) ($s['openai_key'] ?? ''), 'openai_model' => (string) ($s['openai_model'] ?? ''),
             'provider' => in_array($s['provider'] ?? null, self::PROVIDERS, true) ? $s['provider'] : 'claude', 'min_confidence' => (int) ($s['min_confidence'] ?? 80),
-            'voice' => (string) ($s['voice'] ?? ''), 'knowledge' => (string) ($s['knowledge'] ?? ''),
-            'modes' => collect(self::CHANNELS)->mapWithKeys(fn ($c) => [$c => in_array($s['modes'][$c] ?? null, self::MODES, true) ? $s['modes'][$c] : 'suggest'])->all()];
+            'voice' => (string) ($s['voice'] ?? ''), 'knowledge' => (string) ($s['knowledge'] ?? ''), 'templates' => (array) ($s['templates'] ?? []),
+            'modes' => collect(self::CHANNELS)->mapWithKeys(fn ($c) => [$c => in_array($s['modes'][$c] ?? null, self::MODES, true) ? $s['modes'][$c] : (str_starts_with($c, 'facebook') ? 'suggest' : 'manual')])->all()];
+    }
+
+    /** The AI only gets what no template answers, and only when someone gave it a key or chose the free gateway. */
+    public static function usesAi(): bool
+    {
+        $s = self::all();
+
+        return $s['claude_key'] !== '' || $s['openai_key'] !== '' || $s['provider'] === 'freellm';
     }
 
     public static function get(string $key): mixed

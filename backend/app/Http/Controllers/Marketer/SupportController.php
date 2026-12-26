@@ -4,20 +4,24 @@ namespace App\Http\Controllers\Marketer;
 
 use App\Http\Controllers\Controller;
 use App\Jobs\SupportReplyJob;
+use App\Models\Language;
 use App\Models\Marketer;
+use App\Models\SocialPost;
 use App\Models\SupportConversation;
 use App\Models\SupportMessage;
 use App\Services\Llm\FreeLlmClient;
 use App\Services\Social\SocialException;
 use App\Services\Support\SupportInbox;
+use App\Services\Support\SupportReplies;
 use App\Services\Support\SupportSettings;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 
 /**
- * Customer support → Inbox (every Facebook / Instagram message and comment, the AI's drafts, human takeover) and → Settings (webhook, AI key,
- * reply mode per channel, brand voice, knowledge base). Perms: support.view (read), support.reply (answer, take over, assign, notes),
+ * Customer support → Inbox (every Facebook / Instagram message and comment, the drafts, human takeover) and → Settings (webhook, AI key,
+ * reply mode per channel, reply templates with a "try it" box, brand voice, knowledge base). Perms: support.view (read), support.reply (answer, take over, assign, notes),
  * support.manage (settings).
  */
 class SupportController extends Controller
@@ -119,10 +123,12 @@ class SupportController extends Controller
         return $this->done(__('support.done.noted'));
     }
 
-    public function settings()
+    public function settings(SupportReplies $replies)
     {
         return view('marketer.support.settings', ['s' => SupportSettings::all(), 'verifyToken' => SupportSettings::verifyToken(), 'webhook' => route('webhooks.meta'),
-            'freellm' => app(FreeLlmClient::class)->configured()]);
+            'freellm' => app(FreeLlmClient::class)->configured(), 'templates' => $replies->templates(), 'languages' => Language::query()->whereIn('code', ['ar', 'en'])->orderBy('code')->get(),
+            'posts' => SocialPost::query()->with('suggestion:id,title')->where('platform', 'facebook')->whereNotNull('external_id')->latest('id')->limit(100)->get()
+                ->mapWithKeys(fn (SocialPost $p) => [$p->id => ($p->published_at ?? $p->scheduled_at)?->format('m-d').' · '.($p->suggestion->title ?? $p->external_id)])->all()]);
     }
 
     public function saveSettings(Request $r): JsonResponse
@@ -130,13 +136,31 @@ class SupportController extends Controller
         $v = $r->validate(['enabled' => ['required', 'boolean'], 'app_secret' => ['nullable', 'string', 'min:16', 'max:200'], 'claude_key' => ['nullable', 'string', 'min:20', 'max:300'], 'openai_key' => ['nullable', 'string', 'min:20', 'max:300'],
             'provider' => ['required', Rule::in(SupportSettings::PROVIDERS)], 'openai_model' => ['nullable', 'string', 'max:80', 'regex:/^[\w.:-]+$/'],
             'min_confidence' => ['required', 'integer', 'between:50,100'], 'voice' => ['nullable', 'string', 'max:2000'], 'knowledge' => ['nullable', 'string', 'max:20000'],
-            'modes' => ['required', 'array'], 'modes.*' => [Rule::in(SupportSettings::MODES)]]);
+            'modes' => ['required', 'array'], 'modes.*' => [Rule::in(SupportSettings::MODES)],
+            'templates' => ['array:'.implode(',', array_keys(SupportReplies::TEMPLATES['private'] + SupportReplies::TEMPLATES['public']))], 'templates.*' => ['array:ar,en'], 'templates.*.*' => ['nullable', 'string', 'max:1000']]);
         // secrets are write-only: an empty field keeps the stored value
         SupportSettings::save(['enabled' => (bool) $v['enabled'], 'provider' => $v['provider'], 'openai_model' => (string) ($v['openai_model'] ?? ''), 'min_confidence' => (int) $v['min_confidence'], 'voice' => (string) ($v['voice'] ?? ''), 'knowledge' => (string) ($v['knowledge'] ?? ''),
-            'modes' => array_intersect_key($v['modes'], array_flip(SupportSettings::CHANNELS))]
+            'modes' => array_intersect_key($v['modes'], array_flip(SupportSettings::CHANNELS)), 'templates' => isset($v['templates']) ? $this->changedTemplates($v['templates']) : SupportSettings::get('templates')]
             + array_filter(['app_secret' => trim((string) ($v['app_secret'] ?? '')), 'claude_key' => trim((string) ($v['claude_key'] ?? '')), 'openai_key' => trim((string) ($v['openai_key'] ?? ''))]));
 
         return $this->ok(__('support.done.saved'), route('marketer.support.settings'));
+    }
+
+    /** "Try it": which templates and link a message would get. Nothing is sent or stored. */
+    public function try(Request $r, SupportReplies $replies): JsonResponse
+    {
+        $v = $r->validate(['message' => ['required', 'string', 'max:1000'], 'kind' => ['required', Rule::in(['dm', 'comment'])], 'post' => ['nullable', 'integer', Rule::exists('social_posts', 'id')]]);
+        $post = isset($v['post']) ? SocialPost::find($v['post']) : null;
+        $a = $replies->decide('facebook', $v['kind'], $v['message'], ['posts' => array_filter([$post?->external_id])]);
+        $private = $v['kind'] === 'dm' || str_contains($a['reply'], '://');
+        $lang = preg_match('/\p{Arabic}/u', $a['reply']) ? 'ar' : 'en';
+
+        return $this->ok('', null, ['templates' => array_map(fn ($key) => __('support.tpl.'.$key.'.0'), $a['templates']), 'rule' => $a['rule'] ? __('support.rule.'.$a['rule']) : null, 'link' => $a['link'],
+            'private' => $private ? $a['reply'] : '', 'public' => match (true) {
+                $v['kind'] === 'dm' => '',
+                $private => $replies->text('comment_sent', $lang),
+                default => $a['reply']
+            }, 'silent' => $a['reply'] === '']);
     }
 
     public function subscribe(): JsonResponse
@@ -148,6 +172,29 @@ class SupportController extends Controller
         }
 
         return $this->done(__('support.done.subscribed'));
+    }
+
+    /** Only the texts that differ from the default are stored; an empty field goes back to the default. */
+    private function changedTemplates(array $templates): array
+    {
+        $changed = $errors = [];
+        foreach ($templates as $key => $texts) {
+            foreach ($texts as $lang => $text) {
+                $text = trim(str_replace("\r\n", "\n", (string) $text));
+                if ($text === '' || $text === trim(trans('support_replies.'.$key, [], $lang))) {
+                    continue;
+                }
+                $changed[$key][$lang] = $text;
+                if ($problem = SupportReplies::problem($key, $text)) {
+                    $errors["templates.$key.$lang"] = __('support.tpl_errors.'.$problem);
+                }
+            }
+        }
+        if ($errors) {
+            throw ValidationException::withMessages($errors);
+        }
+
+        return $changed;
     }
 
     private function own(SupportConversation $c, Request $r): void
