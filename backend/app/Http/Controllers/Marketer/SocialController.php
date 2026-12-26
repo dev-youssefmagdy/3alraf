@@ -8,6 +8,7 @@ use App\Models\SocialAccount;
 use App\Models\SocialPost;
 use App\Services\Social\SocialConnections;
 use App\Services\Social\SocialException;
+use App\Services\Social\SocialPublisher;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
@@ -15,7 +16,7 @@ use Illuminate\Validation\Rule;
 /**
  * Social → Accounts (connect / test / disconnect Instagram, Facebook, TikTok + a setup guide per platform) and Social → Published posts.
  * Tokens are validated against the platform before they are stored (encrypted) and are never rendered back.
- * Perms: social.view (pages), social.connect (account changes), social.publish (retry a failed post).
+ * Perms: social.view (pages), social.connect (account changes), social.publish (retry a failed post, record one uploaded by hand).
  */
 class SocialController extends Controller
 {
@@ -93,16 +94,27 @@ class SocialController extends Controller
         return $this->ok(__('marketing.social.disconnected'), route('marketer.social.accounts'));
     }
 
+    /** Automatic posting on / off for one platform (connected or not); off = a person uploads its posts. */
+    public function automatic(Request $r, string $platform): JsonResponse
+    {
+        $on = (bool) $r->validate(['automatic' => ['required', 'boolean']])['automatic'];
+        $this->c->setAutomatic(SocialAccount::for($platform), $on);
+
+        return $this->ok(__('marketing.social.'.($on ? 'automatic_on' : 'automatic_off')), route('marketer.social.accounts'));
+    }
+
     /** ?platform= & ?status= narrow the log, e.g. Instagram + failed = the posts to send again once it is connected, or to post by hand. */
     public function posts(Request $r)
     {
         $platform = in_array($r->query('platform'), (array) config('social.platforms'), true) ? $r->query('platform') : null;
         $status = in_array($r->query('status'), ['queued', 'scheduled', 'publishing', 'published', 'failed'], true) ? $r->query('status') : null;
+        $manual = SocialAccount::manualPlatforms();
         $posts = SocialPost::query()->with('suggestion:id,title')
             ->when($platform, fn ($q) => $q->where('platform', $platform))->when($status, fn ($q) => $q->where('status', $status))
+            ->when($status === 'queued' && in_array($platform, $manual, true), fn ($q) => $q->orderBy('scheduled_at'))   // a person uploads the nearest one first
             ->latest('id')->paginate(25)->withQueryString();
 
-        return view('marketer.social.posts', ['posts' => $posts, 'platform' => $platform, 'status' => $status]);
+        return view('marketer.social.posts', ['posts' => $posts, 'platform' => $platform, 'status' => $status, 'manual' => $manual]);
     }
 
     public function retry(int $id): JsonResponse
@@ -112,6 +124,14 @@ class SocialController extends Controller
         PublishSocialPostJob::dispatch($post->id);
 
         return $this->ok(__('marketing.social.queued'));   // no redirect: the log reloads where it is, so its filter and page stay
+    }
+
+    /** A person has put this post on its manual platform. */
+    public function uploaded(SocialPublisher $publisher, int $id): JsonResponse
+    {
+        abort_unless($publisher->markUploaded(SocialPost::query()->findOrFail($id)) !== null, 409, __('marketing.social.errors.not_for_upload'));
+
+        return $this->ok(__('marketing.social.marked_uploaded'));
     }
 
     private function attempt(callable $fn): JsonResponse

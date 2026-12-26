@@ -3,8 +3,10 @@
 namespace App\Services\Social;
 
 use App\Models\SocialAccount;
+use App\Models\SocialPost;
 use Illuminate\Http\Client\Response;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Str;
 
@@ -37,7 +39,7 @@ class SocialConnections
         $acc = SocialAccount::for('facebook');
         $acc->fill(['status' => 'connected', 'account_id' => (string) $page['id'], 'account_name' => $page['name'] ?? null, 'connected_by' => $by,
             'credentials' => ['access_token' => $page['access_token'] ?? $token, 'user_token' => $token],
-            'settings' => ['instagram_user_id' => $page['instagram_business_account']['id'] ?? null, 'instagram_username' => $page['instagram_business_account']['username'] ?? null],
+            'settings' => [...($acc->settings ?? []), 'instagram_user_id' => $page['instagram_business_account']['id'] ?? null, 'instagram_username' => $page['instagram_business_account']['username'] ?? null],
             'token_expires_at' => null, 'last_checked_at' => now(), 'last_error' => null])->save();
 
         return $acc;
@@ -63,7 +65,7 @@ class SocialConnections
         $ig = $this->graph($igUserId, ['fields' => 'id,username,name'], token: $token);
         $acc = SocialAccount::for('instagram');
         $acc->fill(['status' => 'connected', 'account_id' => (string) $ig['id'], 'account_name' => '@'.($ig['username'] ?? $ig['id']), 'connected_by' => $by,
-            'credentials' => ['access_token' => $token], 'settings' => [], 'token_expires_at' => null, 'last_checked_at' => now(), 'last_error' => null])->save();
+            'credentials' => ['access_token' => $token], 'token_expires_at' => null, 'last_checked_at' => now(), 'last_error' => null])->save();
 
         return $acc;
     }
@@ -74,7 +76,7 @@ class SocialConnections
         $state = Str::random(40);
         $acc = SocialAccount::for('tiktok');
         $acc->fill(['credentials' => [...($acc->credentials ?? []), 'client_key' => $clientKey, 'client_secret' => $clientSecret, 'state' => $state],
-            'settings' => $settings, 'status' => $acc->status ?: 'disconnected'])->save();
+            'settings' => [...($acc->settings ?? []), ...$settings], 'status' => $acc->status ?: 'disconnected'])->save();
 
         return config('social.tiktok_auth_url').'?'.http_build_query(['client_key' => $clientKey, 'scope' => config('social.tiktok_scopes'),
             'response_type' => 'code', 'redirect_uri' => $redirect, 'state' => $state]);
@@ -118,6 +120,22 @@ class SocialConnections
     public function disconnect(SocialAccount $acc): void
     {
         $acc->fill(['status' => 'disconnected', 'credentials' => null, 'token_expires_at' => null, 'last_error' => null])->save();
+    }
+
+    /**
+     * Automatic posting on / off (off = manual: a person uploads the posts). It is kept when the account is connected again, so a new account
+     * does not start with the posts that waited for the old one. Turned on again, the posts whose time has passed wait for Retry: a backlog
+     * must not go out at once.
+     */
+    public function setAutomatic(SocialAccount $acc, bool $on): void
+    {
+        DB::transaction(function () use ($acc, $on) {
+            if ($on && $acc->isManual()) {
+                SocialPost::query()->where('platform', $acc->platform)->where('status', 'queued')->where('scheduled_at', '<=', now())
+                    ->update(['status' => 'failed', 'error' => __('marketing.social.errors.passed_while_manual')]);
+            }
+            $acc->fill(['settings' => [...($acc->settings ?? []), 'manual' => ! $on]])->save();
+        });
     }
 
     /** A valid TikTok access token, refreshed when it expires in the next 5 minutes. */

@@ -100,6 +100,12 @@
             <p class="text-xs text-panel-text-muted">{{ $p['platform'] ?? '' }} · {{ $p['format'] ?? '' }}</p>
             <p class="mt-1 whitespace-pre-line text-sm">{{ $loc($p['caption'] ?? null) }}</p>
             <p class="mt-1 text-sm text-panel-accent-text">{{ implode(' ', $p['hashtags'] ?? []) }}</p>
+            {{-- one link per file, to save the pictures of a post that is uploaded by hand --}}
+            @if (! empty($p['media']))
+                <p class="mt-2 flex flex-wrap items-center gap-3 text-sm">{{ __('ui.sections.media') }}:
+                    @foreach ($p['media'] as $i => $url)<x-ui.link :href="$url" external download>{{ $i + 1 }}</x-ui.link>@endforeach
+                </p>
+            @endif
         </div>
         @break
     @case('purchase_order')

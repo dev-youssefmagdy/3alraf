@@ -88,6 +88,7 @@ Route::prefix('marketer')->middleware(['admin.locale:marketer', 'auth:marketer',
         Route::get('guide/{platform}', 'guide')->where('platform', $p)->middleware('can:social.view')->name('guide');
         Route::get('posts', 'posts')->middleware('can:social.view')->name('posts');
         Route::post('posts/{id}/retry', 'retry')->whereNumber('id')->middleware(['can:social.publish', 'throttle:10,1'])->name('posts.retry');
+        Route::post('posts/{id}/uploaded', 'uploaded')->whereNumber('id')->middleware(['can:social.publish', 'throttle:60,1'])->name('posts.uploaded');
         Route::middleware(['can:social.connect', 'throttle:20,1'])->group(function () use ($p) {
             Route::post('facebook/connect', 'connectFacebook')->name('facebook.connect');
             Route::post('instagram/connect', 'connectInstagram')->name('instagram.connect');
@@ -95,6 +96,7 @@ Route::prefix('marketer')->middleware(['admin.locale:marketer', 'auth:marketer',
             Route::get('tiktok/callback', 'tiktokCallback')->name('tiktok.callback');
             Route::post('{platform}/test', 'test')->where('platform', $p)->name('test');
             Route::post('{platform}/disconnect', 'disconnect')->where('platform', $p)->name('disconnect');
+            Route::post('{platform}/automatic', 'automatic')->where('platform', $p)->name('automatic');
         });
     });
 

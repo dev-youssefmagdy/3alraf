@@ -49,7 +49,8 @@ class SocialPublisher
             return false;
         }
         $claimed = DB::table('social_posts')->where('id', $postId)->whereIn('status', ['queued', 'failed'])
-            ->when($scheduled, fn ($q) => $q->where('scheduled_at', '<=', now()))   // moved to a later time since this run listed it (re-import): not yet
+            // since this run listed it: moved to a later time (re-import) = not yet, its platform switched to manual = a person's turn
+            ->when($scheduled, fn ($q) => $q->where('scheduled_at', '<=', now())->whereNotIn('platform', SocialAccount::manualPlatforms()))
             ->update(['status' => 'publishing', 'attempts' => DB::raw('attempts + 1'), 'error' => null, 'updated_at' => now()]);
         if (! $claimed) {
             return false;
@@ -79,7 +80,8 @@ class SocialPublisher
             return false;
         }
         $claimed = DB::table('social_posts')->where('id', $post->id)->where('status', 'queued')
-            ->where('scheduled_at', $post->scheduled_at)   // moved to another time since this run listed it (re-import): not now
+            // since this run listed it: moved to another time (re-import), or Facebook switched to manual = not now
+            ->where('scheduled_at', $post->scheduled_at)->whereNotIn('platform', SocialAccount::manualPlatforms())
             ->update(['status' => 'publishing', 'error' => null, 'updated_at' => now()]);
         if (! $claimed) {
             return false;
@@ -96,6 +98,23 @@ class SocialPublisher
         }
 
         return true;
+    }
+
+    /**
+     * Records that a person has put this post on its manual platform: `published` when its time has passed, else `scheduled`, which
+     * social:publish-due turns into `published` at that time. Returns the new status, or null when nothing changed: the platform is automatic,
+     * or the post is already recorded or being sent. The platform is never asked.
+     */
+    public function markUploaded(SocialPost $post): ?string
+    {
+        if (! SocialAccount::for($post->platform)->isManual()) {
+            return null;
+        }
+        $status = $post->scheduled_at?->isFuture() ? 'scheduled' : 'published';
+        $changed = DB::table('social_posts')->where('id', $post->id)->whereIn('status', ['queued', 'failed'])->update(['status' => $status, 'error' => null,
+            'published_at' => $status === 'published' ? $post->scheduled_at ?? now() : null, 'updated_at' => now()]);
+
+        return $changed ? $status : null;
     }
 
     /**

@@ -15,6 +15,7 @@ use Throwable;
  * Every 5 minutes: hands queued Facebook posts over to Facebook ahead of their time (nearest first, a few per run). Facebook holds each one
  * as its own scheduled post and publishes it itself; here it is `scheduled`, then `published` once its time has passed and Facebook no longer
  * lists it. A post Facebook never takes (refused, its page not live, its time too close) stays queued: social:publish-due sends it at its time.
+ * Nothing is handed over while Facebook is on manual.
  */
 class HandOverFacebookPosts extends Command
 {
@@ -39,8 +40,9 @@ class HandOverFacebookPosts extends Command
 
     public function handle(SocialPublisher $publisher): int
     {
-        if (! SocialAccount::for('facebook')->isConnected() || Cache::has(SocialConnections::META_PAUSED)) {
-            $this->info('Nothing done: Facebook is not connected, or it is left alone for a while after an error.');
+        $account = SocialAccount::for('facebook');
+        if (! $account->isConnected() || $account->isManual() || Cache::has(SocialConnections::META_PAUSED)) {
+            $this->info('Nothing done: Facebook is not connected, on manual, or left alone for a while after an error.');
 
             return self::SUCCESS;
         }
@@ -75,7 +77,7 @@ class HandOverFacebookPosts extends Command
     /** The posts whose time has passed: off Facebook's list of scheduled posts = published, still on it an hour later = a person checks. */
     private function settle(SocialPublisher $publisher): void
     {
-        $scheduled = SocialPost::query()->where('platform', 'facebook')->where('status', 'scheduled');
+        $scheduled = SocialPost::query()->where('platform', 'facebook')->where('status', 'scheduled')->whereNotNull('external_id');   // no id = uploaded by a person
         $due = (clone $scheduled)->where('scheduled_at', '<=', now())->get();
         if ($due->isEmpty()) {
             return;

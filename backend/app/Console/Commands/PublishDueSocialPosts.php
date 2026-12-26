@@ -2,15 +2,18 @@
 
 namespace App\Console\Commands;
 
+use App\Models\SocialAccount;
 use App\Models\SocialPost;
 use App\Services\Social\SocialPublisher;
 use Illuminate\Console\Command;
+use Illuminate\Support\Facades\DB;
 use Throwable;
 
 /**
  * Every 5 minutes: sends the scheduled social posts whose time has come (oldest first, a few per run so a backlog goes out gradually).
  * A scheduled post lives only in `social_posts` (no delayed queue job to lose). A post whose product / category is not live is skipped
  * and tried again on every run; a post the platform refused is tried again RETRY_MINUTES later, SocialPublisher::MAX_ATTEMPTS times in all.
+ * The posts of a manual platform (SocialAccount::isManual) are left for a person.
  */
 class PublishDueSocialPosts extends Command
 {
@@ -30,7 +33,13 @@ class PublishDueSocialPosts extends Command
         $stuck = SocialPost::query()->where('status', 'publishing')->where('updated_at', '<', now()->subMinutes(self::STUCK_MINUTES))
             ->update(['status' => 'failed', 'error' => __('marketing.social.errors.interrupted')]);
 
-        $due = SocialPost::query()->where('status', 'queued')->where('scheduled_at', '<=', now())
+        // no platform is asked about a post that a person scheduled there (no external id) or about a manual platform: once its time has passed it is out
+        $manual = SocialAccount::manualPlatforms();
+        SocialPost::query()->where('status', 'scheduled')->where('scheduled_at', '<=', now())
+            ->where(fn ($q) => $q->whereNull('external_id')->orWhereIn('platform', $manual))
+            ->update(['status' => 'published', 'published_at' => DB::raw('scheduled_at')]);
+
+        $due = SocialPost::query()->where('status', 'queued')->where('scheduled_at', '<=', now())->whereNotIn('platform', $manual)
             ->where(fn ($q) => $q->where('attempts', 0)->orWhere('updated_at', '<=', now()->subMinutes(self::RETRY_MINUTES)))
             ->orderBy('scheduled_at')->orderBy('id')->pluck('id');
         $sent = 0;

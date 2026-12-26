@@ -30,11 +30,15 @@
                     </div>
                     @if ($acc->last_error)<x-ui.alert tone="danger" class="mb-3">{{ $acc->last_error }}</x-ui.alert>@endif
                     @if ($acc->last_checked_at)<p class="mb-3 text-xs text-panel-text-subtle">{{ $s('last_checked', ['t' => $acc->last_checked_at->diffForHumans()]) }}</p>@endif
-                    @if ($platform === 'tiktok' && $acc->exists && $acc->settings)
+                    @if ($platform === 'tiktok' && $acc->setting('mode'))
                         <p class="mb-3 text-xs text-panel-text-subtle">{{ $s('tiktok_mode.'.$acc->setting('mode', 'direct')) }} · {{ $s('privacy.'.$acc->setting('privacy_level', 'SELF_ONLY')) }}</p>
                     @endif
 
                     @can('social.connect')
+                        <form data-ajax-form action="{{ route('marketer.social.automatic', $platform) }}" method="POST" onchange="this.requestSubmit()" class="mb-4 border-b border-panel-border pb-4">
+                            @csrf
+                            <x-ui.switch name="automatic" :label="$s('automatic')" :help="$s('automatic_help')" :checked="! $acc->isManual()" />
+                        </form>
                         <form data-ajax-form action="{{ route('marketer.social.'.$platform.'.connect') }}" method="POST" novalidate class="space-y-3">
                             @csrf
                             @if ($platform === 'facebook')

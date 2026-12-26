@@ -31,17 +31,17 @@ Replaces the private social-media library, the Meta ad drafts and the AI Casting
   (`product` | `category`) + `target_entity_id`.
 - `social:import-campaign {file} {--dry-run}`: bulk approval. The file is a JSON list of
   `{key, title, platform, format, caption{ar,en?}, hashtags[]?, cta?, link?, media[]?, media_brief?, campaign?, scheduled_at, product_id? | category_id?}`.
-  `scheduled_at` is Cairo time and must be in the future. Each row becomes an applied suggestion + a scheduled post, approved in the name
-  of the first active marketer-owner. `key` is the row's stable id: a second run updates the waiting post of that key (new version of the
-  suggestion, still applied) and leaves a sent one alone; a post moved to a later time is not sent before it, even by a run that had
-  already listed it. One invalid row stops the import before anything is written; nothing is deleted.
+  `scheduled_at` is Cairo time and must be in the future (except on a manual platform). Each row becomes an applied suggestion + a scheduled
+  post, approved in the name of the first active marketer-owner. `key` is the row's stable id: a second run updates the waiting post of that
+  key (new version of the suggestion, still applied) and leaves a sent one alone; a post moved to a later time is not sent before it, even
+  by a run that had already listed it. One invalid row stops the import before anything is written; nothing is deleted.
   Beyond `check()` it refuses a story / reel on Facebook or TikTok, a reel / video without exactly one video, and a Facebook post with
   media whose `link` is not in the caption (Facebook shows `link` only on posts without media).
 
 ## Facebook's own schedule
 `social:hand-over-facebook` runs every 5 minutes. It creates `queued` Facebook posts on Facebook as scheduled posts, so Facebook publishes
 them itself: nearest first, 3 per run, from 20 minutes to 28 days ahead, a video up to 170 days (Meta's limits: 10 minutes, 30 days, 6 months).
-The row becomes `scheduled` ("Scheduled on Facebook") and keeps `scheduled_at` and Facebook's id. Instagram and TikTok are not concerned.
+The row becomes `scheduled` ("Scheduled on the platform") and keeps `scheduled_at` and Facebook's id. Instagram and TikTok are not concerned.
 - Once only: `SocialPublisher::handOver` makes the same claim as `attempt` (`queued → publishing` in one UPDATE). A `scheduled` post is a sent
   post for the campaign import, and its media files are kept until it is published.
 - Not taken: a post whose product / category is not live stays `queued`; one Facebook refuses stays `queued` with the reason and is offered
@@ -58,6 +58,24 @@ The row becomes `scheduled` ("Scheduled on Facebook") and keeps `scheduled_at` a
 - Retry on a failed Facebook post whose time is still ahead puts it back in the queue instead of publishing it.
 - From then on the post lives on Facebook: change, move or cancel it in Meta Business Suite. Importing it again or switching its product off
   does not reach it any more, and one deleted there is shown as published after its time.
+
+## Manual platforms
+The switch "Automatic posting" on each card of `/marketer/social/accounts` (`social.connect`; `social_accounts.settings.manual`, default on)
+says who sends a platform's posts at their time. Off = a person uploads them by hand: TikTok until its app is approved, Instagram while its
+account is down. The platform does not have to be connected, and connecting it, or a new account, leaves the switch as it is.
+- `social:publish-due` and `social:hand-over-facebook` leave the posts of a manual platform alone: no attempt, no failure. A run that has
+  already begun sends no further post once the switch is off. Retry, and approving a post without a time, still send it at once; approving
+  one whose time has passed only records it, for a person to upload.
+- The posts log shows such a `queued` post as "For manual upload". Its suggestion page has the text and a link to save each picture. After
+  the upload, "Uploaded" (`social.publish`, also on a `failed` post) records it (`SocialPublisher::markUploaded`): `published` with
+  `published_at` = `scheduled_at` when its time has passed, else `scheduled`, which `social:publish-due` turns into `published` at that time.
+  There is no undo in the panel.
+- `social:mark-uploaded {platform} {file}` does the same for a text file with one campaign import key per line. It prints the counts and
+  the keys it did not find, touches no other post, and changes nothing the second time.
+- Such a post has no external id and no link, so no platform is ever asked about it: not for its figures, not for its state.
+- The campaign import records the rows of a manual platform, also those whose time has passed, and sends none.
+- Switched on again, the `queued` posts whose time has passed become `failed` ("press Retry to send it now"), so no backlog goes out at once.
+  The later ones go out at their time.
 
 ## Connecting accounts
 `/marketer/social/accounts` (`social.connect`), with a step-by-step guide per platform at `/marketer/social/guide/{platform}`
@@ -83,7 +101,7 @@ A video is recognised by its extension (`.mp4`, `.mov`, `.m4v`).
 - `App\Services\Social\SocialPublisher`: the publish calls per platform (Instagram and TikTok processing is polled, `config/social.php`).
 - `App\Jobs\PublishSocialPostJob`: publish now (approval without a future time, Retry). One try; failures are stored on the row.
 - `App\Console\Commands\PublishDueSocialPosts`, `App\Console\Commands\ImportSocialCampaign`: see Scheduled posts.
-- `App\Console\Commands\HandOverFacebookPosts`: see Facebook's own schedule.
+- `App\Console\Commands\HandOverFacebookPosts`: see Facebook's own schedule. `App\Console\Commands\MarkSocialPostsUploaded`: see Manual platforms.
 - API: `GET /api/internal/marketing/social/accounts` (`marketing:read`). Writes use `suggestions:write:social_content`.
 - Health: `/admin/health/social` reports the last known state of the connected accounts.
 - Tests: `tests/Feature/SocialPublishingTest.php`, `mcp-server/tests/tool-calls.test.ts`.

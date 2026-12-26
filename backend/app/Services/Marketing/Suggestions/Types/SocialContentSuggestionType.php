@@ -116,7 +116,8 @@ class SocialContentSuggestionType extends AbstractSuggestionType
         $p = (array) $s->payload;
         $this->ensure($this->check($p, $target, $s));
         $at = isset($p['suggested_publish_at']) ? CarbonImmutable::parse($p['suggested_publish_at']) : null;
-        $at = $at?->isFuture() ? $at : null;
+        // a time that has passed means now, except on a manual platform: there the post is only recorded, for a person to upload
+        $at = $at?->isFuture() || SocialAccount::for($p['platform'])->isManual() ? $at : null;
         // a post for later is checked against its account when its time comes (the account may be connected by then)
         if (! $at && ! SocialAccount::for($p['platform'])->isConnected()) {
             throw SuggestionException::make('social_not_connected', 409, ['platform' => $p['platform']]);

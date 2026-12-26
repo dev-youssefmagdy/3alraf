@@ -79,7 +79,7 @@ class ImportSocialCampaign extends Command
         foreach ($rows as $i => $row) {
             $key = is_array($row) && is_string($row['key'] ?? null) ? $row['key'] : '';
             if (in_array($imported->get($key)?->socialPost?->status, ['publishing', 'scheduled', 'published'], true)) {
-                $sent++;   // already out, or Facebook holds it: the row is history, whatever it says now
+                $sent++;   // already out, or the platform holds it: the row is history, whatever it says now
 
                 continue;
             }
@@ -101,7 +101,12 @@ class ImportSocialCampaign extends Command
             .min($times)->setTimezone(self::TIMEZONE)->format('Y-m-d H:i').' to '.max($times)->setTimezone(self::TIMEZONE)->format('Y-m-d H:i').' '.self::TIMEZONE));
         $this->line("New: {$new}, already imported (updated if the row changed): ".(count($items) - $new).", already sent (left alone): {$sent}");
         foreach ($platforms->keys() as $platform) {
-            SocialAccount::for($platform)->isConnected() || $this->warn("The {$platform} account is not connected: its posts will fail at their time unless it is connected before.");
+            $account = SocialAccount::for($platform);
+            match (true) {
+                $account->isManual() => $this->line("Automatic posting is off for {$platform}: its posts are only recorded, a person uploads them (social:mark-uploaded)."),
+                ! $account->isConnected() => $this->warn("The {$platform} account is not connected: its posts will fail at their time unless it is connected before."),
+                default => null,
+            };
         }
         ($waiting = count(array_filter(array_column($items, 'waiting')))) && $this->warn("{$waiting} post(s) are for a product / category that is not active: each one waits until it is.");
         ($unused = count(array_filter($items, fn (array $it) => isset($it['body']['payload']['link']) && $it['body']['payload']['platform'] !== 'facebook')))
@@ -164,7 +169,7 @@ class ImportSocialCampaign extends Command
         if ($type && ! $target) {
             $errors[] = "{$type} #".$row[$type.'_id'].' does not exist';
         }
-        if (! $imported && $at->isPast()) {
+        if (! $imported && $at->isPast() && ! SocialAccount::for($payload['platform'])->isManual()) {
             $errors[] = 'scheduled_at is in the past (the post would go out at once)';
         }
         if (! in_array($payload['format'], self::FORMATS[$payload['platform']], true)) {
