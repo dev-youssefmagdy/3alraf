@@ -88,9 +88,12 @@ final class BostaClient
             return $r;
         }
         $message = $r->json('message');
+        $message = is_string($message) && $message !== '' ? $message : __('bosta.errors.http', ['status' => $r->status()]);
+        if ($signed && in_array($r->status(), [401, 403], true)) {
+            $message = __('bosta.errors.key').' '.$message;   // Bosta's own words may not even name the key
+        }
 
-        throw new BostaException(is_string($message) && $message !== '' ? Str::limit($message, 400) : __('bosta.errors.http', ['status' => $r->status()]),
-            refused: $r->successful() || ($r->clientError() && $r->status() !== 408));
+        throw new BostaException(Str::limit($message, 400), refused: $r->successful() || ($r->clientError() && $r->status() !== 408));
     }
 
     /** @return array{bosta_id:string, tracking_number:string, state:?int}|null null = this is not a delivery */

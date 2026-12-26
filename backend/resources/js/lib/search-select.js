@@ -1,7 +1,7 @@
 import TomSelect from 'tom-select';
 
-// Arabic is typed in more ways than a list spells it (مدينة / مدينه, أبو / ابو, 15 / ١٥): a select with data-fold finds all of them.
-const fold = (s) => s.toLowerCase().replace(/[أإآ]/g, 'ا').replace(/ة/g, 'ه').replace(/ى/g, 'ي').replace(/[٠-٩]/g, (d) => d.charCodeAt(0) - 0x660);
+// Arabic is typed in more ways than a list spells it (مدينة / مدينه, أبو / ابو, حدائق / حداءق, 15 / ١٥): a select with data-fold finds all of them.
+const fold = (s) => s.toLowerCase().replace(/[أإآ]/g, 'ا').replace(/ة/g, 'ه').replace(/ى/g, 'ي').replace(/[ؤئء]/g, '').replace(/[٠-٩]/g, (d) => d.charCodeAt(0) - 0x660);
 const foldScore = (query) => {
     const words = fold(query).split(' ').filter(Boolean);
     return (option) => (words.every((w) => fold(option.text).includes(w)) ? 1 : 0);

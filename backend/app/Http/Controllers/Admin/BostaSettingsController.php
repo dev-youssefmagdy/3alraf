@@ -16,7 +16,7 @@ class BostaSettingsController extends Controller implements HasMiddleware
 {
     public static function middleware(): array
     {
-        return [new Middleware('can:settings.view', only: ['edit']), new Middleware('can:settings.edit', only: ['update'])];
+        return [new Middleware('can:general_settings.view', only: ['edit']), new Middleware('can:general_settings.edit', only: ['update'])];
     }
 
     public function edit()

@@ -28,8 +28,9 @@ class BostaShipmentController extends Controller implements HasMiddleware
         $shipment = $shipments->send(Order::query()->with(['items', 'city'])->findOrFail($id), BostaSendData::fromRequest($request), auth('admin')->id());
         $sent = $shipment->status === BostaStatus::SENT;
 
-        // a refusal or an unclear answer is explained by the card on the order page, so the page only reloads
-        return $this->ok($sent ? __('bosta.sent', ['number' => $shipment->tracking_number]) : null, route('admin.orders.show', $id), ['status' => $shipment->status->value]);
+        // every outcome is explained by the card, which a phone shows far down the order page. `t` makes the address new, because the browser does not load a page
+        // again when only the part after # differs
+        return $this->ok($sent ? __('bosta.sent', ['number' => $shipment->tracking_number]) : null, route('admin.orders.show', [$id, 't' => time()]).'#bosta-card', ['status' => $shipment->status->value]);
     }
 
     /** Bosta's airway bill (PDF) for the parcel. */
@@ -39,7 +40,7 @@ class BostaShipmentController extends Controller implements HasMiddleware
         try {
             $pdf = $client->airwayBill($shipment->tracking_number);
         } catch (BostaException $e) {
-            return redirect()->route('admin.orders.show', $id)->with('bosta_error', $e->getMessage());
+            return redirect()->route('admin.orders.show', $id)->with('bosta_error', $e->getMessage())->withFragment('bosta-card');
         }
 
         return response($pdf, 200, ['Content-Type' => 'application/pdf', 'Content-Disposition' => 'inline; filename="bosta-'.$id.'.pdf"']);

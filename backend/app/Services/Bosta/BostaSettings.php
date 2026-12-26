@@ -30,9 +30,14 @@ final class BostaSettings
     /** The webhook secret is created with the first save, so it always exists before a delivery can be sent. */
     public static function save(array $changes): void
     {
-        $s = [...self::all(), ...$changes];
+        $old = self::all();
+        $s = [...$old, ...$changes];
         $s['webhook_secret'] = $s['webhook_secret'] ?: Str::random(40);
         Setting::put('bosta', $s, true);
+        if ($changed = array_keys(array_diff_assoc($s, $old))) {
+            // names only, never the key: an automatic delivery carries no person, so this shows who turned the switch on
+            activity('settings')->causedBy(auth('admin')->user())->withProperties(['keys' => $changed, 'auto' => $s['auto']])->log('bosta_settings.updated');
+        }
     }
 
     /** Is this order carried by the shipping company linked to Bosta? */

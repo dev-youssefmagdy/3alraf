@@ -5,7 +5,6 @@ namespace App\Models;
 use App\Enums\BostaStatus;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Carbon;
-use Illuminate\Support\Facades\Lang;
 
 /** The one Bosta delivery of an order: what was sent, who approved it, and the last state Bosta reported. Written only by App\Services\Bosta\BostaShipments. */
 class BostaShipment extends Model
@@ -13,7 +12,7 @@ class BostaShipment extends Model
     /** States after which the delivery is over: delivered, returned, terminated, cancelled, back in stock, lost, damaged, archived. */
     private const CLOSED = [45, 46, 48, 49, 60, 100, 101, 104];
 
-    protected $fillable = ['order_id', 'status', 'bosta_id', 'tracking_number', 'state', 'last_error', 'cod_amount', 'size', 'city', 'district', 'approved_by', 'automatic', 'sent_at', 'last_event_ms'];
+    protected $fillable = ['order_id', 'status', 'bosta_id', 'tracking_number', 'state', 'type', 'exception_code', 'last_error', 'cod_amount', 'size', 'city', 'district', 'approved_by', 'automatic', 'sent_at', 'last_event_ms'];
 
     protected function casts(): array
     {
@@ -49,7 +48,17 @@ class BostaShipment extends Model
 
     public function stateLabel(): string
     {
-        return Lang::has("bosta.states.{$this->state}") ? __("bosta.states.{$this->state}") : __('bosta.state_other', ['code' => $this->state ?? '-']);
+        // RTO = the parcel goes back to the store, and the same numbers then mean the way back: 41 is "on its way to you", not "out for delivery"
+        $returning = $this->type === 'RTO' && $this->state !== 46;   // 46 says itself that it is back
+        $label = (($returning ? __('bosta.return_states') : []) + __('bosta.states'))[$this->state ?? ''] ?? __('bosta.state_other', ['code' => $this->state ?? '-']);
+
+        return $returning ? __('bosta.returning', ['state' => $label]) : $label;
+    }
+
+    /** Why Bosta refused the order or could not deliver it: our own words for the reasons it documents, else its sentence. */
+    public function reason(): ?string
+    {
+        return __('bosta.exceptions')[$this->exception_code ?? ''] ?? $this->last_error;
     }
 
     public function trackingUrl(): string

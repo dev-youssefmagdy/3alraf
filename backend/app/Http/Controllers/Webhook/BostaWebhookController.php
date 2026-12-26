@@ -25,8 +25,10 @@ class BostaWebhookController extends Controller
             'trackingNumber' => ['required', 'regex:/^[\w-]{1,64}$/'],   // Bosta's own examples send a number
             'state' => ['required', 'integer', 'between:0,65535'],
             'timeStamp' => ['required', 'integer', 'min:1'],
+            'type' => ['nullable', 'string', 'max:30'],
             'businessReference' => ['nullable', 'string', 'max:64'],
             'exceptionReason' => ['nullable', 'string'],
+            'exceptionCode' => ['nullable', 'integer', 'between:0,65535'],
         ]);
         if ($event->fails()) {
             return response()->json(['success' => false], 422);   // validate() would answer Bosta with a redirect

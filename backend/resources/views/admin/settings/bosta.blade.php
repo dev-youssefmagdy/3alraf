@@ -1,9 +1,11 @@
 <x-layouts.admin :title="__('bosta.title')">
     <x-slot:header><x-ui.page-header :title="__('bosta.title')" /></x-slot:header>
     <x-ui.form-section :title="__('bosta.title')" :description="__('bosta.hint')" :cols="1" class="mx-auto max-w-5xl">
-        @unless ($hasKey)
+        @if (! $hasKey)
             <x-ui.alert tone="warning" :title="__('bosta.no_key_title')">{{ __('bosta.no_key') }}</x-ui.alert>
-        @endunless
+        @elseif (! $settings['shipping_company_id'])
+            <x-ui.alert tone="warning">{{ __('bosta.no_company') }}</x-ui.alert>
+        @endif
         <form data-ajax-form data-method="PUT" action="{{ route('admin.bosta.update') }}" method="POST" class="space-y-4" novalidate>
             @csrf
             {{-- new-password: keeps the browser from filling in a saved login password and replacing the key --}}

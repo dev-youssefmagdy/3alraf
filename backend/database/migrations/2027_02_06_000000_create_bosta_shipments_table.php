@@ -16,6 +16,8 @@ return new class extends Migration
             $t->string('bosta_id', 64)->nullable()->index();
             $t->string('tracking_number', 64)->nullable();
             $t->unsignedSmallInteger('state')->nullable();               // Bosta's own state number (lang bosta.states)
+            $t->string('type', 30)->nullable();                          // Bosta's own type from its last status update: SEND, or RTO once the parcel goes back to the store
+            $t->unsignedSmallInteger('exception_code')->nullable();      // Bosta's number for the reason of a delivery exception (lang bosta.exceptions)
             $t->string('last_error', 500)->nullable();                   // Bosta's refusal, or its reason for a delivery exception
             $t->decimal('cod_amount', 14, 2);                            // what was sent: cash the courier collects, parcel size, area
             $t->string('size', 12);

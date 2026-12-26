@@ -13,7 +13,7 @@ class BostaShipmentRequest extends BaseRequest
             'district_id' => ['required', 'string', 'max:64'],   // checked against Bosta's own list in BostaShipments::send
             'size' => ['required', Rule::in(BostaSettings::SIZES)],
             'courier_note' => ['nullable', 'string', 'max:255'],
-            'checked' => ['nullable', 'boolean'],
+            'checked' => ['nullable', 'integer'],
         ];
     }
 

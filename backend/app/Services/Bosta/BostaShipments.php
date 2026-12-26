@@ -9,6 +9,7 @@ use App\Exceptions\BostaException;
 use App\Models\BostaShipment;
 use App\Models\Order;
 use App\Support\Phone;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
@@ -30,7 +31,7 @@ final class BostaShipments
     /**
      * Data of the card on the order page, null when the order has nothing to do with Bosta. `area` is set only when the order can be sent now.
      *
-     * @return array{shipment:?BostaShipment, blocked:?string, area:?array<string,mixed>, district:?array{id:?string, certain:bool}, waits:bool, phone:?string, pieces:int, size:string}|null
+     * @return array{shipment:?BostaShipment, blocked:?string, area:?array<string,mixed>, district:?array{id:?string, certain:bool, closed:bool}, waits:bool, phone:?string, address:?string, pieces:int, size:string}|null
      */
     public function card(Order $order): ?array
     {
@@ -45,7 +46,7 @@ final class BostaShipments
 
         return ['shipment' => $shipment, 'blocked' => $blocked, 'area' => $area, 'district' => $district,
             'waits' => BostaSettings::get('auto') && ! $shipment && $blocked !== 'not_confirmed',
-            'phone' => $this->phone($order), 'pieces' => $this->pieces($order), 'size' => BostaSettings::get('size')];
+            'phone' => $this->phone($order), 'address' => $area ? $this->address($order) : null, 'pieces' => $this->pieces($order), 'size' => BostaSettings::get('size')];
     }
 
     /**
@@ -64,33 +65,31 @@ final class BostaShipments
 
         $shipment = BostaShipment::query()->firstWhere('order_id', $order->id);
         $inDoubt = (bool) $shipment?->inDoubt();
-        if ($inDoubt && ! $data->checkedBosta) {
-            $this->refuse('checked', __('bosta.errors.check_first'));
+        if ($inDoubt && $data->checkedTry !== $shipment->sent_at->timestamp) {
+            // a tick about an earlier try says nothing about the newest one, and that page has to be loaded again to show it
+            $data->checkedTry ? $this->refuse('bosta', __('bosta.errors.already')) : $this->refuse('checked', __('bosta.errors.check_first'));
         }
         if ($shipment && ! $inDoubt && $shipment->status !== BostaStatus::FAILED) {
             $this->refuse('bosta', __('bosta.errors.already'));
         }
-        $shipment = $this->claim($order, $shipment, $sent, $adminId);
         if ($inDoubt) {
             try {
                 if ($found = $this->client->findByReference($order->number)) {
                     return $this->finish($shipment, ['status' => BostaStatus::SENT, ...$found]);
                 }
-                $inDoubt = false;   // Bosta has nothing under this number, so a refusal below is final again
             } catch (BostaException $e) {
                 if (! $e->refused) {
                     return $this->finish($shipment, ['status' => BostaStatus::UNKNOWN, 'last_error' => $e->getMessage()]);
                 }
                 // the search cannot tell: go on, because a person checked and Bosta refuses a second delivery with the same uniqueBusinessReference
             }
-            if ($shipment->refresh()->status !== BostaStatus::SENDING) {
-                return $shipment;   // a status update came in meanwhile, so the delivery exists after all
-            }
         }
-        $shipment->update($sent);   // only now: a delivery found by the search keeps the values it was really sent with
+        // only now: a delivery the search found keeps who approved it, when, and what was really sent
+        $shipment = $this->claim($order, $shipment, $sent, $adminId);
         try {
             return $this->finish($shipment, ['status' => BostaStatus::SENT, ...$this->client->create($this->body($order, $area['name'], $data))]);
         } catch (BostaException $e) {
+            // after an unclear try a refusal proves nothing: it can be about the delivery that try did create, which Bosta's search did not list yet
             return $this->finish($shipment, ['status' => $e->refused && ! $inDoubt ? BostaStatus::FAILED : BostaStatus::UNKNOWN, 'last_error' => $e->getMessage()]);
         }
     }
@@ -110,7 +109,7 @@ final class BostaShipments
     /**
      * A status update from Bosta. An older one never replaces a newer one, and a shipment we do not know is ignored.
      *
-     * @param  array{_id:string, trackingNumber:string|int, state:int, timeStamp:int, businessReference?:?string, exceptionReason?:?string}  $event
+     * @param  array{_id:string, trackingNumber:string|int, state:int, timeStamp:int, type?:?string, businessReference?:?string, exceptionReason?:?string, exceptionCode?:?int}  $event
      */
     public function applyEvent(array $event): void
     {
@@ -122,8 +121,8 @@ final class BostaShipments
             return;
         }
         BostaShipment::query()->whereKey($shipment->id)->where(fn ($q) => $q->whereNull('last_event_ms')->orWhere('last_event_ms', '<=', $event['timeStamp']))
-            ->update(['status' => BostaStatus::SENT, 'bosta_id' => $event['_id'], 'tracking_number' => (string) $event['trackingNumber'], 'state' => $event['state'],
-                'last_error' => ($event['exceptionReason'] ?? null) ? Str::limit($event['exceptionReason'], 400) : null, 'last_event_ms' => $event['timeStamp']]);
+            ->update(['status' => BostaStatus::SENT, 'bosta_id' => $event['_id'], 'tracking_number' => (string) $event['trackingNumber'], 'state' => $event['state'], 'type' => $event['type'] ?? null,
+                'exception_code' => $event['exceptionCode'] ?? null, 'last_error' => ($event['exceptionReason'] ?? null) ? Str::limit($event['exceptionReason'], 400) : null, 'last_event_ms' => $event['timeStamp']]);
     }
 
     /** Why the order cannot go to Bosta now (key of bosta.blocked), null = it can. The areas come last because they may have to be downloaded. */
@@ -151,25 +150,30 @@ final class BostaShipments
      */
     private function claim(Order $order, ?BostaShipment $shipment, array $sent, ?int $adminId): BostaShipment
     {
-        $claim = ['status' => BostaStatus::SENDING, 'approved_by' => $adminId, 'automatic' => $adminId === null, 'sent_at' => now()];
+        $claim = ['status' => BostaStatus::SENDING, 'approved_by' => $adminId, 'automatic' => $adminId === null, 'sent_at' => now(), ...$sent];
         if (! $shipment) {
             try {
-                return BostaShipment::query()->create(['order_id' => $order->id, ...$claim, ...$sent]);
+                return BostaShipment::query()->create(['order_id' => $order->id, ...$claim]);
             } catch (UniqueConstraintViolationException) {
                 $this->refuse('bosta', __('bosta.errors.already'));
             }
         }
-        $won = BostaShipment::query()->whereKey($shipment->id)->where('status', $shipment->status)->where('sent_at', $shipment->sent_at)->update($claim);
 
-        return $won ? $shipment->refresh() : $this->refuse('bosta', __('bosta.errors.already'));
+        return $this->unchanged($shipment)->update($claim) ? $shipment->refresh() : $this->refuse('bosta', __('bosta.errors.already'));
     }
 
-    /** Writes the result, unless a status update from Bosta was faster and already did. */
+    /** Writes the result, unless a status update from Bosta or another request was faster. */
     private function finish(BostaShipment $shipment, array $result): BostaShipment
     {
-        BostaShipment::query()->whereKey($shipment->id)->where('status', BostaStatus::SENDING)->update($result + ['last_error' => null]);
+        $this->unchanged($shipment)->update($result + ['last_error' => null]);
 
         return $shipment->refresh();
+    }
+
+    /** The row, but only while it still is the try this request read. */
+    private function unchanged(BostaShipment $shipment): Builder
+    {
+        return BostaShipment::query()->whereKey($shipment->id)->where('status', $shipment->status)->where('sent_at', $shipment->sent_at);
     }
 
     /** @return array<string,mixed> */
@@ -182,7 +186,7 @@ final class BostaShipments
             'cod' => (float) $order->cod_amount,
             'specs' => (str_ends_with($data->size, 'Bulky') ? ['packageType' => $data->size] : ['packageType' => 'Parcel', 'size' => $data->size]) + ['packageDetails' => ['itemsCount' => $this->pieces($order)]],
             'receiver' => array_filter(['firstName' => $first, 'lastName' => $last, 'phone' => $this->phone($order)]),
-            'dropOffAddress' => ['city' => $city, 'districtId' => $data->districtId, 'firstLine' => trim($order->address)],
+            'dropOffAddress' => ['city' => $city, 'districtId' => $data->districtId, 'firstLine' => $this->address($order)],
             'businessReference' => $order->number,
             'uniqueBusinessReference' => $order->number,
             'notes' => $data->note,
@@ -196,6 +200,12 @@ final class BostaShipments
     private function phone(Order $order): ?string
     {
         return in_array($order->phone_country_code, [null, '', '+20'], true) ? Phone::normalize((string) $order->customer_phone, 'EG')[0] : null;
+    }
+
+    /** What the courier reads, with the city in front: the customer picks it in a field of its own and does not write it again, and Bosta's district can be another place. */
+    private function address(Order $order): string
+    {
+        return $order->city->getTranslation('name', 'ar').' - '.trim($order->address);
     }
 
     private function pieces(Order $order): int
