@@ -70,7 +70,7 @@ class ProductDataTable extends BaseDataTable
     {
         $u = auth('admin')->user();
         $dt->addColumn('thumb', fn (Product $p) => ($url = $p->primaryImageUrl()) ? '<img src="'.e($url).'" class="size-10 rounded object-cover" alt="">' : '')
-            ->addColumn('name_label', fn (Product $p) => e($p->name).($p->isVariable() ? ' <span class="badge badge-muted">'.e(__('admin.variants')).'</span>' : ''))
+            ->addColumn('name_label', fn (Product $p) => ($u?->can('products.edit') ? '<a class="font-medium text-panel-accent-text hover:underline" href="'.e(route('admin.products.edit', $p)).'">'.e($p->name).'</a>' : e($p->name)).($p->isVariable() ? ' <span class="badge badge-muted">'.e(__('admin.variants')).'</span>' : ''))
             ->filterColumn('name_label', fn ($q, $k) => $q->where(fn ($w) => $w->where('name', 'like', "%$k%")->orWhere('sku', 'like', "%$k%")->orWhere('barcode', 'like', "%$k%")))
             ->editColumn('sku', fn (Product $p) => ProductService::isDraftSku($p->sku) ? '—' : e($p->sku))
             ->editColumn('barcode', fn (Product $p) => e($p->barcode ?? '—'))

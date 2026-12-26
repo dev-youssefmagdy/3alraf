@@ -168,3 +168,9 @@ it('activates catalog products in bulk with their prices (listing data lives on 
     $this->get("{$this->t}/catalog/{$tpV->id}/edit?x=1")->assertStatus(301)->assertRedirect("/admin/products/{$tpV->id}/edit?x=1");
 
 });
+
+it('links the product name in the list to its edit page', function () {
+    $p = Product::create(['type' => 'simple', 'name' => ['ar' => 'سماعة', 'en' => 'Headset'], 'slug' => 'headset', 'sku' => 'HP-9', 'barcode' => app(BarcodeService::class)->generateUnique()]);
+    $name = $this->getJson("{$this->c}/products/datatable?draw=1&start=0&length=10")->assertOk()->json('data.0.name_label');
+    expect($name)->toContain('href="'.route('admin.products.edit', $p).'"');
+});
