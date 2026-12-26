@@ -23,6 +23,7 @@ use App\Repositories\Contracts\DiscountCodeRepositoryInterface;
 use App\Repositories\Contracts\ExpenseCategoryRepositoryInterface;
 use App\Repositories\Contracts\ExpenseRepositoryInterface;
 use App\Repositories\Contracts\FlashSaleRepositoryInterface;
+use App\Repositories\Contracts\GovernorateRepositoryInterface;
 use App\Repositories\Contracts\ImageEmbeddingRepositoryInterface;
 use App\Repositories\Contracts\IntegrationClientRepositoryInterface;
 use App\Repositories\Contracts\LanguageRepositoryInterface;
@@ -71,6 +72,7 @@ use App\Repositories\Eloquent\DiscountCodeRepository;
 use App\Repositories\Eloquent\ExpenseCategoryRepository;
 use App\Repositories\Eloquent\ExpenseRepository;
 use App\Repositories\Eloquent\FlashSaleRepository;
+use App\Repositories\Eloquent\GovernorateRepository;
 use App\Repositories\Eloquent\ImageEmbeddingRepository;
 use App\Repositories\Eloquent\IntegrationClientRepository;
 use App\Repositories\Eloquent\LanguageRepository;
@@ -123,6 +125,7 @@ class RepositoryServiceProvider extends ServiceProvider
         ProductRepositoryInterface::class => ProductRepository::class,
         ProductVideoRepositoryInterface::class => ProductVideoRepository::class,
         CityRepositoryInterface::class => CityRepository::class,
+        GovernorateRepositoryInterface::class => GovernorateRepository::class,
         BranchRepositoryInterface::class => BranchRepository::class,
         ReportRepositoryInterface::class => ReportRepository::class,
         SupplierRepositoryInterface::class => SupplierRepository::class,

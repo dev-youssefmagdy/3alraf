@@ -8,6 +8,7 @@ use App\Models\Branch;
 use App\Models\City;
 use App\Models\Expense;
 use App\Models\ExpenseCategory;
+use App\Models\Governorate;
 use App\Models\PaymentMethod;
 use App\Models\Product;
 use App\Models\PurchaseOrder;
@@ -231,10 +232,11 @@ it('refuses a store share that is incomplete, above 100% or has no carrier cost 
 it('manages cities, branches, suppliers, shipping prices, expenses and banners', function () {
     actAsEgy();
     $this->postJson("{$this->t}/cities/validate", [])->assertJsonValidationErrors(['name.ar']);
+    $governorate = Governorate::create(['name' => ['ar' => 'أسوان', 'en' => 'Aswan'], 'is_active' => true]);
     $this->postJson("{$this->t}/cities", ['name' => ['ar' => 'أسوان', 'en' => 'Aswan'], 'is_active' => 1])->assertOk();
     $city = City::where('name->en', 'Aswan')->first();
     expect($city->state)->toBeNull();   // the governorate is optional
-    $this->putJson("{$this->t}/cities/{$city->id}", ['name' => ['ar' => 'إدفو', 'en' => 'Edfu'], 'state' => ['ar' => 'أسوان', 'en' => 'Aswan'], 'is_active' => 1])->assertOk();
+    $this->putJson("{$this->t}/cities/{$city->id}", ['name' => ['ar' => 'إدفو', 'en' => 'Edfu'], 'governorate_id' => $governorate->id, 'is_active' => 1])->assertOk();
     expect($city->refresh()->label)->toBe('أسوان - إدفو');
     $this->getJson("{$this->t}/cities/datatable?draw=1&start=0&length=10")->assertOk()->assertJsonFragment(['state_label' => 'أسوان']);
     $this->get("{$this->t}/cities")->assertOk();

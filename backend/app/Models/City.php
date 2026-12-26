@@ -13,7 +13,16 @@ class City extends Model
 
     protected array $translatable = ['name', 'state'];
 
-    protected $fillable = ['country_id', 'name', 'state', 'is_active', 'sort_order'];
+    protected $fillable = ['country_id', 'governorate_id', 'name', 'state', 'is_active', 'sort_order'];
+
+    protected static function booted(): void
+    {
+        static::saving(function (self $city) {
+            if ($city->isDirty('governorate_id')) {
+                $city->state = Governorate::find($city->governorate_id)?->getTranslations('name') ?? [];
+            }
+        });
+    }
 
     protected function casts(): array
     {
@@ -35,6 +44,11 @@ class City extends Model
     public function country()
     {
         return $this->belongsTo(Country::class);
+    }
+
+    public function governorate()
+    {
+        return $this->belongsTo(Governorate::class);
     }
 
     public function branches()

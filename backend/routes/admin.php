@@ -39,6 +39,7 @@ use App\Http\Controllers\Admin\ExpenseCategoryController;
 use App\Http\Controllers\Admin\ExpenseController;
 use App\Http\Controllers\Admin\FlashSaleController;
 use App\Http\Controllers\Admin\GeneralSettingsController;
+use App\Http\Controllers\Admin\GovernorateController;
 use App\Http\Controllers\Admin\HealthController;
 use App\Http\Controllers\Admin\ImageDiscoveryController;
 use App\Http\Controllers\Admin\ImagePickerController;
@@ -183,7 +184,7 @@ Route::prefix('admin')->middleware('admin.locale')->name('admin.')->group(functi
 
         // Phase 3: simple CRUD modules (ResourceController): datatable + validate + resource (param {id})
         foreach ([
-            'cities' => CityController::class, 'branches' => BranchController::class, 'suppliers' => SupplierController::class,
+            'governorates' => GovernorateController::class, 'cities' => CityController::class, 'branches' => BranchController::class, 'suppliers' => SupplierController::class,
             'shipping-companies' => ShippingCompanyController::class, 'payment-methods' => PaymentMethodController::class,
             'banners' => BannerController::class, 'expense-categories' => ExpenseCategoryController::class, 'expenses' => ExpenseController::class,
             'discount-codes' => DiscountCodeController::class, 'flash-sales' => FlashSaleController::class, 'bundles' => BundleController::class, 'packaging' => PackagingOptionController::class,
