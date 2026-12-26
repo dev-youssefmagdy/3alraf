@@ -33,13 +33,12 @@ class PublishDueSocialPosts extends Command
         $stuck = SocialPost::query()->where('status', 'publishing')->where('updated_at', '<', now()->subMinutes(self::STUCK_MINUTES))
             ->update(['status' => 'failed', 'error' => __('marketing.social.errors.interrupted')]);
 
-        // no platform is asked about a post that a person scheduled there (no external id) or about a manual platform: once its time has passed it is out
-        $manual = SocialAccount::manualPlatforms();
-        SocialPost::query()->where('status', 'scheduled')->where('scheduled_at', '<=', now())
-            ->where(fn ($q) => $q->whereNull('external_id')->orWhereIn('platform', $manual))
+        // no platform is asked about a post that a person scheduled there (no external id): once its time has passed it is out. A post with an id is
+        // one Facebook was given: social:hand-over-facebook looks for it there, on manual too
+        SocialPost::query()->where('status', 'scheduled')->where('scheduled_at', '<=', now())->whereNull('external_id')
             ->update(['status' => 'published', 'published_at' => DB::raw('scheduled_at')]);
 
-        $due = SocialPost::query()->where('status', 'queued')->where('scheduled_at', '<=', now())->whereNotIn('platform', $manual)
+        $due = SocialPost::query()->where('status', 'queued')->where('scheduled_at', '<=', now())->whereNotIn('platform', SocialAccount::manualPlatforms())
             ->where(fn ($q) => $q->where('attempts', 0)->orWhere('updated_at', '<=', now()->subMinutes(self::RETRY_MINUTES)))
             ->orderBy('scheduled_at')->orderBy('id')->pluck('id');
         $sent = 0;

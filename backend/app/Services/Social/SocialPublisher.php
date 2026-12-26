@@ -6,6 +6,10 @@ use App\Models\Category;
 use App\Models\Product;
 use App\Models\SocialAccount;
 use App\Models\SocialPost;
+use Carbon\CarbonInterface;
+use Generator;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Date;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Throwable;
@@ -72,7 +76,7 @@ class SocialPublisher
      * Creates a queued Facebook post on Facebook as a scheduled post: Facebook publishes it itself at scheduled_at. True = it was tried.
      * Same claim as attempt(), so it never goes out twice, but `attempts` stays as it is: those tries belong to social:publish-due, which still
      * sends the post at its time when Facebook does not take it. A clear refusal leaves it queued with the reason; any other error may have
-     * created it, so it is failed and a person looks in Meta Business Suite before pressing Retry.
+     * created it (Graph codes 1 and 2 too, whatever their HTTP status), so it is failed and a person looks on Facebook before pressing Retry.
      */
     public function handOver(SocialPost $post): bool
     {
@@ -92,7 +96,7 @@ class SocialPublisher
             $post->update(['status' => 'scheduled', 'external_id' => $id]);
         } catch (Throwable $e) {
             Log::warning('facebook hand-over failed', ['post' => $post->id, 'error' => $e->getMessage()]);
-            $refused = $e instanceof SocialException && $e->getCode() < 500;
+            $refused = $e instanceof SocialException && $e->isRefusal();
             $post->update(['status' => $refused ? 'queued' : 'failed',
                 'error' => $refused ? mb_substr($e->getMessage(), 0, 2000) : __('marketing.social.errors.hand_over_unclear')]);
         }
@@ -112,7 +116,7 @@ class SocialPublisher
         }
         $status = $post->scheduled_at?->isFuture() ? 'scheduled' : 'published';
         $changed = DB::table('social_posts')->where('id', $post->id)->whereIn('status', ['queued', 'failed'])->update(['status' => $status, 'error' => null,
-            'published_at' => $status === 'published' ? $post->scheduled_at ?? now() : null, 'updated_at' => now()]);
+            'external_id' => null, 'published_at' => $status === 'published' ? $post->scheduled_at ?? now() : null, 'updated_at' => now()]);
 
         return $changed ? $status : null;
     }
@@ -124,30 +128,96 @@ class SocialPublisher
      */
     public function heldByFacebook(): array
     {
+        return array_merge(...iterator_to_array($this->facebookPages('scheduled_posts', 'id,scheduled_publish_time')));
+    }
+
+    /**
+     * Those of these ids that the Page's list of published posts shows, or null when the list is empty: then it says nothing, the token may not
+     * be allowed to see it. Newest first: it stops when it has them all, or after a page that ends before $since (a post is never older than its row).
+     *
+     * @param  list<string>  $ids
+     * @return ?list<string>
+     */
+    public function publishedByFacebook(array $ids, CarbonInterface $since): ?array
+    {
+        $out = null;
+        foreach ($this->facebookPages('published_posts', 'id,created_time') as $page) {
+            foreach ($page as $item) {
+                $out = [...$out ?? [], ...array_filter($ids, fn (string $id) => self::isSamePost($item['id'], $id))];
+            }
+            $oldest = last($page)['created_time'] ?? null;
+            if (! array_diff($ids, $out ?? []) || ($oldest && $since->gt($oldest))) {
+                break;
+            }
+        }
+
+        return $out;
+    }
+
+    /** The later time a video was moved to on Facebook, or null. The scheduled list can show it under another id than its upload returned. */
+    public function videoMovedTo(string $id): ?CarbonInterface
+    {
+        foreach ($this->facebookPages('videos', 'id,published,scheduled_publish_time') as $page) {
+            $video = array_column($page, null, 'id')[$id] ?? null;
+            if ($video) {
+                $at = ($video['published'] ?? true) ? null : $video['scheduled_publish_time'] ?? null;
+                $at = $at ? Date::parse(is_numeric($at) ? '@'.$at : $at) : null;
+
+                return $at?->isFuture() ? $at : null;
+            }
+        }
+
+        return null;
+    }
+
+    /** Facebook lists a post as {page}_{post}; the upload of a video returns an id without the Page's. */
+    public static function isSamePost(string $listedId, string $ourId): bool
+    {
+        return str_ends_with('_'.$listedId, '_'.$ourId);
+    }
+
+    /**
+     * One of the Page's lists, page by page; the next page is asked for only when the caller reads on. A list that Meta refuses to this token
+     * is empty, except the scheduled posts: nothing can be concluded without those.
+     *
+     * @return Generator<int, list<array<string, mixed>>>
+     */
+    private function facebookPages(string $list, string $fields): Generator
+    {
         $acc = SocialAccount::for('facebook');
-        $query = ['fields' => 'id,scheduled_publish_time', 'limit' => 100];
-        $held = [];
+        $query = ['fields' => $fields, 'limit' => 100];
         do {
-            $page = $this->c->graph($acc->account_id.'/scheduled_posts', $query, token: $acc->credential('access_token'));
-            array_push($held, ...$page['data']);
+            try {
+                $page = $this->c->graph($acc->account_id.'/'.$list, $query, token: $acc->credential('access_token'));
+            } catch (SocialException $e) {
+                if ($list === 'scheduled_posts' || ! $e->isRefusal() || Cache::has(SocialConnections::META_PAUSED)) {
+                    throw $e;
+                }
+
+                return;
+            }
+            yield $page['data'];
             parse_str((string) parse_url($page['paging']['next'] ?? '', PHP_URL_QUERY), $query);
             unset($query['access_token']);   // graph() sends it as a header; in the URL it would show in the text of a connection error
-        } while ($query && $page['data']);
-
-        return $held;
+        } while ($query);   // Meta: a page may be empty and still have a next one
     }
 
     /** Why the post must wait, or null: the product / category it shows has no live storefront page yet (its link and QR would open a 404). */
     public function blocked(SocialPost $post): ?string
     {
         $s = $post->suggestion;
-        $live = match ($s?->target_entity_type) {
-            'product' => Product::query()->whereKey($s->target_entity_id)->where('is_active', true)->whereNotNull('price')->exists(),
-            'category' => Category::query()->whereKey($s->target_entity_id)->where('is_active', true)->exists(),
-            default => true,
-        };
 
-        return $live ? null : __('marketing.social.errors.'.$s->target_entity_type.'_inactive');
+        return $this->live($s?->target_entity_type, [$s?->target_entity_id]) ? null : __('marketing.social.errors.'.$s->target_entity_type.'_inactive');
+    }
+
+    /** Those of these products / categories whose storefront page is live, in one query; a post about neither has nothing to wait for. */
+    public function live(?string $type, array $ids): array
+    {
+        return match ($type) {
+            'product' => Product::query()->whereKey($ids)->where('is_active', true)->whereNotNull('price')->pluck('id')->all(),
+            'category' => Category::query()->whereKey($ids)->where('is_active', true)->pluck('id')->all(),
+            default => $ids,
+        };
     }
 
     /**

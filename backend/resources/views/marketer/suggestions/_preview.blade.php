@@ -103,7 +103,8 @@
             {{-- one link per file, to save the pictures of a post that is uploaded by hand --}}
             @if (! empty($p['media']))
                 <p class="mt-2 flex flex-wrap items-center gap-3 text-sm">{{ __('ui.sections.media') }}:
-                    @foreach ($p['media'] as $i => $url)<x-ui.link :href="$url" external download>{{ $i + 1 }}</x-ui.link>@endforeach
+                    {{-- numbered, so the saved files of a carousel sort in posting order --}}
+                    @foreach ($p['media'] as $i => $url)<x-ui.link :href="$url" external :download="sprintf('%02d-%s', $i + 1, basename($url))">{{ $i + 1 }}</x-ui.link>@endforeach
                 </p>
             @endif
         </div>

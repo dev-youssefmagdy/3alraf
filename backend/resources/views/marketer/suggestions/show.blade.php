@@ -38,7 +38,8 @@
                     <button type="button" class="btn btn-danger btn-md" data-action="rollback" data-sugg-post="{{ route('marketer.suggestions.rollback', $s->id) }}" data-confirm="{{ $t('confirm.rollback') }}">{{ $t('btn.rollback') }}</button>
                 @endif
                 @if ($can['archive'] && $sm($S::ARCHIVED))
-                    <button type="button" class="btn btn-secondary btn-md" data-action="archive" data-sugg-post="{{ route('marketer.suggestions.archive', $s->id) }}" data-confirm="{{ $t('confirm.archive') }}">{{ $t('btn.archive') }}</button>
+                    @php $onFacebook = $s->socialPost?->platform === 'facebook' && $s->socialPost->status === 'scheduled'; @endphp
+                    <button type="button" class="btn btn-secondary btn-md" data-action="archive" data-sugg-post="{{ route('marketer.suggestions.archive', $s->id) }}" data-confirm="{{ $t('confirm.archive').($onFacebook ? ' '.__('marketing.social.held_by_facebook') : '') }}">{{ $t('btn.archive') }}</button>
                 @endif
                 @if ($isTheme)
                     <a href="{{ route('marketer.suggestions.preview', $s->id) }}" target="_blank" rel="noopener" class="btn btn-secondary btn-md" data-action="preview">{{ $t('btn.preview_store') }}</a>

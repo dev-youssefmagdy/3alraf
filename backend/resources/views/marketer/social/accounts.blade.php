@@ -65,7 +65,7 @@
                             @if ($status !== 'disconnected')
                                 <div class="flex gap-2">
                                     <x-ui.button size="sm" variant="secondary" data-post-action="{{ route('marketer.social.test', $platform) }}">{{ $s('test') }}</x-ui.button>
-                                    <x-ui.button size="sm" variant="danger" data-post-action="{{ route('marketer.social.disconnect', $platform) }}" data-confirm="{{ $s('disconnect_confirm') }}">{{ $s('disconnect') }}</x-ui.button>
+                                    <x-ui.button size="sm" variant="danger" data-post-action="{{ route('marketer.social.disconnect', $platform) }}" data-confirm="{{ $s('disconnect_confirm').($platform === 'facebook' ? ' '.$s('held_by_facebook') : '') }}">{{ $s('disconnect') }}</x-ui.button>
                                 </div>
                             @endif
                         @endcan

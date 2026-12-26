@@ -20,9 +20,9 @@ use Illuminate\Validation\Rule;
  * One social post for ONE platform (facebook | instagram | tiktok): caption, hashtags, CTA, link and media (public HTTPS image / video URLs).
  * Claude drafts it (MCP create_social_posts makes one suggestion per platform); a person with social.publish approves; apply = publish:
  * a SocialPost row + PublishSocialPostJob, or, when suggested_publish_at is in the future, only the row: `social:publish-due` sends it at
- * that time (a Facebook post is given to Facebook before it: `social:hand-over-facebook`). There is no rollback: a live post is removed by a
- * person on the platform itself. Optional target: the product or category the post is about (a post is held back while that page is not live:
- * SocialPublisher::blocked).
+ * that time (a Facebook post is given to Facebook before it: `social:hand-over-facebook`). On a manual platform apply only records the row, for
+ * a person to upload. There is no rollback: a live post is removed by a person on the platform itself. Optional target: the product or
+ * category the post is about (a post is held back while that page is not live: SocialPublisher::blocked).
  */
 class SocialContentSuggestionType extends AbstractSuggestionType
 {
@@ -101,7 +101,8 @@ class SocialContentSuggestionType extends AbstractSuggestionType
         } elseif ($platform === 'facebook' && $videos && count($media) > 1) {
             $errors['payload.media'] = $e('no_mix');
         }
-        $warnings = SocialAccount::for((string) $platform)->isConnected() ? [] : [__('marketing.social.errors.not_connected', ['platform' => $platform])];
+        $account = SocialAccount::for((string) $platform);
+        $warnings = $account->isConnected() || $account->isManual() ? [] : [__('marketing.social.errors.not_connected', ['platform' => $platform])];
 
         return ['errors' => $errors, 'warnings' => $warnings];
     }
@@ -115,11 +116,12 @@ class SocialContentSuggestionType extends AbstractSuggestionType
     {
         $p = (array) $s->payload;
         $this->ensure($this->check($p, $target, $s));
+        $account = SocialAccount::for($p['platform']);
         $at = isset($p['suggested_publish_at']) ? CarbonImmutable::parse($p['suggested_publish_at']) : null;
-        // a time that has passed means now, except on a manual platform: there the post is only recorded, for a person to upload
-        $at = $at?->isFuture() || SocialAccount::for($p['platform'])->isManual() ? $at : null;
+        // no time, or one that has passed, means publish now, except on a manual platform: there the post is only recorded, for a person to upload
+        $at = $account->isManual() ? $at ?? now() : ($at?->isFuture() ? $at : null);
         // a post for later is checked against its account when its time comes (the account may be connected by then)
-        if (! $at && ! SocialAccount::for($p['platform'])->isConnected()) {
+        if (! $at && ! $account->isConnected()) {
             throw SuggestionException::make('social_not_connected', 409, ['platform' => $p['platform']]);
         }
         $post = SocialPost::query()->firstOrCreate(['suggestion_id' => $s->id], ['platform' => $p['platform'], 'status' => 'queued', 'scheduled_at' => $at, 'requested_by' => $adminId]);

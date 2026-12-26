@@ -12,7 +12,9 @@ use App\Models\SocialAccount;
 use App\Models\SocialPost;
 use App\Services\Marketing\Suggestions\SuggestionActor;
 use App\Services\Marketing\Suggestions\SuggestionEngine;
+use App\Services\Marketing\Suggestions\SuggestionHasher;
 use App\Services\Marketing\Suggestions\Types\SocialContentSuggestionType;
+use App\Services\Social\SocialConnections;
 use App\Services\Social\SocialPublisher;
 use App\Support\Marketing\MarketingPermissions;
 use Carbon\CarbonImmutable;
@@ -74,12 +76,22 @@ class ImportSocialCampaign extends Command
         $items = [];
         $errors = [];
         $sent = 0;
+        $onFacebook = 0;
+        $different = [];
         $priced = [];
         $cashOnDelivery = [];
         foreach ($rows as $i => $row) {
             $key = is_array($row) && is_string($row['key'] ?? null) ? $row['key'] : '';
-            if (in_array($imported->get($key)?->socialPost?->status, ['publishing', 'scheduled', 'published'], true)) {
+            $old = $imported->get($key);
+            if (in_array($old?->socialPost?->status, ['publishing', 'scheduled', 'published'], true)) {
                 $sent++;   // already out, or the platform holds it: the row is history, whatever it says now
+                if ($old->socialPost->status === 'scheduled' && $old->socialPost->platform === 'facebook') {
+                    $onFacebook++;
+                    $body = $this->read($row, $handler, false, true)[0]['body'] ?? null;
+                    if (! $body || SuggestionHasher::content($old->type->value, $body['target_entity_type'], $body['target_entity_id'], $body['payload']) !== $old->content_hash) {
+                        $different[] = $key;
+                    }
+                }
 
                 continue;
             }
@@ -111,6 +123,8 @@ class ImportSocialCampaign extends Command
         ($waiting = count(array_filter(array_column($items, 'waiting')))) && $this->warn("{$waiting} post(s) are for a product / category that is not active: each one waits until it is.");
         ($unused = count(array_filter($items, fn (array $it) => isset($it['body']['payload']['link']) && $it['body']['payload']['platform'] !== 'facebook')))
             && $this->warn("{$unused} post(s) carry a link on Instagram / TikTok, where it is not used.");
+        $onFacebook && $this->warn("{$onFacebook} of the posts left alone are only scheduled on Facebook: change those in Meta Business Suite.");
+        $different && $this->warn('The file now says something else than what Facebook was given in rows: '.implode(', ', $different));
         $priced && $this->warn('The text seems to mention a price (owner rule: no prices in posts) in rows: '.implode(', ', $priced));
         $cashOnDelivery && $this->warn('The text mentions cash on delivery (owner rule: not offered for now) in rows: '.implode(', ', $cashOnDelivery));
         if ($errors) {
@@ -215,6 +229,9 @@ class ImportSocialCampaign extends Command
         }
         $changed = $engine->amend($old, $input, SuggestionActor::marketer($by));
         $post->fill(['platform' => $item['body']['payload']['platform'], 'scheduled_at' => $item['at']]);
+        if ($post->status === 'failed' && $item['at']->isFuture() && in_array($post->error, SocialConnections::passedWhileManual(), true)) {
+            $post->fill(['status' => 'queued', 'error' => null]);   // it was never sent: with a new time it waits again
+        }
         $changed = $post->isDirty() || $changed;
         $post->save();
 
