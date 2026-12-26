@@ -13,6 +13,7 @@ use App\Models\SupportMessage;
 use App\Services\Support\SupportSettings;
 use App\Services\Support\TiktokComments;
 use Database\Seeders\FoundationSeeder;
+use Illuminate\Http\Client\Factory;
 use Illuminate\Http\Client\Request as HttpRequest;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
@@ -100,6 +101,14 @@ it('answers a new question once, without a link or a price, and leaves the rest 
     $sent = ($this->replies)();
     expect($sent)->toHaveCount(1)->and($sent[0]['video_id'])->toBe('7001')->and($sent[0]['text'])->not->toContain('http')->not->toContain('735')->not->toContain('البايو')->toContain('ساعة جنيفا')
         ->and(SupportConversation::sole()->customer_id)->toBe('a');
+});
+
+it('understands an answer that comes as an event stream', function () {
+    ($this->on)();
+    Http::swap(new Factory);
+    $json = json_encode(['jsonrpc' => '2.0', 'id' => 1, 'result' => ['content' => [['type' => 'text', 'text' => json_encode(['code' => 0, 'data' => ['videos' => [['item_id' => '7001']]]])]]]]);
+    Http::fake(['*' => Http::response("event: message\ndata: $json\n\n", 200, ['Content-Type' => 'text/event-stream'])]);
+    expect(app(TiktokComments::class)->videos())->toBe([['item_id' => '7001']]);
 });
 
 it('says that the link is in the bio only when the setting is on', function () {

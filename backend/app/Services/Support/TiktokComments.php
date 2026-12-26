@@ -147,7 +147,8 @@ class TiktokComments
         } catch (ConnectionException $e) {
             throw new SocialException('TikTok: '.$e->getMessage());
         }
-        $j = (array) $r->json();
+        // the server may also answer as an event stream: the last `data:` line is the answer
+        $j = (array) ($r->json() ?? json_decode(Str::afterLast("\n".$r->body(), "\ndata:"), true));
         if ($r->status() === 401 || ($j['error'] ?? null) === 'invalid_grant') {
             self::save(['error' => 'signed_out']);
             throw new SocialException(__('support.tiktok.errors.signed_out'));
