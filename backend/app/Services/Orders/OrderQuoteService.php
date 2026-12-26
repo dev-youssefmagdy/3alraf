@@ -59,7 +59,7 @@ class OrderQuoteService
             foreach ($this->prices->segments($item, $c['qty'], $lock, $flashUsed) as $seg) {
                 $lines[] = ['key' => count($lines), 'product_id' => $item['product']->id, 'variant_id' => $item['variant']?->id ?? 0, 'name' => $item['name'],
                     'sku' => $item['sku'], 'barcode' => $item['barcode'], 'unit_price' => $seg['unit_price'], 'unit_cost' => $item['cost'], 'qty' => $seg['qty'],
-                    'flash' => $seg['flash'], 'eligible' => true];
+                    'flash' => $seg['flash'], 'eligible' => Money::cmp($seg['unit_price'], $item['full_price']) >= 0]; // a code counts only on full-price lines
             }
         }
 

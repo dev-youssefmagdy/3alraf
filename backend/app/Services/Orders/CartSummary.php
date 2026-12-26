@@ -16,6 +16,15 @@ class CartSummary
         $d ??= new CheckoutData(packagingOptionId: $this->cart->packagingOptionId());
         if ($lines = $this->cart->lines()) {
             $q = $this->quotes->quote($lines, $d);
+            // a row shows the price that is charged (flash price included), as the product page and the order do; a row split by the flash quantity keeps its price without the flash sale
+            $priced = collect($q['lines'])->whereNull('bundle_id')->groupBy(fn (array $l) => $l['product_id'].'-'.$l['variant_id']);
+            foreach ($out['items'] as &$row) {
+                $own = $priced->get($row['product_id'].'-'.$row['variant_id']);
+                if ($own?->count() === 1) {
+                    $row['unit_price'] = $own->first()['unit_price'];
+                }
+            }
+            unset($row);
             $out['totals'] = $q['totals']->forCustomer() + ['codFeeLabel' => $q['cod_fee_label'][app()->getLocale()] ?? reset($q['cod_fee_label'])];
             $out['packaging'] = $q['packaging'] ? ['id' => $q['packaging']->id, 'name' => $q['packaging']->name] : null;
             $out['flash'] = collect($q['lines'])->contains(fn ($l) => $l['flash']);

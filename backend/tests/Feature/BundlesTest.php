@@ -4,25 +4,31 @@ use App\DTOs\Orders\CheckoutData;
 use App\DTOs\Orders\ReturnRequestData;
 use App\Enums\OrderStatus as S;
 use App\Enums\StockMovementType as T;
+use App\Models\Admin;
+use App\Models\Branch;
 use App\Models\Bundle;
 use App\Models\BundleItem;
-use App\Models\Branch;
+use App\Models\Cart;
 use App\Models\City;
 use App\Models\Customer;
 use App\Models\DiscountCode;
+use App\Models\FlashSale;
+use App\Models\FlashSaleItem;
 use App\Models\Order;
 use App\Models\PaymentMethod;
 use App\Models\Product;
 use App\Models\ShippingCompany;
 use App\Models\StockLevel;
-use App\Models\Admin;
+use App\Services\BarcodeService;
 use App\Services\Orders\BundleResolver;
 use App\Services\Orders\CartService;
 use App\Services\Orders\OrderPlacementService;
+use App\Services\Orders\OrderQuoteService;
 use App\Services\Orders\OrderStatusService;
 use App\Services\Orders\ReturnService;
 use App\Services\Retention\SoftDeletePurger;
 use App\Services\Stock\StockLedger;
+use App\Services\Storefront\BundleCatalog;
 use Database\Seeders\FoundationSeeder;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\ValidationException;
@@ -42,7 +48,7 @@ beforeEach(function () {
     $this->cod = PaymentMethod::where('type', 'cod')->first();
     $this->ledger = app(StockLedger::class);
     $this->mk = function (string $slug, $price, int $stock = 20, $cost = 6) {
-        $p = Product::create(['type' => 'simple', 'name' => ['ar' => "منتج $slug", 'en' => "P $slug"], 'slug' => $slug, 'sku' => strtoupper($slug), 'barcode' => app(\App\Services\BarcodeService::class)->generateUnique()]);
+        $p = Product::create(['type' => 'simple', 'name' => ['ar' => "منتج $slug", 'en' => "P $slug"], 'slug' => $slug, 'sku' => strtoupper($slug), 'barcode' => app(BarcodeService::class)->generateUnique()]);
         listProduct($p, ['price' => $price, 'cost' => $cost, 'is_active' => true]);
         $this->ledger->record($this->branch->id, $p->id, 0, T::PURCHASE_IN, $stock, (string) $cost);
 
@@ -52,7 +58,7 @@ beforeEach(function () {
     $this->b = ($this->mk)('b', '10.00', 20, '4');
     $this->c = ($this->mk)('c', '7.00', 20, '3');
     // [product, qty per bundle] => bundle at a fixed price
-    $this->bundle = function (string $price, array $parts = null, array $o = []) {
+    $this->bundle = function (string $price, ?array $parts = null, array $o = []) {
         $parts ??= [[$this->a, 1], [$this->b, 3], [$this->c, 1]];
         $bundle = Bundle::create($o + ['name' => ['ar' => 'باقة', 'en' => 'Pack'], 'slug' => 'pack-'.mt_rand(1000, 99999), 'price' => $price, 'is_active' => true]);
         foreach ($parts as [$p, $q]) {
@@ -113,7 +119,7 @@ it('allocates the bundle price cent-exactly across components (Σ = price × qty
 it('expands a bundle line into component lines whose totals equal the bundle price x qty', function () {
     $b = ($this->bundle)('77.77');                       // regular 33.33 + 30 + 7 = 70.33 -> priced ABOVE regular on purpose
     foreach ([1, 2, 3, 7] as $qty) {
-        $q = app(\App\Services\Orders\OrderQuoteService::class)->quote(($this->bl)($b, $qty), ($this->checkout)());
+        $q = app(OrderQuoteService::class)->quote(($this->bl)($b, $qty), ($this->checkout)());
         $sum = '0';
         foreach ($q['lines'] as $l) {
             $sum = bcadd($sum, bcmul($l['unit_price'], (string) $l['qty'], 2), 2);
@@ -125,12 +131,12 @@ it('expands a bundle line into component lines whose totals equal the bundle pri
 });
 
 it('never lets a flash sale touch bundle components', function () {
-    $sale = \App\Models\FlashSale::create(['name' => ['ar' => 'x'], 'starts_at' => now()->subHour(), 'ends_at' => now()->addHour(), 'is_active' => true]);
-    \App\Models\FlashSaleItem::create(['flash_sale_id' => $sale->id, 'product_id' => $this->a->id, 'product_variant_id' => 0, 'discount_type' => 'percent', 'value' => 50, 'qty_limit' => 5]);
+    $sale = FlashSale::create(['name' => ['ar' => 'x'], 'starts_at' => now()->subHour(), 'ends_at' => now()->addHour(), 'is_active' => true]);
+    FlashSaleItem::create(['flash_sale_id' => $sale->id, 'product_id' => $this->a->id, 'product_variant_id' => 0, 'discount_type' => 'percent', 'value' => 50, 'qty_limit' => 5]);
     $b = ($this->bundle)('50.00', [[$this->a, 1], [$this->b, 1]]);
     $order = ($this->place)(($this->bl)($b, 2));
     expect($order->items->every(fn ($i) => $i->flash_sale_item_id === null))->toBeTrue()->and((string) $order->subtotal)->toBe('100.00');
-    expect(\App\Models\FlashSaleItem::first()->sold)->toBe(0);
+    expect(FlashSaleItem::first()->sold)->toBe(0);
 });
 
 // ------------------------------------------------------------------ placement, totals, cogs, discount
@@ -158,17 +164,20 @@ it('places a bundle order with COGS/profit identical to its components', functio
     expect((string) $o->net_profit)->toBe($expected);
 });
 
-it('treats bundle components as ordinary lines for discount codes', function () {
-    $b = ($this->bundle)('100.00', [[$this->a, 1], [$this->b, 1]]);                      // a share 76.92? proportional to 33.33:10.00
-    $all = DiscountCode::create(['code' => 'ALL10', 'type' => 'percent', 'value' => 10, 'scope' => 'all', 'is_active' => true, 'min_order' => 0]);
-    $order = ($this->place)(($this->bl)($b, 1), ['discountCode' => 'ALL10']);
-    expect((string) $order->discount)->toBe('10.00')->and($order->items->sum(fn ($i) => (float) $i->line_discount))->toEqualWithDelta(10.0, 0.001);
-
+it('never counts a discount code on bundle components, also when its scope names a component', function () {
+    $b = ($this->bundle)('100.00', [[$this->a, 1], [$this->b, 1]]);
+    DiscountCode::create(['code' => 'ALL10', 'type' => 'percent', 'value' => 10, 'scope' => 'all', 'is_active' => true, 'min_order' => 0]);
     DiscountCode::create(['code' => 'ONLYA', 'type' => 'percent', 'value' => 50, 'scope' => 'products', 'product_ids' => [$this->a->id], 'is_active' => true, 'min_order' => 0]);
-    $o2 = ($this->place)(($this->bl)($b, 1), ['discountCode' => 'ONLYA']);
-    $lineA = $o2->items->firstWhere('product_id', $this->a->id);
-    expect((string) $o2->discount)->toBe(bcdiv((string) $lineA->line_subtotal, '2', 2) === '0.00' ? '0.00' : number_format(round((float) $lineA->line_subtotal / 2, 2), 2, '.', ''))
-        ->and($o2->items->where('product_id', $this->b->id)->sum(fn ($i) => (float) $i->line_discount))->toEqual(0.0);
+    foreach (['ALL10', 'ONLYA'] as $code) {
+        expect(fn () => ($this->place)(($this->bl)($b, 1), ['discountCode' => $code]))->toThrow(ValidationException::class, __('orders.discount.no_eligible'));
+    }
+    expect(Order::count())->toBe(0);
+
+    // the same product bought on its own beside the bundle: the code counts on that line only (50% of 33.33)
+    $order = ($this->place)([...($this->bl)($b, 1), ['product_id' => $this->a->id, 'variant_id' => 0, 'qty' => 1]], ['discountCode' => 'ONLYA']);
+    expect((string) $order->discount)->toBe('16.67')
+        ->and((string) $order->items->firstWhere('bundle_id', null)->line_discount)->toBe('16.67')
+        ->and($order->items->whereNotNull('bundle_id')->sum(fn ($i) => (float) $i->line_discount))->toEqual(0.0);
 });
 
 // ------------------------------------------------------------------ returns
@@ -236,7 +245,7 @@ it('refuses inactive, not-started, ended and component-unavailable bundles every
         expect(fn () => $cart->addBundle($b->id, 1))->toThrow(ValidationException::class);
         expect(fn () => ($this->place)(($this->bl)($b, 1)))->toThrow(ValidationException::class);
         $this->get("{$this->s}/bundle/{$b->slug}")->assertNotFound();
-        expect(app(\App\Services\Storefront\BundleCatalog::class)->find($b->slug))->toBeNull();
+        expect(app(BundleCatalog::class)->find($b->slug))->toBeNull();
     }
     $live = ($this->bundle)('50.00', [[$this->a, 1], [$this->b, 1]]);
     $this->get("{$this->s}/bundle/{$live->slug}")->assertOk()->assertSee('باقة');
@@ -274,7 +283,7 @@ it('merges a guest bundle cart into the customer cart on login', function () {
     $cart->addBundle($b->id, 2);                         // guest
     $cart->add($this->c->id, 0, 1);
     $customer = Customer::where('email', 'customer@egy.test')->first();
-    $mine = \App\Models\Cart::create(['customer_id' => $customer->id]);
+    $mine = Cart::create(['customer_id' => $customer->id]);
     $mine->items()->create(['bundle_id' => $b->id, 'product_id' => null, 'product_variant_id' => 0, 'quantity' => 1]);
     $this->actingAs($customer, 'web');
     $merged = $cart->cart();

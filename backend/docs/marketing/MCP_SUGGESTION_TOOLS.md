@@ -156,8 +156,8 @@ the panel's apply option "activate" is refused for a banner without an image.
 ```
 
 ### offer — flash sale (no target = new, created **inactive** unless the reviewer ticks "activate"; target `flash_sale` = update)
-`name` {locale ≤200}, `starts_at`, `ends_at` (future), `items` [{product_id, variant_id, discount_type: percent\|price, value (percent ≤ 100;
-price = the flash price), qty_limit ≥ 1 | null}] — all required on create. Flash price < cost ⇒ 422; unknown cost / no real discount /
+`name` {locale ≤200}, `starts_at`, `ends_at` (future), `items` [{product_id, variant_id, discount_type: percent\|price, value (percent ≤ 100, off the
+full price, never on top of a sale price: the customer pays the lower of the two; price = the flash price), qty_limit ≥ 1 | null}] — all required on create. Flash price < cost ⇒ 422; unknown cost / no real discount /
 product in another overlapping active flash sale ⇒ warnings.
 ```json
 {"title":"Weekend 15% on slow movers","payload":{"name":{"ar":"عرض نهاية الأسبوع"},"starts_at":"2027-01-15 00:00","ends_at":"2027-01-17 23:59",
@@ -167,7 +167,8 @@ product in another overlapping active flash sale ⇒ warnings.
 ### coupon — discount code (no target = new, **inactive** unless "activate"; target `discount_code` = update)
 `code` (3..50, [A-Za-z0-9_-], stored upper-case, unique), `type` (percent\|fixed), `value` (percent ≤ 100), `min_order`, `max_discount`,
 `usage_limit`, `per_customer_limit`, `starts_at`, `ends_at`, `scope` (all\|products\|categories), `product_ids`, `category_ids`, `free_shipping`.
-Margin guard (worst case = one-unit order of an in-scope product reaching min_order; an overlapping active flash sale is stacked first): any
+One code per order; it counts only on items sold at their full price, never on flash-sale or sale prices or on bundles (docs/CALCULATIONS.md step 1).
+Margin guard (worst case = one-unit order, at the full price, of an in-scope product reaching min_order): any
 product sold below cost ⇒ 422 listing them; products without cost ⇒ warning; no usage limit and no end date ⇒ warning.
 ```json
 {"title":"Mother's day 10%","payload":{"code":"MAMA10","type":"percent","value":10,"max_discount":"100","scope":"categories",

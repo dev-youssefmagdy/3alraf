@@ -14,7 +14,7 @@ use Illuminate\Validation\ValidationException;
 class DiscountValidator
 {
     /**
-     * @param  array<int,array{key:string|int,product_id:int,unit_price:string,qty:int}>  $lines
+     * @param  array<int,array{key:string|int,product_id:int,unit_price:string,qty:int,eligible?:bool}>  $lines  `eligible` false = already reduced (flash / sale price) or part of a bundle
      * @return array{model:DiscountCode,rule:array,eligible:array<string|int,bool>}
      */
     public function validate(string $code, array $lines, ?int $customerId = null, bool $lock = false, ?string $email = null, ?string $phone = null): array
@@ -77,7 +77,11 @@ class DiscountValidator
         })->count();
     }
 
-    /** @return array<string|int,bool> */
+    /**
+     * Lines the code counts on: in its scope AND sold at the full price, so it never comes on top of another reduction.
+     *
+     * @return array<string|int,bool>
+     */
     public function eligible(DiscountCode $dc, array $lines): array
     {
         $out = [];
@@ -89,7 +93,7 @@ class DiscountValidator
             }
         }
         foreach ($lines as $l) {
-            $out[$l['key']] = match ($dc->scope) {
+            $out[$l['key']] = ($l['eligible'] ?? true) && match ($dc->scope) {
                 DiscountScope::ALL => true,
                 DiscountScope::PRODUCTS => in_array($l['product_id'], array_map('intval', $dc->product_ids ?? []), true),
                 DiscountScope::CATEGORIES => (bool) array_intersect($productCats[$l['product_id']] ?? [], $catIds),

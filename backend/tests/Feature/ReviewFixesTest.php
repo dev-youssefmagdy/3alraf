@@ -4,6 +4,7 @@ use App\DTOs\Orders\CheckoutData;
 use App\Enums\OrderStatus;
 use App\Enums\ProofStatus;
 use App\Enums\StockMovementType as T;
+use App\Models\Admin;
 use App\Models\Branch;
 use App\Models\Bundle;
 use App\Models\BundleItem;
@@ -15,7 +16,6 @@ use App\Models\PackagingOption;
 use App\Models\PaymentMethod;
 use App\Models\Product;
 use App\Models\ShippingCompany;
-use App\Models\Admin;
 use App\Services\Orders\OfflineCheckoutThrottle;
 use App\Services\Orders\OrderPlacementService;
 use App\Services\Orders\OrderStatusService;
@@ -192,8 +192,9 @@ it('keeps order net_profit, the net-profit report and the customer totals consis
     $opt = PackagingOption::create(['name' => ['ar' => 'هدية'], 'price' => 22.80, 'cost' => 5, 'is_active' => true]);
     DiscountCode::create(['code' => 'RV7', 'type' => 'percent', 'value' => 7, 'scope' => 'all', 'is_active' => true, 'min_order' => 0]);
     $o = app(OrderPlacementService::class)->place(new CheckoutData(name: 'Ali', phone: '01000000100', cityId: $this->city->id, address: 'St', shippingCompanyId: $this->company->id,
-        paymentMethodId: $this->cod->id, discountCode: 'RV7', packagingOptionId: $opt->id), [['product_id' => 0, 'variant_id' => 0, 'qty' => 3, 'bundle_id' => $bundle->id]])['order'];
-    expect((string) $o->subtotal)->toBe('333.33');
+        paymentMethodId: $this->cod->id, discountCode: 'RV7', packagingOptionId: $opt->id), [['product_id' => 0, 'variant_id' => 0, 'qty' => 3, 'bundle_id' => $bundle->id],
+            ['product_id' => $p2->id, 'variant_id' => 0, 'qty' => 1]])['order'];
+    expect((string) $o->subtotal)->toBe('366.66')->and((string) $o->discount)->toBe('2.33'); // 7% of the full-price item (33.33) only, the bundle is already reduced
     foreach ([OrderStatus::CONFIRMED, OrderStatus::PROCESSING, OrderStatus::SHIPPED, OrderStatus::DELIVERED] as $to) {
         app(OrderStatusService::class)->change($o, $to);
     }
