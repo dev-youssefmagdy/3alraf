@@ -56,6 +56,7 @@
                     <span>{{ $t('choose') }}</span>
                 </span>
             </div>
+            <button type="button" class="{{ $pill }} self-center" data-is-camera>{!! $camera16 !!}<span>{{ $t('take') }}</span></button>
             <p data-is-file-error role="alert" class="hidden items-center gap-1.5 text-xs/[18px] text-panel-danger-fg">{!! $warn !!}<span></span></p>
             <p class="flex items-center gap-1.5 text-xs/[18px] text-panel-text-subtle">
                 <svg class="size-3.5 shrink-0" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12.25 7C12.25 9.89949 9.89949 12.25 7 12.25C4.1005 12.25 1.75 9.89949 1.75 7C1.75 4.1005 4.1005 1.75 7 1.75C9.89949 1.75 12.25 4.1005 12.25 7Z"/><path d="M7 6.41667V9.33333M7 4.66667H7.00583"/></svg>

@@ -33,13 +33,22 @@ class ImageSearchService
     public function search(ImageSearchQueryData $q): array
     {
         $started = microtime(true);
-        $query = $this->client->embed($q->bytes, $q->filename);
-        $hits = $this->rank($this->score($query->floats()));
-        $out = $this->present($hits, $q->type, $q->limit);
+        $out = $this->present($this->match($q->bytes, $q->filename), $q->type, $q->limit);
         $out['took_ms'] = (int) round((microtime(true) - $started) * 1000);
         Log::info('image_search.search', ['took_ms' => $out['took_ms'], 'results' => count($out['results']), 'type' => $q->type]);
 
         return $out;
+    }
+
+    /**
+     * Ranked hits (see rank()) of one photo, hidden products included: the storefront narrows them to what it sells.
+     *
+     * @throws EmbedderUnavailableException
+     * @throws InvalidImageException
+     */
+    public function match(string $bytes, string $filename): array
+    {
+        return $this->rank($this->score($this->client->embed($bytes, $filename)->floats()));
     }
 
     /** Cached index for the current model: ['blob' => float32 bytes, 'map' => list<[type, source_id, product_id, variant_id, bundle_id]>, 'dim']. */
@@ -82,7 +91,7 @@ class ImageSearchService
      * Cosine similarity of the query against every stored vector (both L2-normalised ⇒ dot product).
      *
      * @param  list<float>  $query
-     * @return list<float>  score per index row
+     * @return list<float> score per index row
      */
     public function score(array $query): array
     {

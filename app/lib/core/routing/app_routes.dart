@@ -54,6 +54,8 @@ abstract final class AppRoutes {
   static String results(String q) =>
       '$searchResults?q=${Uri.encodeQueryComponent(q)}';
 
+  static String imageResults(String token) => '$searchResults?image=$token';
+
   /// Routes that need a signed-in customer (and everything below them).
   /// `/orders` itself (the list) is protected, but `/orders/{token}` is NOT:
   /// the API serves orders by their unguessable public token to guests too

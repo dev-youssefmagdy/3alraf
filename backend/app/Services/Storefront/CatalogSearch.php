@@ -8,20 +8,50 @@ use App\Models\Brand;
 use App\Models\Category;
 use App\Models\Product;
 use App\Models\Tag;
+use App\Services\ImageSearch\EmbedderUnavailableException;
+use App\Services\ImageSearch\ImageSearchService;
+use App\Services\ImageSearch\InvalidImageException;
 use App\Services\Lists\ProductListResolver;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 
 /** Storefront listing / search over the active products (with a price), plus the facets that drive the filter sidebar. */
 class CatalogSearch
 {
     private const STOPWORDS = ['about', 'are', 'com', 'for', 'from', 'how', 'that', 'the', 'this', 'was', 'what', 'when', 'where', 'who', 'will', 'with', 'und', 'the', 'www'];
 
-    public function __construct(private ProductListResolver $lists, private CardPresenter $cards) {}
+    public function __construct(private ProductListResolver $lists, private CardPresenter $cards, private ImageSearchService $images) {}
 
-    /** Base scope: sellable products in a category subtree (or everywhere) matching the text query. */
-    public function scope(?Category $category = null, ?string $q = null): Builder
+    /**
+     * Search by photo: keeps the ids of the closest sellable products (best first) for a day and returns the token that lists them
+     * (`image` in the query string). The photo itself is never stored.
+     *
+     * @throws EmbedderUnavailableException
+     * @throws InvalidImageException
+     */
+    public function rememberImage(UploadedFile $photo): string
+    {
+        $hits = $this->images->match((string) $photo->get(), 'query.'.($photo->guessExtension() ?: 'img'));
+        $ids = array_values(array_filter(array_column($hits, 'product_id')));
+        $sellable = $this->scope()->whereIntegerInRaw('id', $ids)->pluck('id')->all();
+        $token = Str::random(32);
+        Cache::put('store_image_search:'.$token, array_slice(array_values(array_intersect($ids, $sellable)), 0, (int) config('image_search.results', 24)), now()->addDay());
+
+        return $token;
+    }
+
+    /** @return list<int> product ids of a photo search, best first (empty once it has expired) */
+    private function imageIds(string $token): array
+    {
+        return (array) Cache::get('store_image_search:'.$token, []);
+    }
+
+    /** Base scope: sellable products in a category subtree (or everywhere) matching the text query and / or a photo search. */
+    public function scope(?Category $category = null, ?string $q = null, ?string $image = null): Builder
     {
         $query = Product::query()->where('is_active', true)->whereNotNull('price');
         if ($category) {
@@ -30,6 +60,9 @@ class CatalogSearch
         }
         if ($q !== null) {
             $this->matchText($query, $q);
+        }
+        if ($image !== null) {
+            $query->whereIntegerInRaw('id', $this->imageIds($image));
         }
 
         return $query;
@@ -84,7 +117,7 @@ class CatalogSearch
             'price_desc' => $q->orderByRaw('COALESCE(sale_price, price) desc'),
             'best_selling' => ($ids = $this->lists->soldRanking()) ? $q->orderByRaw('FIELD(id, '.implode(',', array_reverse($ids)).') DESC') : null,
             'top_rated' => ($ids = $this->lists->reviewRanking()) ? $q->orderByRaw('FIELD(id, '.implode(',', array_reverse($ids)).') DESC') : null,
-            default => null,
+            default => $f->image && ($ids = $this->imageIds($f->image)) ? $q->orderByRaw('FIELD(id, '.implode(',', array_map('intval', $ids)).')') : null, // closest to the photo first
         };
         $page = $q->with('images')->orderByDesc('id')->paginate($f->perPage)->withQueryString();
         $this->cards->decorate($page->getCollection());

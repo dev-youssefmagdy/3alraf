@@ -1,13 +1,18 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:image_picker/image_picker.dart';
 
+import '../../../core/error/api_exception.dart';
 import '../../../core/routing/app_routes.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/utils/context_ext.dart';
+import '../../../core/utils/error_messages.dart';
 import '../../../core/widgets/widgets.dart';
+import '../../orders/application/proof_picker.dart';
 import '../application/catalog_providers.dart';
 import 'catalog_widgets.dart';
 
@@ -24,6 +29,7 @@ class _SearchPageState extends ConsumerState<SearchPage> {
   final _controller = TextEditingController();
   Timer? _debounce;
   String _term = '';
+  bool _photoBusy = false;
 
   @override
   void dispose() {
@@ -45,6 +51,54 @@ class _SearchPageState extends ConsumerState<SearchPage> {
     if (q.length < 2) return;
     ref.read(recentSearchesProvider.notifier).add(q);
     context.push(AppRoutes.results(q));
+  }
+
+  /// Asks camera or gallery, sends the photo and opens its results.
+  Future<void> _photo() async {
+    FocusScope.of(context).unfocus();
+    final l10n = context.l10n;
+    final source = await showAppBottomSheet<ImageSource>(
+      context: context,
+      builder: (ctx) => AppSheet(
+        title: l10n.photoSearch,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            AppListGroup(
+              children: [
+                AppListTile(
+                  icon: Icons.photo_camera_outlined,
+                  title: l10n.proofCamera,
+                  onTap: () => Navigator.pop(ctx, ImageSource.camera),
+                ),
+                AppListTile(
+                  icon: Icons.photo_library_outlined,
+                  title: l10n.proofGallery,
+                  onTap: () => Navigator.pop(ctx, ImageSource.gallery),
+                ),
+              ],
+            ),
+            const SizedBox(height: AppSpacing.smd),
+            Text(l10n.photoSearchTip, style: ctx.text.bodySmall),
+          ],
+        ),
+      ),
+    );
+    if (source == null || !mounted) return;
+    try {
+      final path = await ref.read(proofPickerProvider)(source);
+      if (path == null || !mounted) return;
+      setState(() => _photoBusy = true);
+      final token = await ref.read(catalogRepositoryProvider).imageSearch(path);
+      if (mounted) context.push(AppRoutes.imageResults(token));
+    } on PlatformException {
+      if (mounted) context.showSnack(l10n.photoNoAccess);
+    } on ApiException catch (e) {
+      if (mounted) context.showSnack(errorMessage(l10n, e));
+    } finally {
+      if (mounted) setState(() => _photoBusy = false);
+    }
   }
 
   @override
@@ -102,6 +156,20 @@ class _SearchPageState extends ConsumerState<SearchPage> {
             ),
           ),
         ),
+        actions: [
+          IconButton(
+            key: const ValueKey('photo-search'),
+            tooltip: l10n.photoSearch,
+            icon: const Icon(Icons.photo_camera_outlined),
+            onPressed: _photoBusy ? null : _photo,
+          ),
+        ],
+        bottom: _photoBusy
+            ? const PreferredSize(
+                preferredSize: Size.fromHeight(4),
+                child: LinearProgressIndicator(),
+              )
+            : null,
       ),
       body: _term.length >= 2
           ? _Suggestions(term: _term, onSubmit: _submit)

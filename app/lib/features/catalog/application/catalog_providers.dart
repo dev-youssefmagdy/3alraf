@@ -77,6 +77,7 @@ class ListingScope {
     this.brand,
     this.tag,
     this.q,
+    this.image,
     this.customPage,
   });
 
@@ -84,12 +85,20 @@ class ListingScope {
   final String? brand;
   final String? tag;
   final String? q;
+
+  /// Token of a photo search.
+  final String? image;
   final String? customPage;
 
-  CatalogQuery toQuery() =>
-      CatalogQuery(category: category, brand: brand, tag: tag, q: q);
+  CatalogQuery toQuery() => CatalogQuery(
+    category: category,
+    brand: brand,
+    tag: tag,
+    q: q,
+    image: image,
+  );
 
-  bool get isSearch => q != null;
+  bool get isSearch => q != null || image != null;
 
   @override
   bool operator ==(Object other) =>
@@ -98,10 +107,11 @@ class ListingScope {
       other.brand == brand &&
       other.tag == tag &&
       other.q == q &&
+      other.image == image &&
       other.customPage == customPage;
 
   @override
-  int get hashCode => Object.hash(category, brand, tag, q, customPage);
+  int get hashCode => Object.hash(category, brand, tag, q, image, customPage);
 }
 
 /// Header info for category/brand/tag pages (custom pages and search get

@@ -13,6 +13,7 @@ final readonly class CatalogFilter
     public function __construct(
         public ?string $q = null, public array $brands = [], public array $values = [], public array $tags = [],
         public ?string $priceMin = null, public ?string $priceMax = null, public string $sort = 'newest', public int $perPage = 24,
+        public ?string $image = null, // token of a photo search (CatalogSearch::rememberImage)
     ) {}
 
     public static function fromRequest(Request $r): self
@@ -27,6 +28,7 @@ final readonly class CatalogFilter
             $num($r->query('price_min')), $num($r->query('price_max')),
             in_array($sort, self::SORTS, true) ? $sort : 'newest',
             max(1, min(60, (int) ($r->query('per_page') ?: 24))),
+            is_string($i = $r->query('image')) && preg_match('/^[A-Za-z0-9]{32}$/', $i) ? $i : null,
         );
     }
 }

@@ -828,6 +828,7 @@ return [
         'filter_label' => 'Search in', 'filter_all' => 'All', 'filter_products' => 'Products', 'filter_bundles' => 'Bundles',
         'drop_title' => 'Drag a product photo here or click to choose', 'drop_title_mobile' => 'Take a photo or choose from gallery',
         'paste_hint' => 'or paste an image from the clipboard', 'accepted' => 'Accepted: JPG, PNG, WebP, AVIF · up to 10 MB', 'choose' => 'Choose image',
+        'take' => 'Take a photo', 'shoot' => 'Capture', 'no_camera' => 'The camera could not be opened. Allow this site to use it, or choose a photo.',
         'tip' => 'For better results: photograph the product on its own, on a light background, close up.',
         'drag_overlay' => 'Drop the image to search',
         'your_photo' => 'Your photo', 'your_photo_alt' => 'Your uploaded photo', 'another' => 'Search another', 'another_short' => 'Another photo', 'mb' => ':x MB',

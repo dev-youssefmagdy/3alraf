@@ -67,7 +67,9 @@ class _ListingPageState extends ConsumerState<ListingPage> {
                 RadioListTile<String>(
                   value: s,
                   contentPadding: EdgeInsets.zero,
-                  title: Text(sortLabel(ctx.l10n, s)),
+                  title: Text(
+                    sortLabel(ctx.l10n, s, photo: widget.scope.image != null),
+                  ),
                 ),
             ],
           ),
@@ -107,7 +109,11 @@ class _ListingPageState extends ConsumerState<ListingPage> {
     final title =
         info?.title ??
         state.title ??
-        (scope.isSearch ? l10n.searchResultsFor(scope.q ?? '') : l10n.products);
+        (scope.image != null
+            ? l10n.photoResults
+            : scope.isSearch
+            ? l10n.searchResultsFor(scope.q ?? '')
+            : l10n.products);
     return Scaffold(
       appBar: AppBar(
         title: Text(title, maxLines: 1, overflow: TextOverflow.ellipsis),
@@ -316,13 +322,15 @@ class _ListingPageState extends ConsumerState<ListingPage> {
   }
 }
 
-String sortLabel(AppLocalizations l10n, String sort) => switch (sort) {
-  'price_asc' => l10n.sortPriceAsc,
-  'price_desc' => l10n.sortPriceDesc,
-  'best_selling' => l10n.sortBestSelling,
-  'top_rated' => l10n.sortTopRated,
-  _ => l10n.sortNewest,
-};
+/// [photo]: a photo search lists the closest match first by default.
+String sortLabel(AppLocalizations l10n, String sort, {bool photo = false}) =>
+    switch (sort) {
+      'price_asc' => l10n.sortPriceAsc,
+      'price_desc' => l10n.sortPriceDesc,
+      'best_selling' => l10n.sortBestSelling,
+      'top_rated' => l10n.sortTopRated,
+      _ => photo ? l10n.sortClosest : l10n.sortNewest,
+    };
 
 /// Toolbar: "تصفية" outline pill with a pop count badge and the sort pill
 /// "ترتيب حسب: …".
@@ -410,7 +418,11 @@ class _Toolbar extends StatelessWidget {
                   const SizedBox(width: 4),
                   Flexible(
                     child: Text(
-                      sortLabel(l10n, state.query.sort),
+                      sortLabel(
+                        l10n,
+                        state.query.sort,
+                        photo: state.query.image != null,
+                      ),
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                     ),

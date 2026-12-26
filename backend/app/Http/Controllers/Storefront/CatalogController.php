@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Storefront;
 
 use App\DTOs\Storefront\CatalogFilter;
 use App\Http\Controllers\Controller;
+use App\Http\Requests\Storefront\ImageSearchRequest;
 use App\Models\Brand;
 use App\Models\Category;
 use App\Models\Tag;
@@ -67,6 +68,12 @@ class CatalogController extends Controller
         return $this->render($request, null, CatalogFilter::fromRequest($request)->q ?? '');
     }
 
+    /** Search by photo (attached or taken with the camera): answers with the address of its results page. */
+    public function image(ImageSearchRequest $request): JsonResponse
+    {
+        return response()->json(['url' => route('storefront.search', ['image' => $request->token($this->search)])]);
+    }
+
     public function suggest(Request $request): JsonResponse
     {
         $q = trim((string) $request->query('q'));
@@ -77,11 +84,11 @@ class CatalogController extends Controller
     private function render(Request $request, ?Category $category, ?string $q, ?array $listing = null, ?\Closure $narrow = null)
     {
         $filter = CatalogFilter::fromRequest($request);
-        $scope = $this->search->scope($category, $q === null ? null : ($filter->q ?: null));
+        $scope = $this->search->scope($category, $q === null ? null : ($filter->q ?: null), $q === null ? null : $filter->image);
         if ($narrow) {
             $narrow($scope);
         }
-        if ($q !== null && $filter->q === null) {
+        if ($q !== null && $filter->q === null && $filter->image === null) {
             $scope->whereRaw('1 = 0');
         }
         $items = $this->search->paginate($scope, $filter);

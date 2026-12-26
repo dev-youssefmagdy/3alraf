@@ -326,6 +326,23 @@ class AppLocalizationsEn extends AppLocalizations {
   String get searchHint => 'Search products';
 
   @override
+  String get photoSearch => 'Search by photo';
+
+  @override
+  String get photoSearchTip =>
+      'Show the product alone and get close to it for better results. We do not keep your photo.';
+
+  @override
+  String get photoResults => 'Products like your photo';
+
+  @override
+  String get sortClosest => 'Closest to the photo';
+
+  @override
+  String get photoNoAccess =>
+      'The camera or photos could not be opened. Allow the app in your phone settings.';
+
+  @override
   String get homeEmptyTitle => 'Nothing to show yet';
 
   @override

@@ -16,6 +16,7 @@ use App\Models\Image;
 use App\Models\ImageEmbedding;
 use App\Models\Product;
 use App\Models\ProductVariant;
+use App\Repositories\Contracts\ImageEmbeddingRepositoryInterface;
 use App\Services\ImageSearch\ImageEmbeddingService;
 use App\Services\ImageSearch\ImageSearchService;
 use Database\Seeders\FoundationSeeder;
@@ -338,7 +339,7 @@ it('keeps ONE cached index entry per model and refreshes it when the index chang
     $this->svc->fillMissing(); // sync queue: everything indexed
     $store = Cache::store(config('image_search.cache_store'));
     $key = 'image_search:index:'.md5((string) config('image_search.model'));
-    $repo = app(\App\Repositories\Contracts\ImageEmbeddingRepositoryInterface::class);
+    $repo = app(ImageEmbeddingRepositoryInterface::class);
 
     ($this->search)()->assertOk()->assertJsonPath('data.results.1.id', $this->a->id);
     $v1 = $repo->version();
@@ -353,4 +354,46 @@ it('keeps ONE cached index entry per model and refreshes it when the index chang
         ->and($repo->version())->not->toBe($v1)
         ->and($store->get($key)['version'])->toBe($repo->version())
         ->and($store->has($key.':'.$repo->version()))->toBeFalse();
+});
+
+// ---- the shop: search by photo (web + mobile API)
+
+/** A sellable product whose picture has cosine $s to the query photo. */
+function isShopProduct(object $t, string $slug, float $s, array $attrs = []): Product
+{
+    $p = Product::create($attrs + ['name' => ['ar' => $slug, 'en' => $slug], 'slug' => $slug, 'sku' => 'SH-'.$slug, 'price' => 50, 'is_active' => true]);
+    $im = $p->images()->create(['path' => "products/$slug.png"]);
+    ImageEmbedding::updateOrCreate(['source_type' => ImageEmbeddingSource::IMAGE, 'source_id' => $im->id, 'model' => 'test-model@pad224'], ['source_path' => $im->path, 'source_hash' => hash('sha256', $slug),
+        'dim' => IS_DIM, 'status' => ImageEmbeddingStatus::READY, 'product_id' => $p->id, 'vector' => isVec($s, $t->noise++)]);
+
+    return $p;
+}
+
+test('shop photo search lists only sellable products, closest first, on web and API', function () {
+    Queue::fake();
+    isShopProduct($this, 'near', 0.80);
+    isShopProduct($this, 'closest', 0.95, ['price' => 90]);
+    isShopProduct($this, 'far', 0.30);
+    isShopProduct($this, 'hidden', 0.97, ['is_active' => false]);
+    $photo = isPng(9);
+    $this->vectors[hash('sha256', $photo)] = isVec(1.0, 1);
+    $file = fn () => UploadedFile::fake()->createWithContent('photo.png', $photo);
+
+    $url = $this->post('/ar/search/image', ['image' => $file()], ['Accept' => 'application/json'])->assertOk()->json('url');
+    $this->get($url)->assertOk()->assertSee(__('store.photo.results', locale: 'ar'))->assertSeeInOrder(['product/closest', 'product/near'])->assertDontSee('product/far')->assertDontSee('product/hidden');
+    $this->get($url.'&sort=price_asc')->assertOk()->assertSeeInOrder(['product/near', 'product/closest']);
+
+    $token = $this->post('/api/v1/catalog/image', ['image' => $file()], ['Accept' => 'application/json'])->assertOk()->json('data.image');
+    expect($this->getJson("/api/v1/catalog?image=$token")->assertOk()->json('data.*.slug'))->toBe(['closest', 'near']);
+    $this->getJson("/api/v1/catalog/facets?image=$token")->assertOk();
+    expect($this->getJson('/api/v1/catalog?image='.str_repeat('x', 32))->assertOk()->json('data'))->toBe([]); // expired
+});
+
+test('shop photo search refuses a file that is no photo and says when the service is down', function () {
+    $this->post('/ar/search/image', ['image' => UploadedFile::fake()->createWithContent('a.txt', 'hello')], ['Accept' => 'application/json'])->assertUnprocessable()->assertJsonValidationErrors('image');
+    $this->post('/ar/search/image', [], ['Accept' => 'application/json'])->assertUnprocessable();
+    $this->embedderDown = true;
+    $file = fn () => UploadedFile::fake()->createWithContent('photo.png', isPng(3));
+    $this->post('/ar/search/image', ['image' => $file()], ['Accept' => 'application/json'])->assertStatus(503);
+    $this->post('/api/v1/catalog/image', ['image' => $file()], ['Accept' => 'application/json'])->assertStatus(503)->assertJsonPath('success', false);
 });

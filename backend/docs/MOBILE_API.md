@@ -112,6 +112,7 @@ Minimum order: `GET /store` returns `min_order_amount` (the general one: goods s
 | GET | `/menu` | Optional customer bearer token | Category tree (nested `children`). |
 | GET | `/catalog` | Optional customer bearer token | Product listing / search. |
 | GET | `/catalog/facets` | Optional customer bearer token | Filter-sheet data for the same scope (accepts the same `category`/`brand`/`tag`/`q` params): |
+| POST | `/catalog/image` | Optional customer bearer token | Search by photo (multipart `image`): returns a token; its products are `GET /catalog?image={token}`. |
 | GET | `/catalog/suggest` | Optional customer bearer token | Live search suggestions (products + categories). |
 | GET | `/categories/{slug}` | Optional customer bearer token | Category page header: |
 | GET | `/brands` | Optional customer bearer token | Brands that have at least one sellable product. |

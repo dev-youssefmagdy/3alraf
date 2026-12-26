@@ -2218,6 +2218,56 @@ paths:
                 $ref: '#/components/schemas/Error'
       description: 'Filter-sheet data for the same scope (accepts the same `category`/`brand`/`tag`/`q` params): brands, tags, attributes with
         values, price range, sort keys.'
+  /catalog/image:
+    post:
+      summary: Search by photo
+      operationId: catalog_image_post
+      tags:
+      - catalog
+      parameters:
+      - $ref: '#/components/parameters/AcceptLanguage'
+      security:
+      - []
+      - customerToken: []
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required:
+              - image
+              properties:
+                image:
+                  type: string
+                  format: binary
+      responses:
+        '200':
+          description: Success (envelope)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Envelope'
+              example:
+                success: true
+                message: null
+                data:
+                  image: Zk3vQ0aT8mWcY1rJ5nXbL7dHs2PfUe9G
+                meta: {}
+        '422':
+          description: Validation error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '503':
+          description: The recognition service does not answer
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      description: 'One JPG, PNG, WebP or AVIF photo up to 10 MB (never stored). `data.image` is a token valid for a day: `GET /catalog?image={token}`
+        and `GET /catalog/facets?image={token}` list the closest products, best match first with the default sort. 30 requests per minute.'
   /catalog/suggest:
     get:
       summary: Live search suggestions (products + categories)

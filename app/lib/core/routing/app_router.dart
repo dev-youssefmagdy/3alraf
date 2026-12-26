@@ -180,8 +180,10 @@ final routerProvider = Provider<GoRouter>((ref) {
         path: AppRoutes.searchResults,
         parentNavigatorKey: rootNavigatorKey,
         builder: (_, state) => ListingPage(
-          key: ValueKey('q:${state.uri.queryParameters['q']}'),
-          scope: ListingScope(q: state.uri.queryParameters['q'] ?? ''),
+          key: ValueKey('q:${state.uri.query}'),
+          scope: state.uri.queryParameters['image'] != null
+              ? ListingScope(image: state.uri.queryParameters['image'])
+              : ListingScope(q: state.uri.queryParameters['q'] ?? ''),
         ),
       ),
       GoRoute(

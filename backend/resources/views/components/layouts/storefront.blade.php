@@ -97,6 +97,8 @@
             'chev' => 'm9 6 6 6-6 6', 'down' => 'm6 9 6 6 6-6', 'close' => 'M6 6l12 12M18 6 6 18',
             'truck' => 'M3 6h11v10H3zM14 9h4l3 3v4h-7M7 19a2 2 0 1 0 0-4 2 2 0 0 0 0 4zM17 19a2 2 0 1 0 0-4 2 2 0 0 0 0 4z',
             'cash' => 'M3 7h18v10H3zM12 14a2 2 0 1 0 0-4 2 2 0 0 0 0 4zM6 10v.01M18 14v.01', 'shield' => 'M12 3 4 6v6c0 5 3.5 8 8 9 4.5-1 8-4 8-9V6zM9 12l2 2 4-4',
+            'camera' => 'M4 8h3l2-3h6l2 3h3a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1zM12 16.5a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7z',
+            'image' => 'M5 4h14a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2zM9 11.5a1.5 1.5 0 1 0 0-3 1.5 1.5 0 0 0 0 3zM21 16l-5-5-9 9',
             'logout' => 'M15 4h3a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-3M10 17l-5-5 5-5M5 12h11',
         ];
         $svg = fn (string $name, string $class = 'size-5') => '<svg class="'.$class.' shrink-0" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24" aria-hidden="true"><path d="'.$ic[$name].'"/></svg>';
@@ -137,9 +139,24 @@
             <form action="{{ route('storefront.search') }}" method="GET" class="relative order-last w-full lg:order-none lg:flex-1" data-search-form role="search">
                 <label for="site-search" class="sr-only">{{ __('store.search') }}</label>
                 <input id="site-search" type="search" name="q" value="{{ request('q') }}" autocomplete="off" placeholder="{{ __('store.search_placeholder') }}" data-search-input
-                    class="block h-11 w-full rounded-full border border-transparent bg-slate-100 ps-5 pe-14 text-sm text-slate-950 placeholder-slate-500 transition focus:border-pop-500 focus:bg-white focus:outline-none focus:ring-[3px] focus:ring-pop-500/20 lg:h-12">
+                    class="block h-11 w-full rounded-full border border-transparent bg-slate-100 ps-5 pe-24 text-sm text-slate-950 placeholder-slate-500 transition focus:border-pop-500 focus:bg-white focus:outline-none focus:ring-[3px] focus:ring-pop-500/20 lg:h-12">
+                <button type="button" data-photo-open aria-haspopup="true" aria-expanded="false" aria-controls="photo-search" aria-label="{{ __('store.photo.open') }}" title="{{ __('store.photo.open') }}"
+                    class="absolute inset-y-0 end-11 grid w-11 place-items-center rounded-full text-brand-700 transition hover:text-pop-600 lg:end-12">{!! $svg('camera', 'size-[22px]') !!}</button>
                 <button class="absolute inset-y-1 end-1 grid aspect-square place-items-center rounded-full bg-brand-600 text-white transition hover:bg-brand-700" aria-label="{{ __('store.search') }}">{!! $svg('search', 'size-5') !!}</button>
                 <div class="absolute inset-x-0 top-full z-50 mt-2 hidden max-h-[70vh] overflow-y-auto rounded-2xl border border-slate-200 bg-white py-1 shadow-overlay" data-suggest></div>
+                {{-- search by photo: attach one or take it with the camera (resources/js/lib/photo-search.js) --}}
+                <div id="photo-search" data-photo-panel data-url="{{ route('storefront.search.image') }}" data-close="{{ __('store.close') }}" data-i18n='@json(__('store.photo'), JSON_HEX_APOS | JSON_HEX_TAG | JSON_HEX_AMP)'
+                    class="absolute inset-x-0 top-full z-50 mt-2 hidden rounded-2xl border border-slate-200 bg-white p-4 shadow-overlay">
+                    <div data-photo-choices>
+                        <div class="grid gap-2 sm:grid-cols-2">
+                            <button type="button" class="btn btn-primary w-full" data-photo-take>{!! $svg('camera', 'size-5') !!}{{ __('store.photo.take') }}</button>
+                            <button type="button" class="btn btn-secondary w-full" data-photo-attach>{!! $svg('image', 'size-5') !!}{{ __('store.photo.attach') }}</button>
+                        </div>
+                        <p class="mt-3 text-xs/5 text-slate-600">{{ __('store.photo.tip') }}</p>
+                    </div>
+                    <div data-photo-busy class="hidden items-center gap-3 text-sm font-bold text-slate-950" role="status"><img data-photo-preview alt="" class="size-14 rounded-xl bg-slate-100 object-cover"><span class="animate-pulse">{{ __('store.photo.searching') }}</span></div>
+                    <input type="file" accept="image/*" class="hidden" data-photo-input tabindex="-1" aria-hidden="true">
+                </div>
             </form>
 
             <nav class="ms-auto flex items-center gap-1 text-sm lg:ms-0 lg:gap-2" aria-label="{{ __('store.my_account') }}">

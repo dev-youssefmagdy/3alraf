@@ -31,9 +31,9 @@
 		<string>remote-notification</string>
 	</array>
 	<key>NSPhotoLibraryUsageDescription</key>
-	<string>Choose a payment transfer receipt to upload with your order.</string>
+	<string>Choose a photo to search for similar products, or a payment transfer receipt to upload with your order.</string>
 	<key>NSCameraUsageDescription</key>
-	<string>Take a photo of your payment transfer receipt.</string>
+	<string>Take a photo of a product to search for similar ones, or of your payment transfer receipt.</string>
 		<key>CADisableMinimumFrameDurationOnPhone</key>
 		<true/>
 		<key>CFBundleDevelopmentRegion</key>

@@ -680,6 +680,36 @@ abstract class AppLocalizations {
   /// **'ابحث عن المنتجات'**
   String get searchHint;
 
+  /// No description provided for @photoSearch.
+  ///
+  /// In ar, this message translates to:
+  /// **'بحث بالصورة'**
+  String get photoSearch;
+
+  /// No description provided for @photoSearchTip.
+  ///
+  /// In ar, this message translates to:
+  /// **'صوّر المنتج لوحده وقرّب منه عشان النتيجة تبقى أدق. مش بنحفظ صورتك.'**
+  String get photoSearchTip;
+
+  /// No description provided for @photoResults.
+  ///
+  /// In ar, this message translates to:
+  /// **'منتجات شبه صورتك'**
+  String get photoResults;
+
+  /// No description provided for @sortClosest.
+  ///
+  /// In ar, this message translates to:
+  /// **'الأقرب للصورة'**
+  String get sortClosest;
+
+  /// No description provided for @photoNoAccess.
+  ///
+  /// In ar, this message translates to:
+  /// **'مش قادرين نفتح الكاميرا أو الصور. اسمح للتطبيق من إعدادات الموبايل.'**
+  String get photoNoAccess;
+
   /// No description provided for @homeEmptyTitle.
   ///
   /// In ar, this message translates to:

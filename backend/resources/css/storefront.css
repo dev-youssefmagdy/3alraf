@@ -11,6 +11,8 @@
 @source '../js/lib/gift-finder.js';
 @source '../js/lib/ajax-form.js';
 @source '../js/lib/ui.js';
+@source '../js/lib/photo-search.js';
+@source '../js/lib/camera.js';
 @source '../../app/Support';
 @source '../../app/Services/Storefront';
 @source '../../vendor/laravel/framework/src/Illuminate/Pagination/resources/views/*.blade.php';

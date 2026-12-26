@@ -1,12 +1,19 @@
+import 'dart:io';
+
+import 'package:app/app.dart';
 import 'package:app/features/store/application/store_controller.dart';
 import 'package:app/features/auth/application/auth_controller.dart';
 import 'package:app/features/auth/presentation/login_page.dart';
 import 'package:app/features/catalog/application/catalog_providers.dart';
 import 'package:app/features/catalog/data/catalog_models.dart';
 import 'package:app/features/wishlist/application/wishlist_controller.dart';
+import 'package:app/features/orders/application/proof_picker.dart';
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:go_router/go_router.dart';
+import 'package:image_picker/image_picker.dart';
 
 import '../../support/catalog_fixtures.dart';
 import '../../support/harness.dart';
@@ -225,5 +232,59 @@ void main() {
     await c.read(authControllerProvider.notifier).logout();
     await Future<void>.delayed(const Duration(milliseconds: 50));
     expect(c.read(wishlistProvider).items, isEmpty);
+  });
+
+  testWidgets('photo search: camera, upload, then the closest products', (
+    tester,
+  ) async {
+    bigScreen(tester);
+    final dir = Directory.systemTemp.createTempSync('photo');
+    addTearDown(() => dir.deleteSync(recursive: true));
+    final photo = File('${dir.path}/p.jpg')..writeAsBytesSync([1, 2, 3]);
+    ImageSource? asked;
+    final calls = <String>[];
+    final base = api();
+    final env = TestEnv(
+      prefs: {'onboarding_done': true},
+      extra: (o) {
+        if (o.path == '/catalog/image') {
+          expect((o.data as FormData).files.single.key, 'image');
+          return envelope({'image': 'tok'});
+        }
+        if (o.path == '/catalog') {
+          calls.add('${o.queryParameters['image']}');
+        }
+        return base(o);
+      },
+    );
+    await env.init();
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          ...env.overrides,
+          proofPickerProvider.overrideWithValue((source) async {
+            asked = source;
+            return photo.path;
+          }),
+        ],
+        child: const AlrafApp(),
+      ),
+    );
+    await settle(tester);
+    tester.element(find.text('Product serum')).push('/search');
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('photo-search')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('التقاط صورة'));
+    await tester.pump();
+    // The multipart file is read from the disk, outside the fake clock.
+    await tester.runAsync(
+      () => Future<void>.delayed(const Duration(milliseconds: 200)),
+    );
+    await tester.pumpAndSettle();
+    expect(asked, ImageSource.camera);
+    expect(calls, ['tok']);
+    expect(find.text('منتجات شبه صورتك'), findsWidgets);
+    expect(find.text('الأقرب للصورة'), findsOneWidget);
   });
 }

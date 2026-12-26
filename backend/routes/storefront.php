@@ -97,6 +97,7 @@ Route::prefix('{locale}')->where(['locale' => '[a-z]{2,3}(-[A-Za-z]{2})?'])->mid
     Route::get('brand/{slug}', [CatalogController::class, 'brand'])->name('brand.show');
     Route::get('tag/{slug}', [CatalogController::class, 'tag'])->name('tag.show');
     Route::get('search', [CatalogController::class, 'results'])->middleware('throttle:search')->name('search');
+    Route::post('search/image', [CatalogController::class, 'image'])->middleware('throttle:image-search')->name('search.image');
     Route::get('search/suggest', [CatalogController::class, 'suggest'])->middleware('throttle:search')->name('search.suggest');
 
     // Phase 5: product page, reviews, static pages, wishlist

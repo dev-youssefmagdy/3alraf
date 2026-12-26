@@ -317,6 +317,23 @@ class AppLocalizationsAr extends AppLocalizations {
   String get searchHint => 'ابحث عن المنتجات';
 
   @override
+  String get photoSearch => 'بحث بالصورة';
+
+  @override
+  String get photoSearchTip =>
+      'صوّر المنتج لوحده وقرّب منه عشان النتيجة تبقى أدق. مش بنحفظ صورتك.';
+
+  @override
+  String get photoResults => 'منتجات شبه صورتك';
+
+  @override
+  String get sortClosest => 'الأقرب للصورة';
+
+  @override
+  String get photoNoAccess =>
+      'مش قادرين نفتح الكاميرا أو الصور. اسمح للتطبيق من إعدادات الموبايل.';
+
+  @override
   String get homeEmptyTitle => 'لا يوجد محتوى بعد';
 
   @override

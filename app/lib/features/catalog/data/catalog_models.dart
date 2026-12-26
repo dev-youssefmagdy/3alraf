@@ -257,6 +257,7 @@ class CatalogQuery {
     this.brand,
     this.tag,
     this.q,
+    this.image,
     this.brandIds = const {},
     this.valueIds = const {},
     this.priceMin,
@@ -268,6 +269,9 @@ class CatalogQuery {
   final String? brand;
   final String? tag;
   final String? q;
+
+  /// Token of a photo search (`POST /catalog/image`).
+  final String? image;
   final Set<int> brandIds;
   final Set<int> valueIds;
   final String? priceMin;
@@ -293,6 +297,7 @@ class CatalogQuery {
     brand: brand,
     tag: tag,
     q: q,
+    image: image,
     brandIds: brandIds ?? this.brandIds,
     valueIds: valueIds ?? this.valueIds,
     priceMin: clearPrice ? null : (priceMin ?? this.priceMin),
@@ -307,6 +312,7 @@ class CatalogQuery {
     'brand': ?brand,
     'tag': ?tag,
     'q': ?q,
+    'image': ?image,
     if (brandIds.isNotEmpty) 'brands[]': (brandIds.toList()..sort()),
     if (valueIds.isNotEmpty) 'values[]': (valueIds.toList()..sort()),
     'price_min': ?priceMin,
@@ -321,6 +327,7 @@ class CatalogQuery {
       other.brand == brand &&
       other.tag == tag &&
       other.q == q &&
+      other.image == image &&
       other.priceMin == priceMin &&
       other.priceMax == priceMax &&
       other.sort == sort &&
@@ -335,6 +342,7 @@ class CatalogQuery {
     brand,
     tag,
     q,
+    image,
     priceMin,
     priceMax,
     sort,

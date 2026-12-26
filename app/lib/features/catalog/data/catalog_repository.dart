@@ -94,6 +94,15 @@ class CatalogRepository {
     return SuggestResult.fromJson(asMap(r.data));
   });
 
+  /// Search by photo: returns the token that lists the closest products.
+  Future<String> imageSearch(String filePath) => _guard(() async {
+    final form = FormData.fromMap({
+      'image': await MultipartFile.fromFile(filePath),
+    });
+    final r = await _dio.post<Object?>('/catalog/image', data: form);
+    return str(asMap(r.data)['image']);
+  });
+
   Future<ScopeInfo> category(String slug) => _guard(() async {
     final d = asMap((await _dio.get<Object?>('/categories/$slug')).data);
     return ScopeInfo(

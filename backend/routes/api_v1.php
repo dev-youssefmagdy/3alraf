@@ -38,6 +38,7 @@ Route::middleware('throttle:api')->group(function () {
         Route::get('menu', [StoreController::class, 'menu'])->name('menu');
         Route::get('catalog', [StoreController::class, 'catalog'])->middleware('throttle:search')->name('catalog');
         Route::get('catalog/facets', [StoreController::class, 'facets'])->middleware('throttle:search')->name('catalog.facets');
+        Route::post('catalog/image', [StoreController::class, 'imageSearch'])->middleware('throttle:image-search')->name('catalog.image');
         Route::get('catalog/suggest', [StoreController::class, 'suggest'])->middleware('throttle:search')->name('catalog.suggest');
         Route::get('products/{slug}', [StoreController::class, 'product'])->name('products.show');
         Route::get('products/{slug}/reviews', [AccountController::class, 'reviews'])->name('products.reviews');

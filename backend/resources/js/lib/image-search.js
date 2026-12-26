@@ -4,6 +4,7 @@
  * The photo is previewed from a local object URL and posted once; the server never stores it. Filters switch locally (no re-upload).
  */
 import jq from 'jquery';
+import { takePhoto } from './camera';
 
 const root = document.querySelector('[data-image-search]');
 
@@ -265,6 +266,7 @@ if (root) {
     drop.addEventListener('click', () => input.click());
     drop.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); input.click(); } });
     $('[data-is-another]').addEventListener('click', () => input.click());
+    $('[data-is-camera]').addEventListener('click', () => takePhoto({ shoot: t.shoot, close: t.close }, start, () => fileError(t.no_camera)));
     input.addEventListener('change', () => { start(input.files[0]); input.value = ''; });
     $('[data-is-retry]').addEventListener('click', () => { search(); loadCoverage(); });
     $('[data-is-by-name]').addEventListener('click', () => {
@@ -284,7 +286,7 @@ if (root) {
     });
 
     document.addEventListener('keydown', (e) => {
-        if (!isOpen()) return;
+        if (!isOpen() || document.querySelector('dialog[open]')) return; // the camera dialog is on top
         if (e.key === 'Escape') { e.preventDefault(); close(); return; }
         if (e.key === 'Tab') { // focus trap
             const f = $$('a[href], button:not([disabled]), [tabindex="0"], input:not([type=file])', dialog).filter((el) => el.offsetParent !== null);

@@ -2,10 +2,12 @@
 
 namespace App\Http\Controllers\Api\V1;
 
+use App\DTOs\Storefront\CatalogFilter;
+use App\Http\Requests\Storefront\ImageSearchRequest;
 use App\Http\Resources\Api\BrandDetailResource;
 use App\Http\Resources\Api\BrandResource;
+use App\Http\Resources\Api\BundleResource;
 use App\Http\Resources\Api\CategoryDetailResource;
-use App\Http\Resources\Api\TagResource;
 use App\Http\Resources\Api\CustomPageResource;
 use App\Http\Resources\Api\FacetsResource;
 use App\Http\Resources\Api\HomeResource;
@@ -16,17 +18,19 @@ use App\Http\Resources\Api\StaticPageDetailResource;
 use App\Http\Resources\Api\StaticPageResource;
 use App\Http\Resources\Api\StoreResource;
 use App\Http\Resources\Api\SuggestResource;
-use App\DTOs\Storefront\CatalogFilter;
+use App\Http\Resources\Api\TagResource;
 use App\Models\Brand;
 use App\Models\Category;
-use App\Models\Tag;
 use App\Models\CustomPage;
 use App\Models\StaticPage;
+use App\Models\Tag;
+use App\Services\Storefront\BundleCatalog;
 use App\Services\Storefront\CardPresenter;
 use App\Services\Storefront\CatalogSearch;
 use App\Services\Storefront\CustomPageProducts;
 use App\Services\Storefront\ProductDetail;
 use App\Services\Storefront\StorefrontData;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
@@ -64,6 +68,12 @@ class StoreController extends ApiController
         return $this->respond(new FacetsResource($this->search->facets($this->scope($request)[0])));
     }
 
+    /** Search by photo: `image` (multipart) -> {image: token}; its products: GET catalog?image={token}. */
+    public function imageSearch(ImageSearchRequest $request): JsonResponse
+    {
+        return $this->respond(['image' => $request->token($this->search)]);
+    }
+
     public function suggest(Request $request): JsonResponse
     {
         $q = trim((string) $request->query('q'));
@@ -82,14 +92,14 @@ class StoreController extends ApiController
     }
 
     /** Live fixed-price bundles whose components are all purchasable (add one with POST cart/items {bundle_id, quantity}). */
-    public function bundles(\App\Services\Storefront\BundleCatalog $catalog): JsonResponse
+    public function bundles(BundleCatalog $catalog): JsonResponse
     {
-        return $this->list(\App\Http\Resources\Api\BundleResource::collection(collect($catalog->listing())));
+        return $this->list(BundleResource::collection(collect($catalog->listing())));
     }
 
-    public function bundle(string $slug, \App\Services\Storefront\BundleCatalog $catalog): JsonResponse
+    public function bundle(string $slug, BundleCatalog $catalog): JsonResponse
     {
-        return $this->respond(new \App\Http\Resources\Api\BundleResource($catalog->find($slug) ?? abort(404)));
+        return $this->respond(new BundleResource($catalog->find($slug) ?? abort(404)));
     }
 
     public function brands(): JsonResponse
@@ -153,12 +163,12 @@ class StoreController extends ApiController
         ], null, ['pagination' => ['current_page' => $items->currentPage(), 'last_page' => $items->lastPage(), 'per_page' => $items->perPage(), 'total' => $items->total()]]);
     }
 
-    /** @return array{0:\Illuminate\Database\Eloquent\Builder,1:CatalogFilter} */
+    /** @return array{0:Builder,1:CatalogFilter} */
     private function scope(Request $request): array
     {
         $filter = CatalogFilter::fromRequest($request);
         $category = $request->filled('category') ? Category::where('slug', (string) $request->query('category'))->where('is_active', true)->firstOrFail() : null;
-        $scope = $this->search->scope($category, $filter->q);
+        $scope = $this->search->scope($category, $filter->q, $filter->image);
         if ($request->filled('brand')) {
             $brand = Brand::where('slug', (string) $request->query('brand'))->where('is_active', true)->firstOrFail();
             $scope->where('brand_id', $brand->id);

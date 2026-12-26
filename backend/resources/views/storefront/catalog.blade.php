@@ -1,14 +1,14 @@
 @php
     $listing = $listing ?? null; // brand / tag landing page: ['title','action','image','description']
     $isSearch = $category === null && ! $listing;
-    $pageTitle = $listing ? $listing['title'] : ($isSearch ? ($filter->q ? __('store.search_results', ['q' => $filter->q]) : __('store.search')) : $category->name);
+    $pageTitle = $listing ? $listing['title'] : ($isSearch ? ($filter->q ? __('store.search_results', ['q' => $filter->q]) : ($filter->image ? __('store.photo.results') : __('store.search'))) : $category->name);
     $action = $listing ? $listing['action'] : ($isSearch ? route('storefront.search') : route('storefront.category.show', $category->slug));
     $selectedValues = $filter->values;
     $activeCount = count($filter->brands) + count($filter->tags) + count($filter->values) + ($filter->priceMin !== null ? 1 : 0) + ($filter->priceMax !== null ? 1 : 0);
     $bc = array_merge([[__('store.breadcrumb_home'), route('storefront.home')]], collect($crumbs ?? [])->map(fn ($c) => [$c->name, route('storefront.category.show', $c->slug)])->all(), ($isSearch || $listing) ? [[$pageTitle, url()->current()]] : []);
     // header colour block: pop for categories, violet for search, brand for brand / tag landings (design 24:2876 / 24:3318)
     $tone = $isSearch ? 'bg-violet-500' : ($listing ? 'bg-brand-800' : 'bg-pop-600');
-    $resetUrl = $action.($isSearch && $filter->q ? '?q='.urlencode($filter->q) : '');
+    $resetUrl = $action.($isSearch && ($filter->q || $filter->image) ? '?'.http_build_query(array_filter(['q' => $filter->q, 'image' => $filter->image])) : '');
     $check = '<svg class="size-4 shrink-0" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12 5 5 9-10"/></svg>';
 @endphp
 <x-layouts.storefront :title="$category || request()->routeIs('storefront.brand.show') ? __('store.listing_seo_title', ['name' => $pageTitle]) : $pageTitle" :description="$category?->description ?? ($listing['description'] ?? null)" :image="$category?->image_url ?? ($listing['image'] ?? null)" :noindex="$isSearch || $items->total() === 0" :breadcrumbs="$bc">
@@ -47,7 +47,7 @@
                         <svg class="size-5 text-brand-600" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5h18l-7 8v6l-4 2v-8z"/></svg>{{ __('store.filters') }}</h2>
                     <button type="button" class="icon-btn icon-btn-plain lg:hidden" data-filters-toggle aria-controls="catalog-filters" aria-label="{{ __('store.close') }}"><svg class="size-5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
                 </div>
-                @if ($isSearch)<input type="hidden" name="q" value="{{ $filter->q }}">@endif
+                @if ($isSearch)<input type="hidden" name="q" value="{{ $filter->q }}">@if ($filter->image)<input type="hidden" name="image" value="{{ $filter->image }}">@endif @endif
                 <input type="hidden" name="sort" value="{{ $filter->sort }}" data-sort-input>
                 <div class="divide-y divide-slate-100">
                     @if ($facets['brands']->isNotEmpty())
@@ -103,7 +103,7 @@
                 <div data-active-filters class="order-last flex w-full flex-wrap gap-2 empty:hidden lg:order-none lg:w-auto lg:flex-1" aria-label="{{ __('store.active_filters') }}" role="group"></div>
                 <label class="ms-auto flex items-center gap-2 text-sm font-semibold text-slate-600"><span class="max-sm:sr-only">{{ __('store.sort') }}</span>
                     <select class="form-control !min-h-11 !w-auto !rounded-full !py-2 font-bold !text-slate-950" data-sort aria-label="{{ __('store.sort') }}">
-                        @foreach (\App\DTOs\Storefront\CatalogFilter::SORTS as $s)<option value="{{ $s }}" @selected($filter->sort === $s)>{{ __('store.sorts.'.$s) }}</option>@endforeach
+                        @foreach (\App\DTOs\Storefront\CatalogFilter::SORTS as $s)<option value="{{ $s }}" @selected($filter->sort === $s)>{{ $s === 'newest' && $isSearch && $filter->image ? __('store.photo.closest') : __('store.sorts.'.$s) }}</option>@endforeach
                     </select></label>
             </div>
             <div class="grid grid-cols-2 gap-3 transition-opacity md:grid-cols-3 lg:gap-5 xl:grid-cols-4" data-grid>@include('storefront._grid', ['items' => $items])</div>
