@@ -23,6 +23,7 @@ use App\Http\Controllers\Storefront\RobotsController;
 use App\Http\Controllers\Storefront\SitemapController;
 use App\Http\Controllers\Storefront\StockRequestController;
 use App\Http\Controllers\Storefront\WishlistController;
+use App\Http\Controllers\Webhook\BostaWebhookController;
 use App\Http\Controllers\Webhook\PaymentWebhookController;
 use Illuminate\Support\Facades\Route;
 
@@ -46,6 +47,8 @@ Route::get('auth/google/callback', [GoogleAuthController::class, 'callback'])->m
 
 // Payment gateway callbacks (public, signature-verified, CSRF-exempt: bootstrap/app.php)
 Route::post('webhooks/payments/{method}', PaymentWebhookController::class)->middleware('throttle:webhooks')->whereNumber('method')->name('webhooks.payments');
+// Shipment states from Bosta (public, secret header checked in the controller)
+Route::post('webhooks/bosta', BostaWebhookController::class)->middleware('throttle:webhooks')->name('webhooks.bosta');
 
 Route::prefix('{locale}')->where(['locale' => '[a-z]{2,3}(-[A-Za-z]{2})?'])->middleware(['set.locale', 'affiliate.track', 'attribution.capture'])->name('storefront.')->group(function () {
     Route::get('/', [HomeController::class, 'index'])->name('home');
