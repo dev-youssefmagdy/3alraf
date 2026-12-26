@@ -41,7 +41,7 @@ Replaces the private social-media library, the Meta ad drafts and the AI Casting
 
 ## Facebook's own schedule
 `social:hand-over-facebook` runs every 5 minutes. It creates `queued` Facebook posts on Facebook as scheduled posts, so Facebook publishes
-them itself: nearest first, 3 per run, from 20 minutes to 28 days ahead, a video up to 170 days (Meta's limits: 10 minutes, 30 days, 6 months).
+them itself: nearest first, 3 per run, from 20 minutes to 28 days ahead (Meta's limits: 10 minutes, 30 days, a reel 29 days).
 The row becomes `scheduled` ("Scheduled on the platform") and keeps `scheduled_at` and Facebook's id. Instagram and TikTok are not concerned.
 - Once only: `SocialPublisher::handOver` makes the same claim as `attempt` (`queued → publishing` in one UPDATE). A `scheduled` post is a sent
   post for the campaign import, and its media files are kept until it is published.
@@ -49,18 +49,17 @@ The row becomes `scheduled` ("Scheduled on the platform") and keeps `scheduled_a
   again 6 hours later. Neither uses up the 3 tries of `social:publish-due`, which sends the post at its time if Facebook never took it.
 - A dropped connection, a 5xx answer, or Graph error 1 or 2 (with any HTTP status) to the call that creates the post may have created it: the
   post is `failed`, and a person looks at the scheduled posts in Meta Business Suite and at the posts on the Page before Retry. A picture
-  upload that breaks posts nothing, so that post stays `queued`.
+  or video upload that breaks posts nothing, so that post stays `queued`.
 - Pauses (cache key `social:meta-paused`): the step does nothing for an hour after a call-limit answer (Graph error 4, 17, 32, 341, 368, 613,
   80001), and for 6 hours after such an unclear answer: in October 2025 Meta answered every scheduled post with a 500 for days, and going on
   would have failed the whole queue. This server keeps sending the posts at their time meanwhile.
 - After its time (also while Facebook is on manual) a post in `GET /{page}/published_posts` is `published` (`published_at` = `scheduled_at`,
   with its link). So is a `failed` one that Facebook was given, for 7 days: Facebook can be hours late. For the others
   `GET /{page}/scheduled_posts` decides: listed with a later time = moved in Meta Business Suite, and `scheduled_at` follows it; still listed,
-  or on neither list, an hour after its time = `failed`, for a person to check. A listed post is ours by its id or by its time (Meta does not
-  say which id a scheduled video is listed under).
+  or on neither list, an hour after its time = `failed`, for a person to check. A listed post is ours by its id, else by its time (Meta does
+  not say whether a scheduled post keeps its id once it is out).
 - Leaving the scheduled list is no proof: the post may have been deleted there. It counts as published only where nothing better can be known:
-  the published list is empty or refused (the token may not see it), or the post is a video, which is published under another id than its
-  upload returned (`GET /{page}/videos` tells whether it was moved to a later time).
+  the published list is empty or refused (the token may not see it).
 - The lists are read only when a post is past its time, the published one back to the day the post was made here. A dropped connection, a
   temporary error, or an empty scheduled list while later posts must be on it changes nothing.
 - Retry on a failed Facebook post whose time is still ahead puts it back in the queue instead of publishing it.
@@ -106,7 +105,9 @@ Credentials live encrypted in `social_accounts.credentials` (`encrypted:array`).
 | Instagram | post, carousel, reel, story | required; images must be JPEG |
 | TikTok | video, post (photos) | required; the domain must be verified in the TikTok app |
 
-A video is recognised by its extension (`.mp4`, `.mov`, `.m4v`).
+A video is recognised by its extension (`.mp4`, `.mov`, `.m4v`). On Facebook it goes out as a reel (`POST /{page}/video_reels`: a draft, the file, then
+text and time), so it must be 9:16 and 3 to 90 seconds long, at most 30 a day. Meta refused `POST /{page}/videos` to the system user with error 200
+(26 December 2026), although its documentation asks for the same permissions.
 
 ## Code
 - `App\Services\Social\SocialConnections`: connect / test / refresh / disconnect, Graph and TikTok HTTP.

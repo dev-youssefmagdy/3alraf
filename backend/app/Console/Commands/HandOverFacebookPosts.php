@@ -24,10 +24,8 @@ class HandOverFacebookPosts extends Command
     /** Facebook wants at least 10 minutes; the rest is for the uploads of the posts before it in the same run. */
     private const MIN_MINUTES = 20;
 
-    /** Facebook takes a post up to 30 days ahead and a video up to 6 months. */
+    /** Facebook takes a post up to 30 days ahead and a reel up to 29. */
     private const MAX_DAYS = 28;
-
-    private const MAX_DAYS_VIDEO = 170;
 
     /** Before a refused post is offered again, and before any post is after an answer that leaves open whether Facebook took it. */
     private const PAUSE_HOURS = 6;
@@ -62,11 +60,9 @@ class HandOverFacebookPosts extends Command
         }
 
         $ready = SocialPost::query()->with('suggestion:id,payload,target_entity_type,target_entity_id')->where('platform', 'facebook')->where('status', 'queued')
-            ->whereBetween('scheduled_at', [now()->addMinutes(self::MIN_MINUTES), now()->addDays(self::MAX_DAYS_VIDEO)])
+            ->whereBetween('scheduled_at', [now()->addMinutes(self::MIN_MINUTES), now()->addDays(self::MAX_DAYS)])
             ->where(fn ($q) => $q->whereNull('error')->orWhere('updated_at', '<=', now()->subHours(self::PAUSE_HOURS)))
-            ->orderBy('scheduled_at')->orderBy('id')->get()
-            ->filter(fn (SocialPost $p) => $p->scheduled_at->lte(now()->addDays(self::MAX_DAYS))
-                || collect($p->suggestion->payload['media'] ?? [])->contains(fn (string $url) => SocialPublisher::isVideo($url)));
+            ->orderBy('scheduled_at')->orderBy('id')->get();
         $tried = 0;
         foreach ($ready as $post) {
             if ($tried >= self::BATCH || Cache::has(SocialConnections::META_PAUSED)) {
@@ -103,7 +99,7 @@ class HandOverFacebookPosts extends Command
      * The posts Facebook was given, once their time has passed. On the Page's list of published posts = published; a failed one too, because
      * Facebook can publish it hours late. Still scheduled, or on neither list, an hour after its time = a person checks. Leaving the scheduled
      * list proves nothing (a person may have deleted the post there), except where nothing better can be known: the list of published posts is
-     * empty or refused (the token may not see it), or the post is a video, which is published under another id than its upload returned.
+     * empty or refused (the token may not see it).
      */
     private function settle(SocialPublisher $publisher): void
     {
@@ -113,11 +109,9 @@ class HandOverFacebookPosts extends Command
         if ($open->isEmpty()) {
             return;
         }
-        $isVideo = fn (SocialPost $post) => ! str_contains($post->external_id, '_');
         $published = $publisher->publishedByFacebook($open);
-        // a video keeps the id its upload returned: its figures are read by that one
-        $isOut = function (SocialPost $post) use ($published, $isVideo) {
-            $id = $isVideo($post) ? $post->external_id : $published[$post->id] ?? $post->external_id;
+        $isOut = function (SocialPost $post) use ($published) {
+            $id = $published[$post->id] ?? $post->external_id;
             $post->update(['status' => 'published', 'published_at' => $post->scheduled_at, 'external_id' => $id, 'permalink' => 'https://www.facebook.com/'.$id, 'error' => null]);
         };
         [$found, $missing] = $open->partition(fn (SocialPost $post) => isset($published[$post->id]));
@@ -134,13 +128,13 @@ class HandOverFacebookPosts extends Command
             return;
         }
         foreach ($due as $post) {
-            // a video can be listed under another id than its upload returned: the same second counts as the same post
+            // a reel whose post id Facebook did not tell is known by its video id only: the same second counts as the same post
             $listed = $held->first(fn (array $h) => SocialPublisher::isSamePost($h['id'], $post->external_id)
                 || (int) ($h['scheduled_publish_time'] ?? 0) === $post->scheduled_at->timestamp);
-            $time = $listed ? $listed['scheduled_publish_time'] ?? 0 : ($isVideo($post) ? $publisher->videoMovedTo($post->external_id)?->timestamp : 0);
+            $time = $listed['scheduled_publish_time'] ?? 0;
             if ($time > now()->timestamp) {
                 $post->update(['scheduled_at' => $time]);   // a person moved it to a later time in Meta Business Suite
-            } elseif (! $listed && ($isVideo($post) || $published === null)) {
+            } elseif (! $listed && $published === null) {
                 $isOut($post);
             } elseif ($post->scheduled_at->lte(now()->subMinutes(self::LATE_MINUTES))) {
                 $post->update(['status' => 'failed', 'error' => __('marketing.social.errors.'.($listed ? 'still_scheduled' : 'not_on_facebook'))]);
