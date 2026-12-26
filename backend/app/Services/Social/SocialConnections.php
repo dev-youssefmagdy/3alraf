@@ -37,6 +37,18 @@ class SocialConnections
         return $this->json($r, 'Meta');
     }
 
+    /** Facebook fetches a reel's file from its public address. Not a Graph call: its own host and headers. */
+    public function uploadReel(string $videoId, string $fileUrl, string $token): void
+    {
+        try {
+            $r = Http::timeout(config('social.timeout'))->acceptJson()->withHeaders(['Authorization' => 'OAuth '.$token, 'file_url' => $fileUrl])
+                ->post('https://rupload.facebook.com/video-upload/'.config('social.graph_version').'/'.$videoId);
+        } catch (ConnectionException $e) {
+            throw new ConnectionException(Str::before($e->getMessage(), ' for http'));
+        }
+        $this->json($r, 'Meta');
+    }
+
     /**
      * Facebook Page: verifies the token can see the Page, keeps the Page token when Meta returns one, finds the linked Instagram account.
      * Another Page than before: what the first one holds for later still goes out there, so those posts are failed until a person has
@@ -227,7 +239,7 @@ class SocialConnections
             if (in_array($j['error']['code'] ?? null, self::META_LIMIT_CODES, true)) {
                 Cache::put(self::META_PAUSED, true, now()->addHour());
             }
-            $msg = $j['error']['message'] ?? $j['error_description'] ?? $j['error']['code'] ?? ('HTTP '.$r->status());
+            $msg = $j['error']['message'] ?? $j['error_description'] ?? $j['error']['code'] ?? $j['debug_info']['message'] ?? ('HTTP '.$r->status());
             $code = is_string($j['error']['code'] ?? null) && $j['error']['code'] !== $msg ? ' ['.$j['error']['code'].']' : '';
             $e = new SocialException($who.$code.': '.(is_string($msg) ? $msg : json_encode($msg)), $r->status());
             $e->graphCode = is_int($j['error']['code'] ?? null) ? $j['error']['code'] : null;

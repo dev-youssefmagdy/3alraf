@@ -55,14 +55,15 @@ beforeEach(function () {
     };
     $this->feedCalls = fn () => Http::recorded(fn (HttpRequest $r) => str_ends_with($r->url(), '/feed'))->count();
     // social:hand-over-facebook: Facebook's side (an id for whatever it is given, and its lists: $this->held = scheduled posts, $this->out = published
-    // posts, $this->videos; $answers go first) ...
-    $this->held = $this->out = $this->videos = [];
+    // posts; $answers go first) ...
+    $this->held = $this->out = [];
     $this->facebook = function (array $answers = []) {
         ($this->connectMeta)();
         Http::preventStrayRequests();
-        Http::fake($answers + ['graph.facebook.com/*/123456789/photos' => Http::response(['id' => 'photo1']), 'graph.facebook.com/*/123456789/videos' => Http::response(['id' => '777']),
+        Http::fake($answers + ['graph.facebook.com/*/123456789/photos' => Http::response(['id' => 'photo1']), 'rupload.facebook.com/*' => Http::response(['success' => true]),
+            'graph.facebook.com/*/123456789/video_reels' => fn (HttpRequest $r) => Http::response($r['upload_phase'] === 'start' ? ['video_id' => '777'] : ['success' => true, 'post_id' => '888']),
             'graph.facebook.com/*/123456789/feed' => Http::response(['id' => '123456789_1']), 'graph.facebook.com/*/123456789/scheduled_posts?*' => fn () => Http::response(['data' => $this->held]),
-            'graph.facebook.com/*/123456789/published_posts?*' => fn () => Http::response(['data' => $this->out]), 'graph.facebook.com/*/123456789/videos?*' => fn () => Http::response(['data' => $this->videos])]);
+            'graph.facebook.com/*/123456789/published_posts?*' => fn () => Http::response(['data' => $this->out])]);
     };
     // ... and a Facebook post for later, written straight to its table: $payload is its content, $row its other columns
     $this->later = fn (CarbonInterface $at, array $payload = [], array $row = []) => SocialPost::create($row + ['platform' => 'facebook', 'status' => 'queued', 'scheduled_at' => $at,
@@ -472,17 +473,41 @@ it('schedules every kind of Facebook post with the call it needs', function (arr
         ->and($post->fresh())->status->toBe('scheduled')->external_id->toBe($id);
 })->with([
     'one picture' => [['media' => ['https://3alraf.test/m/a.jpg']], 'feed', ['message' => 'نص', 'attached_media' => '[{"media_fbid":"photo1"}]'], '123456789_1'],
-    'a video' => [['format' => 'video', 'media' => ['https://3alraf.test/m/v.mp4']], 'videos', ['file_url' => 'https://3alraf.test/m/v.mp4', 'description' => 'نص'], '777'],
     'a link' => [['link' => 'https://3alraf.test/offers'], 'feed', ['message' => 'نص', 'link' => 'https://3alraf.test/offers'], '123456789_1'],
 ]);
 
-it('takes Facebook posts from 20 minutes to 28 days ahead and videos up to 170 days, the nearest first, 3 per run', function () {
+it('schedules a Facebook video as a reel: a draft, its file, then its text and time', function () {
+    $this->travelTo('2026-12-26 09:00:00');
+    ($this->facebook)();
+    $post = ($this->later)(now()->addHours(3), ['format' => 'video', 'caption' => ['ar' => 'نص'], 'media' => ['https://3alraf.test/m/v.mp4']]);
+
+    $this->artisan('social:hand-over-facebook')->assertSuccessful();
+
+    [$start, $upload, $finish] = Http::recorded(fn (HttpRequest $r) => str_contains($r->url(), 'rupload') || str_ends_with($r->url(), '/123456789/video_reels'))->pluck(0)->all();
+    expect($start->data())->toBe(['upload_phase' => 'start'])
+        ->and($upload->url())->toBe('https://rupload.facebook.com/video-upload/v24.0/777')
+        ->and($upload->header('file_url'))->toBe(['https://3alraf.test/m/v.mp4'])->and($upload->header('Authorization'))->toBe(['OAuth PAGE-TOKEN-xxxxxxxxxxxxxxxx'])
+        ->and($finish->data())->toEqual(['upload_phase' => 'finish', 'video_id' => '777', 'description' => 'نص', 'video_state' => 'SCHEDULED', 'scheduled_publish_time' => strtotime('2026-12-26 12:00:00')])
+        ->and($post->fresh())->status->toBe('scheduled')->external_id->toBe('123456789_888');
+});
+
+it('publishes a Facebook video at its time as a reel when Facebook was not given it before', function () {
+    ($this->facebook)();
+    $post = ($this->later)(now(), ['format' => 'video', 'media' => ['https://3alraf.test/m/v.mp4']]);
+
+    $this->artisan('social:publish-due')->assertSuccessful();
+
+    Http::assertSent(fn (HttpRequest $r) => ($r['upload_phase'] ?? null) === 'finish' && $r['video_state'] === 'PUBLISHED' && ! isset($r['scheduled_publish_time']));
+    expect($post->fresh())->status->toBe('published')->external_id->toBe('123456789_888')->permalink->toBe('https://www.facebook.com/123456789_888');
+});
+
+it('takes Facebook posts and videos from 20 minutes to 28 days ahead, the nearest first, 3 per run', function () {
     $this->travelTo('2026-12-26 09:00:00');
     ($this->facebook)();
     $video = ['format' => 'video', 'media' => ['https://3alraf.test/m/v.mp4']];
     $posts = collect([
-        'too far' => ($this->later)(now()->addDays(28)->addMinute()), 'video too far' => ($this->later)(now()->addDays(170)->addMinute(), $video),
-        '5th, a video' => ($this->later)(now()->addDays(170), $video), '4th' => ($this->later)(now()->addDays(28)), '3rd' => ($this->later)(now()->addDays(2)),
+        'too far' => ($this->later)(now()->addDays(28)->addMinute()), 'video too far' => ($this->later)(now()->addDays(28)->addMinute(), $video),
+        '4th, a video' => ($this->later)(now()->addDays(28), $video), '3rd' => ($this->later)(now()->addDays(2)),
         '2nd' => ($this->later)(now()->addDay()), '1st' => ($this->later)(now()->addMinutes(20)), 'too close' => ($this->later)(now()->addMinutes(19)),
         'instagram' => ($this->later)(now()->addDay(), ['platform' => 'instagram', 'media' => ['https://3alraf.test/m/a.jpg']], ['platform' => 'instagram']),
     ]);
@@ -492,8 +517,7 @@ it('takes Facebook posts from 20 minutes to 28 days ahead and videos up to 170 d
     expect($given())->toBe(['1st', '2nd', '3rd']);
 
     $this->artisan('social:hand-over-facebook');
-    $this->artisan('social:hand-over-facebook');
-    expect($given())->toBe(['1st', '2nd', '3rd', '4th', '5th, a video']);
+    expect($given())->toBe(['1st', '2nd', '3rd', '4th, a video']);
 });
 
 it('leaves posts of a product that is not active as they are, gives Facebook the post behind them, and gives them once the product is active', function () {
@@ -570,10 +594,11 @@ it('stops for an hour when Meta answers that there were too many calls', functio
 it('asks a person to check, and never sends the post again, when Facebook may have taken it', function (array $payload, ?int $status, array $code = []) {
     $this->travelTo('2026-12-26 09:00:00');
     $answer = $status ? Http::response(['error' => $code + ['message' => 'An unknown error occurred']], $status) : Http::failedConnection();
-    ($this->facebook)(['graph.facebook.com/*/feed' => $answer, 'graph.facebook.com/*/videos' => $answer]);
+    ($this->facebook)(['graph.facebook.com/*/feed' => $answer,
+        'graph.facebook.com/*/video_reels' => fn (HttpRequest $r, array $o) => $r['upload_phase'] === 'start' ? Http::response(['video_id' => '777']) : value($answer, $r, $o)]);
     $post = ($this->later)(now()->addHours(3), $payload);
     $behind = ($this->later)(now()->addDay());
-    $calls = fn () => Http::recorded(fn (HttpRequest $r) => str_ends_with($r->url(), '/feed') || str_ends_with($r->url(), '/videos'))->count();
+    $calls = fn () => Http::recorded(fn (HttpRequest $r) => str_ends_with($r->url(), '/feed') || ($r['upload_phase'] ?? null) === 'finish')->count();
 
     $this->artisan('social:hand-over-facebook')->assertSuccessful();
     expect($post->fresh())->status->toBe('failed')->error->toBe(__('marketing.social.errors.hand_over_unclear'));
@@ -601,6 +626,17 @@ it('keeps a post in the queue when only a picture upload broke, because nothing 
 
     expect($post->fresh())->status->toBe('queued')->error->not->toBeNull()->attempts->toBe(0)->and(($this->feedCalls)())->toBe(0);
 })->with(['the connection dropped' => [null], 'a server error' => [500], 'an unknown error with HTTP 400' => [400, ['code' => 1]]]);
+
+it('keeps a video in the queue when its file did not get to Facebook, because nothing was posted', function () {
+    $this->travelTo('2026-12-26 09:00:00');
+    ($this->facebook)(['rupload.facebook.com/*' => Http::response(['debug_info' => ['retriable' => false, 'message' => 'The file could not be fetched']], 400)]);
+    $post = ($this->later)(now()->addHours(3), ['format' => 'video', 'media' => ['https://3alraf.test/m/v.mp4']]);
+
+    $this->artisan('social:hand-over-facebook')->assertSuccessful();
+
+    expect($post->fresh())->status->toBe('queued')->error->toContain('The file could not be fetched')->attempts->toBe(0);
+    Http::assertNotSent(fn (HttpRequest $r) => ($r['upload_phase'] ?? null) === 'finish');
+});
 
 it('marks a post published at its own time once it is among the published posts of the Page, and asks Facebook only when a time has passed', function () {
     $this->travelTo('2026-12-26 09:00:00');
@@ -635,7 +671,7 @@ it('takes a post that Facebook published at its time under another id as the sam
 
     expect($changed->fresh())->status->toBe('published')->external_id->toBe('123456789_81')->permalink->toBe('https://www.facebook.com/123456789_81')
         ->and($same->fresh())->status->toBe('published')->external_id->toBe('123456789_2')
-        ->and($video->fresh())->status->toBe('published')->external_id->toBe('777')
+        ->and($video->fresh())->status->toBe('published')->external_id->toBe('123456789_83')
         ->and($gone->fresh())->status->toBe('failed')->external_id->toBe('123456789_4');
 });
 
@@ -669,8 +705,6 @@ it('takes a post that has left the scheduled list as published where the publish
 })->with([
     'the list is empty: the token may not see it' => ['123456789_1', []],
     'the list is refused' => ['123456789_1', [], ['graph.facebook.com/*/published_posts?*' => ['message' => '(#10) This endpoint requires the pages_read_engagement permission', 'code' => 10]]],
-    'a video, published under another id' => ['777', [['id' => '123456789_888', 'created_time' => '2026-12-26T10:00:04+0000']]],
-    'a video, and the list of videos is refused' => ['777', [], ['graph.facebook.com/*/videos?*' => ['message' => '(#100) Tried accessing nonexisting field (videos)', 'code' => 100]]],
 ]);
 
 it('marks a failed post published when Facebook has published it after all, within a week', function () {
@@ -721,12 +755,11 @@ it('leaves a post Facebook still lists after its time, and asks a person to chec
     'a video, under another id at the same time' => ['777', '123456789_888', 0],
 ]);
 
-it('follows a post that a person moved to a later time in Meta Business Suite', function (string $id, string $listedId, array $videos) {
+it('follows a post that a person moved to a later time in Meta Business Suite', function () {
     $this->travelTo('2026-12-26 09:00:00');
     ($this->facebook)();
-    $post = ($this->later)(now()->addHour(), [], ['status' => 'scheduled', 'external_id' => $id]);
-    $this->held = [['id' => $listedId, 'scheduled_publish_time' => strtotime('2026-12-27 18:30:00')]];
-    $this->videos = $videos;
+    $post = ($this->later)(now()->addHour(), [], ['status' => 'scheduled', 'external_id' => '123456789_1']);
+    $this->held = [['id' => '123456789_1', 'scheduled_publish_time' => strtotime('2026-12-27 18:30:00')]];
 
     $this->travelTo('2026-12-26 11:30:00');
     $this->artisan('social:hand-over-facebook')->assertSuccessful();
@@ -736,10 +769,7 @@ it('follows a post that a person moved to a later time in Meta Business Suite', 
     $this->travelTo('2026-12-27 18:33:00');
     $this->artisan('social:hand-over-facebook')->assertSuccessful();
     expect($post->fresh()->status)->toBe('published')->and($post->fresh()->published_at->toDateTimeString())->toBe('2026-12-27 18:30:00');
-})->with([
-    'a post' => ['123456789_1', '123456789_1', []],
-    'a video that is listed under another id' => ['777', '123456789_888', [['id' => '776', 'published' => true], ['id' => '777', 'published' => false, 'scheduled_publish_time' => '2026-12-27T16:30:00+0000']]],   // 18:30 in Cairo
-]);
+});
 
 it('reads every page of the list, without a token in the address', function () {
     $this->travelTo('2026-12-26 09:00:00');

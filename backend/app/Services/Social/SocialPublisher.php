@@ -6,14 +6,13 @@ use App\Models\Category;
 use App\Models\Product;
 use App\Models\SocialAccount;
 use App\Models\SocialPost;
-use Carbon\CarbonInterface;
 use Generator;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Cache;
-use Illuminate\Support\Facades\Date;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Str;
 use Throwable;
 
 /**
@@ -163,23 +162,7 @@ class SocialPublisher
         return $out;
     }
 
-    /** The later time a video was moved to on Facebook, or null. The scheduled list can show it under another id than its upload returned. */
-    public function videoMovedTo(string $id): ?CarbonInterface
-    {
-        foreach ($this->facebookPages('videos', 'id,published,scheduled_publish_time') as $page) {
-            $video = array_column($page, null, 'id')[$id] ?? null;
-            if ($video) {
-                $at = ($video['published'] ?? true) ? null : $video['scheduled_publish_time'] ?? null;
-                $at = $at ? Date::parse(is_numeric($at) ? '@'.$at : $at) : null;
-
-                return $at?->isFuture() ? $at : null;
-            }
-        }
-
-        return null;
-    }
-
-    /** Facebook lists a post as {page}_{post}; the upload of a video returns an id without the Page's. */
+    /** Facebook lists a post as {page}_{post}; some answers name it without the Page's id. */
     public static function isSamePost(string $listedId, string $ourId): bool
     {
         return str_ends_with('_'.$listedId, '_'.$ourId);
@@ -273,7 +256,7 @@ class SocialPublisher
         $later = $at ? ['published' => 'false', 'scheduled_publish_time' => $at, 'unpublished_content_type' => 'SCHEDULED'] : [];
 
         if ($videos) {
-            $id = $this->c->graph("$page/videos", ['file_url' => $videos[0], 'description' => $text] + $later, 'post', $tok)['id'];
+            $id = $this->reel($page, $tok, $videos[0], $text, $at);
         } elseif (count($images) === 1 && ! $later) {
             $r = $this->c->graph("$page/photos", ['url' => $images[0], 'caption' => $text], 'post', $tok);
             $id = $r['post_id'] ?? $r['id'];
@@ -294,6 +277,24 @@ class SocialPublisher
         }
 
         return [(string) $id, $this->quiet(fn () => $this->c->graph($id, ['fields' => 'permalink_url'], token: $tok)['permalink_url'] ?? null) ?? 'https://www.facebook.com/'.$id];
+    }
+
+    /**
+     * A Facebook video goes out as a reel: Meta refuses POST /{page}/videos to our system user (#200), but takes this. Returns the id of its post.
+     * shortcut: 9:16 and 3 to 90 seconds only; any other video needs /videos and a system user with full control of the Page.
+     */
+    private function reel(string $page, string $tok, string $url, string $text, ?int $at): string
+    {
+        try {
+            $id = (string) $this->c->graph("$page/video_reels", ['upload_phase' => 'start'], 'post', $tok)['video_id'];
+            $this->c->uploadReel($id, $url, $tok);
+        } catch (Throwable $e) {
+            throw $at ? new SocialException($e->getMessage()) : $e;   // nothing is posted before the last step
+        }
+        $r = $this->c->graph("$page/video_reels", ['upload_phase' => 'finish', 'video_id' => $id, 'description' => $text]
+            + ($at ? ['video_state' => 'SCHEDULED', 'scheduled_publish_time' => $at] : ['video_state' => 'PUBLISHED']), 'post', $tok);
+
+        return isset($r['post_id']) ? Str::start((string) $r['post_id'], $page.'_') : $id;
     }
 
     private function instagram(SocialAccount $acc, array $p): array
