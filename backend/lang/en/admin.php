@@ -350,7 +350,7 @@ return [
             'ai_studio' => 'Creative studio',
             'ai_memory' => 'Business memory',
             'ai_runs' => 'Activity',
-            'support_settings' => 'AI agent settings',
+            'support_settings' => 'Automatic reply settings',
             'suggestions_log' => 'Execution & approval log',
             'gift_finder' => 'Stats & history',
             'gift_tags' => 'Gift tags',

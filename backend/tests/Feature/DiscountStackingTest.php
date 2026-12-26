@@ -34,7 +34,7 @@ beforeEach(function () {
     codUpfront(false);
     $this->stock = fn (Product $p, int $variantId = 0) => app(StockLedger::class)->record(Branch::first()->id, $p->id, $variantId, T::PURCHASE_IN, 10, '10.00');
     $this->mk = function (string $slug, $price, $sale = null) {
-        $p = Product::create(['type' => 'simple', 'name' => ['ar' => "منتج $slug"], 'slug' => $slug, 'sku' => $slug, 'barcode' => app(BarcodeService::class)->generateUnique()]);
+        $p = Product::create(['type' => 'simple', 'name' => ['ar' => "كوب $slug"], 'slug' => $slug, 'sku' => $slug, 'barcode' => app(BarcodeService::class)->generateUnique()]);
         listProduct($p, ['price' => $price, 'sale_price' => $sale, 'cost' => 10]);
         ($this->stock)($p);
 
@@ -141,7 +141,7 @@ it('charges the lower of flash price and sale price, the same on card, product p
     expect([$card['price'], $card['old'], $card['flash']])->toBe([$price, '100.00', $isFlash]);
     $page = $this->get('/ar/product/p')->assertOk()->viewData('picker')['variants'][0];
     expect([$page['price'], $page['old'], $page['flash_ends'] !== null])->toBe([$price, '100.00', $isFlash]);
-    expect(app(SupportKnowledge::class)->products('منتج')[0]['price'])->toBe($price);
+    expect(app(SupportKnowledge::class)->products('كوب')[0]['price'])->toBe($price);
 
     ($this->add)(['product_id' => $p->id, 'quantity' => 2])
         ->assertJsonPath('data.items.0.unit_price', $price)->assertJsonPath('data.totals.subtotal', $subtotal)->assertJsonPath('data.flash', $isFlash);
