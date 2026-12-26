@@ -158,3 +158,12 @@ it('has the exchange and returns policy page in both languages, linked from the 
     $this->get('/en/page/returns-policy')->assertOk()->assertSee('Exchange & Returns Policy');
     $this->get('/ar')->assertOk()->assertSee('page/returns-policy', false);
 });
+
+it('says on the policy page that a governorate can have its own minimum, and leaves a line that an admin has edited alone', function () {
+    $page = StaticPage::where('slug', 'returns-policy')->firstOrFail();
+    expect($page->getTranslation('content', 'ar'))->toContain('وقد يختلف في بعض المحافظات')->and($page->getTranslation('content', 'en'))->toContain('It may differ in some governorates');
+
+    $page->setTranslation('content', 'ar', "- الحد الأدنى 250 جنيه.\nسطر آخر")->save();
+    (require database_path('migrations/2027_02_05_000100_set_zone_minimum_in_returns_policy.php'))->up();
+    expect($page->fresh()->getTranslation('content', 'ar'))->toBe("- الحد الأدنى 250 جنيه.\nسطر آخر");
+});

@@ -519,6 +519,7 @@ function init() {
                 if (applied) toastr.success(T.code_applied);
                 if (fromApply !== undefined) $f.find('[data-code-ok]').toggleClass('hidden', !applied).toggleClass('flex', applied);
             }).fail((xhr) => {
+                if (no === quoteNo) toggleMinimum(null); // the note on the page is the earlier zone's; the server still checks the order itself
                 const errs = xhr.responseJSON?.errors || {};
                 if (errs.discount_code) { $f.find('[name=discount_code]').val(''); $f.find('[data-code-ok]').addClass('hidden').removeClass('flex'); toastr.error(errs.discount_code[0]); quote(false); return; }
                 toastr.error(firstError(xhr));
@@ -574,7 +575,7 @@ function init() {
         }
         function loadShipping() {
             const city = cityId();
-            shippingRate = null; $f.find('[data-shipping-input]').val('');
+            shippingRate = null; $f.find('[data-shipping-input]').val(''); toggleMinimum(null); // the earlier zone's note, also when this request fails
             if (!city) { $f.find('[data-shipping-options]').html('<p class="rounded-2xl bg-slate-100 px-4 py-3 text-slate-600">' + esc(T.select_city_hint) + '</p>'); applyCodRule(); quote(); return; }
             $.get(sf.routes.shipping, { city_id: city }).done((r) => {
                 shippingOpts = r.data.options;

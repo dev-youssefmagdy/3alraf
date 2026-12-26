@@ -32,6 +32,10 @@ class CheckoutBackend {
   String nextAction = 'redirect_to_payment';
   Object? placeErrors;
 
+  /// What the chosen address still misses to its governorate's minimum.
+  String minRemaining = '0.00';
+  bool quoteFails = false;
+
   ResponseBody? call(RequestOptions o) {
     switch ('${o.method} ${o.path}') {
       case 'GET /cart':
@@ -60,11 +64,13 @@ class CheckoutBackend {
           },
         ]);
       case 'POST /cart/quote':
-        return envelope(
-          cartJson(
+        if (quoteFails) return errorEnvelope(500, 'Down.', null);
+        return envelope({
+          ...cartJson(
             totals: totalsJson(shipping: '40.00', total: '240.00'),
           ),
-        );
+          'min_order': {'amount': '500.00', 'remaining': minRemaining},
+        });
       case 'POST /checkout/validate':
         if (placeErrors != null) {
           return errorEnvelope(422, 'Bad.', placeErrors);
@@ -174,6 +180,27 @@ void main() {
     expect(s.quote?.totals.total, '240.00'); // server number, not computed
     expect(s.canLeave(CheckoutStep.address), isTrue);
     expect(s.steps, isNot(contains(CheckoutStep.packaging)));
+  });
+
+  test("the governorate's own minimum stops the shopper at the shipping step, "
+      'before a receipt is asked for; a failed quote does not', () async {
+    final backend = CheckoutBackend()..minRemaining = '300.00';
+    final (_, c) = await boot(backend);
+    final n = c.read(checkoutControllerProvider.notifier);
+    await n.selectShipping(7);
+    n.goTo(CheckoutStep.shipping);
+    n.next();
+    var s = c.read(checkoutControllerProvider) as CheckoutState;
+    expect(s.belowMinOrder, isTrue);
+    expect(s.step, CheckoutStep.shipping);
+    await n.selectPayment(1);
+    s = c.read(checkoutControllerProvider) as CheckoutState;
+    expect(s.canLeave(CheckoutStep.payment), isFalse);
+
+    backend.quoteFails = true; // the server still checks before the order
+    await n.selectShipping(7);
+    s = c.read(checkoutControllerProvider) as CheckoutState;
+    expect(s.canLeave(CheckoutStep.shipping), isTrue);
   });
 
   test('proof rules: wallet needs a file; COD with upfront shipping needs a '

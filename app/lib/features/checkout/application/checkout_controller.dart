@@ -104,13 +104,17 @@ class CheckoutState {
     return (l == null || l.isEmpty) ? null : l.first;
   }
 
+  /// The chosen governorate can ask for more than the cart page did.
+  bool get belowMinOrder => quote?.belowMinOrder ?? false;
+
   /// Whether the shopper may leave [s] going forward.
   bool canLeave(CheckoutStep s) => switch (s) {
     CheckoutStep.address => addressId != null,
-    CheckoutStep.shipping => shippingId != null,
+    CheckoutStep.shipping => shippingId != null && !belowMinOrder,
     CheckoutStep.packaging => true,
     CheckoutStep.payment =>
-      paymentId != null &&
+      !belowMinOrder && // before the transfer receipt is asked for
+          paymentId != null &&
           (!needsPrepay || prepayId != null) &&
           (!proofRequired || proofPath != null),
     CheckoutStep.review => true,
@@ -144,7 +148,7 @@ class CheckoutState {
     bool? loadingOptions,
     bool? loadingShipping,
     Object? optionsError = _keep,
-    Cart? quote,
+    Object? quote = _keep,
     bool? working,
     Map<String, List<String>>? errors,
     Object? message = _keep,
@@ -173,7 +177,7 @@ class CheckoutState {
     optionsError: identical(optionsError, _keep)
         ? this.optionsError
         : optionsError as ApiException?,
-    quote: quote ?? this.quote,
+    quote: identical(quote, _keep) ? this.quote : quote as Cart?,
     working: working ?? this.working,
     errors: errors ?? this.errors,
     message: identical(message, _keep) ? this.message : message as String?,
@@ -192,6 +196,7 @@ final checkoutControllerProvider =
 /// or `checkout/validate`; this class only holds the shopper's choices.
 class CheckoutController extends Notifier<CheckoutState> {
   int _gen = 0;
+  int _quoteNo = 0;
 
   CheckoutRepository get _repo => ref.read(checkoutRepositoryProvider);
 
@@ -318,13 +323,17 @@ class CheckoutController extends Notifier<CheckoutState> {
 
   Future<void> _requote() async {
     final gen = _gen;
+    final no = ++_quoteNo;
+    Cart? q;
     try {
-      final q = await _repo.quote(state.selection(discountCode: _code));
-      if (_stale(gen)) return;
-      state = state.copyWith(quote: q);
+      q = await _repo.quote(state.selection(discountCode: _code));
     } on ApiException {
       // Live totals are best effort; validate() reports real problems.
     }
+    // Only the answer for the latest choice counts, and a failed one clears the
+    // quote: another governorate's minimum must not lock or open the next step.
+    if (_stale(gen) || no != _quoteNo) return;
+    state = state.copyWith(quote: q);
   }
 
   void _fail(ApiException e) {
