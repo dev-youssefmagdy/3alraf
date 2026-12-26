@@ -496,3 +496,28 @@ it('passes a valid file on a dry run, says what the import would do, and writes 
 
     expect(MarketingSuggestion::count())->toBe(0)->and(SocialPost::count())->toBe(0);
 });
+
+it('shows a post\'s own pictures and videos on its page with a full-size viewer, and only links to a file kept elsewhere', function () {
+    Storage::fake('media');
+    config(['filesystems.disks.media.url' => 'https://3alraf.test/media']);
+    foreach (['a.jpg', 'c.jpg', 'v.mp4'] as $file) {
+        Storage::disk('media')->put('creative/'.$file, 'x');
+    }
+    $own = fn (string $f) => 'https://3alraf.test/media/creative/'.$f;
+    $elsewhere = ['https://cdn.example.com/b.jpg', 'https://3alraf.test/media/../marketer/x.jpg'];
+    $post = ($this->draft)(['platform' => 'facebook', 'format' => 'post', 'caption' => ['ar' => 'x'], 'media' => [$own('a.jpg'), ...$elsewhere, $own('gone.jpg'), $own('%00.jpg'), $own('c.jpg')]]);
+    $page = $this->get(route('marketer.suggestions.show', $post->id))->assertOk()
+        ->assertSee('id="media-viewer"', false)->assertSee('data-modal-open="media-viewer" data-media-open="1"', false)
+        ->assertDontSee('data-media-open="2"', false)   // the two own files that exist, numbered as the viewer shows them
+        ->assertSee(__('marketing.social.media_removed'))->assertDontSee('gone.jpg"', false)
+        ->assertSee('<img src="'.$own('c.jpg').'" alt="Eid post (2)"', false);
+    foreach ($elsewhere as $url) {
+        $page->assertSee('href="'.$url.'"', false)->assertDontSee('src="'.$url, false);
+    }
+
+    $video = ($this->draft)(['platform' => 'facebook', 'format' => 'video', 'caption' => ['ar' => 'x'], 'media' => [$own('v.mp4')]]);
+    $this->get(route('marketer.suggestions.show', $video->id))->assertOk()->assertSee('<video src="'.$own('v.mp4').'" controls', false);
+
+    $text = ($this->draft)(['platform' => 'facebook', 'format' => 'post', 'caption' => ['ar' => 'x']]);
+    $this->get(route('marketer.suggestions.show', $text->id))->assertOk()->assertDontSee('id="media-viewer"', false);
+});

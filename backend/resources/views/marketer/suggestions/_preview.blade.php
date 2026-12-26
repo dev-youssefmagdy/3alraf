@@ -96,11 +96,43 @@
         </div>
         @break
     @case('social_content')
+        @php
+            // only files at the store's own media address are loaded in the page (this preview loads no external resource): any other URL is a link
+            $own = rtrim((string) config('filesystems.disks.media.url'), '/').'/';
+            $media = array_values(array_filter((array) ($p['media'] ?? []), 'is_string'));
+            $isOwn = fn (string $u): bool => str_starts_with($u, $own) && ! preg_match('~\.\.|%2e|\\\\~i', $u);
+            // a post's files are removed some days after it is published (social:prune-media): those have nothing to show (rescue: nor has an address the disk refuses)
+            $shown = array_values(array_filter($media, fn (string $u): bool => $isOwn($u) && rescue(fn () => \Illuminate\Support\Facades\Storage::disk('media')->fileExists(rawurldecode((string) strtok(substr($u, strlen($own)), '?#'))), false, false)));
+        @endphp
         <div class="max-w-md rounded-xl border border-panel-border p-3" data-social>
             <p class="text-xs text-panel-text-muted">{{ $p['platform'] ?? '' }} · {{ $p['format'] ?? '' }}</p>
+            @if ($media)
+                <div class="mt-2 grid grid-cols-3 gap-2" data-social-media>
+                    @foreach ($media as $u)
+                        @php $n = array_search($u, $shown, true); @endphp
+                        @if ($n === false && $isOwn($u))
+                            <span class="flex aspect-square items-center justify-center rounded-lg border border-dashed border-panel-border p-2 text-center text-xs text-panel-text-muted">{{ __('marketing.social.media_removed') }}</span>
+                        @elseif ($n === false)
+                            <a href="{{ $u }}" target="_blank" rel="noopener noreferrer" title="{{ __('marketing.social.media_external') }}" class="flex aspect-square items-center justify-center rounded-lg border border-dashed border-panel-border text-panel-text-muted hover:text-panel-accent-text"><x-ui.icon name="external" /><span class="sr-only">{{ __('marketing.social.media_external') }}</span></a>
+                        @else
+                            <button type="button" data-modal-open="media-viewer" data-media-open="{{ $n }}" aria-label="{{ __('marketing.social.media_open', ['n' => $n + 1, 'total' => count($shown)]) }}" class="relative aspect-square cursor-zoom-in overflow-hidden rounded-lg border border-panel-border bg-panel-surface-sunken">
+                                @if (\App\Services\Social\SocialPublisher::isVideo($u))
+                                    <video src="{{ $u }}#t=0.1" preload="metadata" muted playsinline class="size-full object-cover"></video>
+                                    <span class="absolute inset-0 flex items-center justify-center bg-black/25 text-white"><x-ui.icon name="play" class="size-8" /></span>
+                                @else
+                                    <img src="{{ $u }}" alt="" loading="lazy" class="size-full object-cover">
+                                @endif
+                            </button>
+                        @endif
+                    @endforeach
+                </div>
+            @endif
             <p class="mt-1 whitespace-pre-line text-sm">{{ $loc($p['caption'] ?? null) }}</p>
             <p class="mt-1 text-sm text-panel-accent-text">{{ implode(' ', $p['hashtags'] ?? []) }}</p>
         </div>
+        @if ($shown)
+            @include('marketer.suggestions._media_viewer', ['media' => $shown])
+        @endif
         @break
     @case('purchase_order')
         @php
