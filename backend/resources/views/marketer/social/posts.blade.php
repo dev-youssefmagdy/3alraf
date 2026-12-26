@@ -29,12 +29,15 @@
                             </div></td>
                             <td data-label="{{ $s('col.status') }}"><x-ui.badge :tone="$tone[$p->status] ?? 'neutral'" dot>{{ $s($p->status === 'queued' && $byHand($p) ? 'for_upload' : 'post_status.'.$p->status) }}</x-ui.badge></td>
                             <td data-label="{{ $s('col.time') }}"><span class="whitespace-nowrap text-xs text-panel-text-muted" dir="ltr">{{ ($p->published_at ?? $p->scheduled_at ?? $p->created_at)?->format('Y-m-d H:i') }}</span></td>
-                            {{-- without an action the cell is left out of the phone card --}}
-                            <td class="{{ $p->permalink || $mayPublish && ($byHand($p) || $p->status === 'failed') ? 'ui-table-actions' : 'max-md:hidden' }} whitespace-nowrap text-end">
-                                @if ($p->permalink)<x-ui.link :href="$p->permalink" external>{{ $s('open_post') }}</x-ui.link>@endif
-                                @if ($mayPublish && $byHand($p))<x-ui.button size="sm" variant="secondary" data-post-action="{{ route('marketer.social.posts.uploaded', $p->id) }}" data-confirm="{{ $s('uploaded_confirm', ['title' => $p->suggestion?->title ?? '#'.$p->suggestion_id]) }}">{{ $s('uploaded') }}</x-ui.button>@endif
-                                @if ($mayPublish && $p->status === 'failed')<x-ui.button size="sm" variant="secondary" data-post-action="{{ route('marketer.social.posts.retry', $p->id) }}">{{ $s('retry') }}</x-ui.button>@endif
-                            </td>
+                            @if ($p->permalink || $mayPublish && ($byHand($p) || $p->status === 'failed'))
+                                <td class="ui-table-actions whitespace-nowrap text-end">
+                                    @if ($p->permalink)<x-ui.link :href="$p->permalink" external>{{ $s('open_post') }}</x-ui.link>@endif
+                                    @if ($mayPublish && $byHand($p))<x-ui.button size="sm" variant="secondary" data-post-action="{{ route('marketer.social.posts.uploaded', $p->id) }}" data-confirm="{{ $s('uploaded_confirm', ['title' => $p->suggestion?->title ?? '#'.$p->suggestion_id]) }}">{{ $s('uploaded') }}</x-ui.button>@endif
+                                    @if ($mayPublish && $p->status === 'failed')<x-ui.button size="sm" variant="secondary" data-post-action="{{ route('marketer.social.posts.retry', $p->id) }}">{{ $s('retry') }}</x-ui.button>@endif
+                                </td>
+                            @else
+                                <td></td>
+                            @endif
                         </tr>
                     @endforeach
                 </tbody>
