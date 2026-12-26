@@ -129,6 +129,13 @@
             @endif
             <p class="mt-1 whitespace-pre-line text-sm">{{ $loc($p['caption'] ?? null) }}</p>
             <p class="mt-1 text-sm text-panel-accent-text">{{ implode(' ', $p['hashtags'] ?? []) }}</p>
+            {{-- one link per file that is still there, to save the pictures of a post that is uploaded by hand --}}
+            @if ($files = array_filter($media, fn (string $u): bool => ! $isOwn($u) || in_array($u, $shown, true)))
+                <p class="mt-2 flex flex-wrap items-center gap-3 text-sm">{{ __('ui.sections.media') }}:
+                    {{-- numbered, so the saved files of a carousel sort in posting order --}}
+                    @foreach ($files as $i => $url)<x-ui.link :href="$url" external :download="sprintf('%02d-%s', $i + 1, basename($url))">{{ $i + 1 }}</x-ui.link>@endforeach
+                </p>
+            @endif
         </div>
         @if ($shown)
             @include('marketer.suggestions._media_viewer', ['media' => $shown])
