@@ -15,6 +15,7 @@ use App\Models\Order;
 use App\Models\PaymentMethod;
 use App\Repositories\Contracts\OrderRepositoryInterface;
 use App\Services\ActivityTimeline;
+use App\Services\Bosta\BostaShipments;
 use App\Services\Orders\InvoicePdf;
 use App\Services\Orders\OrderPaymentService;
 use App\Services\Orders\OrderProfitService;
@@ -63,7 +64,7 @@ class OrderController extends Controller implements HasMiddleware
 
         $activities = auth('admin')->user()->can('audit.view') ? app(ActivityTimeline::class)->forOrder($order) : null;
 
-        return view('admin.orders.show', ['activities' => $activities, 'sharedProof' => $sharedProof, 'order' => $order, 'branches' => Branch::where('is_active', true)->get()->mapWithKeys(fn ($b) => [$b->id => $b->name])->all()]);
+        return view('admin.orders.show', ['activities' => $activities, 'sharedProof' => $sharedProof, 'bosta' => app(BostaShipments::class)->card($order), 'order' => $order, 'branches' => Branch::where('is_active', true)->get()->mapWithKeys(fn ($b) => [$b->id => $b->name])->all()]);
     }
 
     public function invoice(int $id)

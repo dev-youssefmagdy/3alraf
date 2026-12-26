@@ -177,7 +177,7 @@ ERP posting path is removed; historical journal entries with source `ambassador_
   `bundle_carts` = sessions where a suggested bundle was added to the cart, `bundle_orders` = gift orders containing a bundle line (`order_items.bundle_id`).
   A bundle added from the Gift Finder goes through `CartService::addBundle` (normal bundle pricing / stock rules, "Bundles" above).
 - **Customer cancellation** (setting `customer_cancel.enabled`, Settings → General, default OFF; formerly behind the Growth `return_intel` switch): the owner of an
-  order that has not shipped (pending / confirmed / processing) may cancel it with one of 9 reason codes (`App\Enums\ReturnReasonCode`, also used by
+  order that has not shipped (pending / confirmed / processing, and no Bosta delivery except a refused one) may cancel it with one of 9 reason codes (`App\Enums\ReturnReasonCode`, also used by
   `order_returns.reason_code`); stored in `orders.cancel_reason_code`. Stock release / refund rules are the normal cancel rules.
 
 ## Marketing analytics (marketer panel + `/api/internal/marketing`, P4 2026-11-08)

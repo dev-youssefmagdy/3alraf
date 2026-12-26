@@ -9,6 +9,8 @@ use App\Http\Controllers\Admin\AffiliateTierController;
 use App\Http\Controllers\Admin\AttributeController;
 use App\Http\Controllers\Admin\BannerController;
 use App\Http\Controllers\Admin\BlogPostController;
+use App\Http\Controllers\Admin\BostaSettingsController;
+use App\Http\Controllers\Admin\BostaShipmentController;
 use App\Http\Controllers\Admin\BranchController;
 use App\Http\Controllers\Admin\BrandController;
 use App\Http\Controllers\Admin\BundleController;
@@ -279,6 +281,8 @@ Route::prefix('admin')->middleware('admin.locale')->name('admin.')->group(functi
         Route::get('cod-fees', [CodFeeSettingsController::class, 'edit'])->name('cod-fees.edit');
         Route::put('cod-fees', [CodFeeSettingsController::class, 'update'])->name('cod-fees.update');
         Route::post('cod-fees/validate', [CodFeeSettingsController::class, 'validateForm'])->name('cod-fees.validate');
+        Route::get('bosta', [BostaSettingsController::class, 'edit'])->name('bosta.edit');
+        Route::put('bosta', [BostaSettingsController::class, 'update'])->name('bosta.update');
 
         Route::post('payment-methods/{id}/toggle', [PaymentMethodController::class, 'toggle'])->whereNumber('id')->name('payment-methods.toggle');
 
@@ -375,6 +379,8 @@ Route::prefix('admin')->middleware('admin.locale')->name('admin.')->group(functi
         Route::post('orders/{id}/proof/approve', [OrderController::class, 'approveProof'])->name('orders.proof.approve');
         Route::post('orders/{id}/proof/reject', [OrderController::class, 'rejectProof'])->name('orders.proof.reject');
         Route::post('orders/{id}/shipping-cost', [OrderController::class, 'updateShippingCost'])->whereNumber('id')->name('orders.shipping-cost');
+        Route::post('orders/{id}/bosta', [BostaShipmentController::class, 'store'])->whereNumber('id')->name('orders.bosta.store');
+        Route::get('orders/{id}/bosta/label', [BostaShipmentController::class, 'label'])->whereNumber('id')->name('orders.bosta.label');
         Route::post('orders/{id}/returns/validate', [OrderController::class, 'validateReturn'])->name('orders.returns.validate');
         Route::post('orders/{id}/returns', [OrderController::class, 'createReturn'])->name('orders.returns.store');
 

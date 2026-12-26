@@ -48,7 +48,7 @@ export function showErrors($form, errors) {
 function setBusy($form, busy) {
     const $b = $form.find('[type=submit]');
     $b.prop('disabled', busy);
-    $b.toggleClass('opacity-60', busy);
+    $b.toggleClass('opacity-60 btn-loading', busy); // the storefront has no spinner style, so it only dims the button
 }
 
 function handleFail($form, xhr) {
