@@ -99,9 +99,10 @@
             <div data-field>
                 <label for="co-code" class="form-label">{{ __('store.discount_code') }}</label>
                 <div class="mt-1 flex gap-2">
-                    <input id="co-code" type="text" name="discount_code" class="form-control min-w-0 flex-1" placeholder="{{ __('store.discount_code') }}" autocomplete="off" data-code-input>
+                    <input id="co-code" type="text" name="discount_code" class="form-control min-w-0 flex-1" placeholder="{{ __('store.discount_code') }}" autocomplete="off" aria-describedby="co-code-hint" data-code-input>
                     <button type="button" class="btn btn-secondary shrink-0" data-apply-code>{{ __('store.apply_code') }}</button>
                 </div>
+                <p id="co-code-hint" class="mt-1 text-xs/[18px] text-slate-600">{{ __('store.discount_code_hint') }}</p>
             </div>
             <p class="-mt-2 hidden items-center gap-1.5 text-xs font-bold text-emerald-700" data-code-ok>{!! $svg('m5 12 5 5L20 7', 'size-4') !!}{{ __('store.code_applied') }}</p>
             @include('storefront._packaging')

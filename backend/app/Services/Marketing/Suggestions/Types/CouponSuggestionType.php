@@ -8,7 +8,6 @@ use App\Enums\DiscountType;
 use App\Enums\Marketing\SuggestionTypeKey;
 use App\Models\Category;
 use App\Models\DiscountCode;
-use App\Models\FlashSaleItem;
 use App\Models\MarketingSuggestion;
 use App\Models\MarketingSuggestionExecution;
 use App\Models\Product;
@@ -24,7 +23,7 @@ use Illuminate\Validation\Rule;
  * option `activate` is ticked; target = update an existing code (usage counters untouched). Through DiscountCodeService.
  * Margin guard (worst case = a one-unit order of a product in scope that reaches min_order):
  *   percent: (price − min(price × value%, max_discount)) < cost ⇒ refused;  fixed: price ≥ min_order and (price − min(value, price)) < cost ⇒ refused.
- *   Stacking: a product in scope with an active flash sale overlapping the coupon window is checked at its flash price (flash + coupon combine).
+ *   Never stacked: a code counts only on items at their full price, so `price` is the full price, also for a product that has a sale price or a flash sale now.
  *   Products without cost are skipped with a warning. Code must be unique among live codes.
  */
 class CouponSuggestionType extends AbstractSuggestionType
@@ -156,11 +155,9 @@ class CouponSuggestionType extends AbstractSuggestionType
             })->pluck('id');
             $q->whereHas('categories', fn ($w) => $w->whereIn('categories.id', $ids));
         }
-        $from = $e['starts_at'] ?? now()->format('Y-m-d H:i:s');
-        $to = $e['ends_at'] ?? '9999-12-31 23:59:59';
         $negative = [];
         $unknown = 0;
-        $q->chunkById(200, function ($products) use ($e, $from, $to, &$negative, &$unknown) {
+        $q->chunkById(200, function ($products) use ($e, &$negative, &$unknown) {
             foreach ($products as $p) {
                 $item = $this->prices->itemFor($p, $p->isVariable() ? (int) ($p->variants->firstWhere('is_active', true)?->id ?? 0) : 0);
                 if (! $item) {
@@ -171,11 +168,7 @@ class CouponSuggestionType extends AbstractSuggestionType
 
                     continue;
                 }
-                $price = $item['price'];
-                $flash = FlashSaleItem::query()->where('product_id', $p->id)->whereHas('flashSale', fn ($f) => $f->where('is_active', true)->where('starts_at', '<', $to)->where('ends_at', '>', $from))->first();
-                if ($flash) {
-                    $price = $this->prices->flashPrice($flash, $price);
-                }
+                $price = $item['full_price'];
                 if ($e['type'] === 'fixed' && Money::cmp($price, $e['min_order']) < 0) {
                     continue;   // a one-unit order of this product does not reach min_order
                 }

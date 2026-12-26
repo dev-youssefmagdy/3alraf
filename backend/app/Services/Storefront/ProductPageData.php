@@ -2,6 +2,7 @@
 
 namespace App\Services\Storefront;
 
+use App\Models\Attribute;
 use App\Models\Product;
 use App\Models\StockLevel;
 use App\Services\Orders\PriceResolver;
@@ -29,8 +30,8 @@ class ProductPageData
             $final = $src->sale_price !== null ? (string) $src->sale_price : $regular;
             $flash = $this->prices->flashItem($product->id, $vid);
             $flashEnds = null;
-            if ($flash) {
-                $final = $this->prices->flashPrice($flash, $final);
+            if ($flash && bccomp($flashPrice = $this->prices->flashPrice($flash, $final, $regular), $final, 2) < 0) { // else the sale price is already as low (PriceResolver::segments)
+                $final = $flashPrice;
                 $flashEnds = $flash->flashSale->ends_at->toIso8601String();
             }
             $available = $backorder ? PHP_INT_MAX : max(0, (int) ($stock[$vid] ?? 0));
@@ -45,7 +46,7 @@ class ProductPageData
         $options = [];
         if ($product->isVariable()) {
             $byAttr = $product->variants->where('is_active', true)->flatMap->values->unique('id')->groupBy('attribute_id');
-            $attrs = \App\Models\Attribute::whereIn('id', $byAttr->keys())->orderBy('sort_order')->get();
+            $attrs = Attribute::whereIn('id', $byAttr->keys())->orderBy('sort_order')->get();
             foreach ($attrs as $a) {
                 $options[] = ['id' => $a->id, 'name' => $a->name, 'values' => $byAttr[$a->id]->sortBy('sort_order')->map(fn ($x) => ['id' => $x->id, 'label' => $x->value, 'color' => $x->color_hex])->values()->all()];
             }

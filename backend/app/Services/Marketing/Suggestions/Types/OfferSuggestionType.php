@@ -101,7 +101,7 @@ class OfferSuggestionType extends AbstractSuggestionType
 
                 continue;
             }
-            $flash = $this->flashPrice($i, $item['price']);
+            $flash = $this->flashPrice($i, $item);
             if (Money::cmp($flash, $item['price']) >= 0) {
                 $warnings[] = __('marketing.suggestions.warnings.no_discount', ['item' => $item['name']]);
             }
@@ -121,12 +121,15 @@ class OfferSuggestionType extends AbstractSuggestionType
         return ['errors' => $errors, 'warnings' => array_values(array_unique($warnings))];
     }
 
-    /** Same semantics as PriceResolver::flashPrice (percent off the regular price, or a fixed price; never above regular). */
-    private function flashPrice(array $i, string $regular): string
+    /**
+     * The price the suggested flash item would give.
+     *
+     * @param  array{discount_type:string,value:string}  $i
+     * @param  array{price:string,full_price:string}  $item
+     */
+    private function flashPrice(array $i, array $item): string
     {
-        $p = $i['discount_type'] === FlashDiscountType::PERCENT->value ? Money::sub($regular, Money::percent($regular, (string) $i['value'])) : Money::round((string) $i['value']);
-
-        return Money::min($p, $regular);
+        return $this->prices->flashPrice(new FlashSaleItem(['discount_type' => $i['discount_type'], 'value' => $i['value']]), $item['price'], $item['full_price']);
     }
 
     public function snapshot(?Model $target, array $payload): ?array
@@ -140,7 +143,7 @@ class OfferSuggestionType extends AbstractSuggestionType
         $rows = collect(self::FIELDS)->filter(fn ($f) => array_key_exists($f, (array) $s->payload))->map(fn ($f) => $this->row($f, $cur[$f] ?? null, $s->payload[$f]))->values()->all();
         foreach ((array) ($s->payload['items'] ?? []) as $i) {
             if ($item = $this->prices->item($i['product_id'], $i['variant_id'])) {
-                $flash = $this->flashPrice($i, $item['price']);
+                $flash = $this->flashPrice($i, $item);
                 $margin = Money::cmp($item['cost'], '0') > 0 && (float) $flash > 0 ? round(((float) $flash - (float) $item['cost']) / (float) $flash * 100, 2).'%' : '—';
                 $rows[] = $this->row('price.'.$i['product_id'].'-'.$i['variant_id'], $item['price'], $flash.' ('.__('marketing.suggestions.fields.margin').' '.$margin.')', $item['name']);
             }

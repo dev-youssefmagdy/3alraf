@@ -82,7 +82,7 @@ return [
         'usage_limit' => 'This discount code has reached its usage limit.',
         'per_customer' => 'You have already used this discount code the maximum number of times.',
         'min_order' => 'Minimum order for this code is :min.',
-        'no_eligible' => 'This code does not apply to the items in your cart.',
+        'no_eligible' => 'This code does not apply to the items in your cart. A code does not count on items that are already reduced or on bundles.',
         'in_use' => 'This code was used by orders and cannot be deleted. Deactivate it instead.',
     ],
     'packaging' => [

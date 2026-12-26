@@ -10,14 +10,15 @@ use App\Support\Money;
 
 /**
  * unit_price resolution (docs/CALCULATIONS.md "Definitions" + "Flash sale"):
- * flash-sale price if active and quantity available, else sale_price if set, else price (variant overrides first).
+ * the lower of flash-sale price (active, quantity available) and sale_price if set, else price (variant overrides first).
+ * The two reductions never add up: a percent flash sale is taken off the full price, not off the sale price.
  */
 class PriceResolver
 {
     /**
      * Sellable item snapshot, or null when not purchasable (inactive, deleted, no price, unknown/inactive variant).
      *
-     * @return array{product:Product,variant:?ProductVariant,price:string,cost:string,name:string,sku:?string,barcode:?string}|null
+     * @return array{product:Product,variant:?ProductVariant,price:string,full_price:string,cost:string,name:string,sku:?string,barcode:?string}|null `price` = now, without a flash sale; `full_price` = before any reduction
      */
     public function item(int $productId, int $variantId = 0): ?array
     {
@@ -30,7 +31,7 @@ class PriceResolver
      * Same snapshot as item() for an already loaded product (eager-load `variants.values` to avoid per-row queries, e.g. the Gift Finder
      * scoring every live bundle). Applies the same listing gate item() puts in its query: active, priced, not soft-deleted.
      *
-     * @return array{product:Product,variant:?ProductVariant,price:string,cost:string,name:string,sku:?string,barcode:?string}|null
+     * @return array{product:Product,variant:?ProductVariant,price:string,full_price:string,cost:string,name:string,sku:?string,barcode:?string}|null `price` = now, without a flash sale; `full_price` = before any reduction
      */
     public function itemFor(Product $product, int $variantId = 0): ?array
     {
@@ -54,7 +55,7 @@ class PriceResolver
         $cost = ($variant && $variant->cost !== null) ? (string) $variant->cost : (string) ($product->cost ?? '0');
 
         return [
-            'product' => $product, 'variant' => $variant, 'price' => Money::round($price), 'cost' => Money::round($cost),
+            'product' => $product, 'variant' => $variant, 'price' => Money::round($price), 'full_price' => Money::round((string) $src->price), 'cost' => Money::round($cost),
             'name' => $product->name.($variant ? ' - '.$variant->label() : ''),
             'sku' => $variant?->sku ?? $product->sku, 'barcode' => $variant?->barcode ?? $product->barcode,
         ];
@@ -84,17 +85,19 @@ class PriceResolver
         return $rem === null ? null : max(0, $rem - ($consumed[$i->id] ?? 0));
     }
 
-    public function flashPrice(FlashSaleItem $item, string $regular): string
+    /** What a unit costs in the flash sale: percent off the FULL price, or the fixed flash price; never above the current price (sale price if set). */
+    public function flashPrice(FlashSaleItem $item, string $current, string $full): string
     {
         $p = $item->discount_type === FlashDiscountType::PERCENT
-            ? Money::sub($regular, Money::percent($regular, (string) $item->value))
+            ? Money::sub($full, Money::percent($full, (string) $item->value))
             : Money::round((string) $item->value);
 
-        return Money::min($p, $regular);
+        return Money::min($p, $current);
     }
 
     /**
-     * Split $qty into priced segments: units within the flash-sale remaining quantity use the flash price, the rest the regular price.
+     * Split $qty into priced segments: units within the flash-sale remaining quantity use the flash price, the rest the price without it.
+     * A flash sale that is not below the sale price changes nothing: no flash segment, and none of its units are used.
      * $consumed (flash item id => units) is shared by all lines of ONE quote and updated here, so a product-wide item used by
      * several variant lines never grants more than its remaining units in total (CALCULATIONS.md §Flash sale).
      *
@@ -104,10 +107,10 @@ class PriceResolver
     {
         $variantId = $item['variant']?->id ?? 0;
         $flash = $this->flashItem($item['product']->id, $variantId, $lock, $consumed);
-        if (! $flash) {
+        $fp = $flash ? $this->flashPrice($flash, $item['price'], $item['full_price']) : $item['price'];
+        if (Money::cmp($fp, $item['price']) >= 0) {
             return [['unit_price' => $item['price'], 'qty' => $qty, 'flash' => null]];
         }
-        $fp = $this->flashPrice($flash, $item['price']);
         $rem = $this->left($flash, $consumed);
         $flashQty = $rem === null ? $qty : min($qty, $rem);
         $consumed[$flash->id] = ($consumed[$flash->id] ?? 0) + $flashQty;

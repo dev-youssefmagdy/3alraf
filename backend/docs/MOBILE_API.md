@@ -1297,7 +1297,7 @@ Verify the e-mail with the code. Returns the customer.
 **Auth:** Optional customer bearer token  
 **Host:** `APP_URL/api/v1`
 
-Current cart (customer cart when signed in, else the guest cart of `X-Cart-Token`). Totals are computed by the server; display them, never recompute.
+Current cart (customer cart when signed in, else the guest cart of `X-Cart-Token`). Totals are computed by the server; display them, never recompute. `unit_price` is the price charged now, flash price included; when only some units of a line are left at the flash price it stays the price without the flash sale (the totals are exact).
 
 **Example response (200):**
 

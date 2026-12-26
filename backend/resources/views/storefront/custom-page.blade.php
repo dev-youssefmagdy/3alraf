@@ -24,6 +24,7 @@
                         @if ((float) $coupon->min_order > 0)<span>{{ __('orders.fields.min_order') }}: <bdi dir="ltr">{{ \App\Support\Money::format($coupon->min_order) }}</bdi></span>@endif
                         @if ($coupon->max_discount !== null)<span>{{ __('orders.fields.max_discount') }}: <bdi dir="ltr">{{ \App\Support\Money::format($coupon->max_discount) }}</bdi></span>@endif
                         @if ($coupon->ends_at)<span>{{ __('growth.coupon_until') }} <bdi dir="ltr">{{ $coupon->ends_at->format('Y-m-d') }}</bdi></span>@endif
+                        <span class="w-full">{{ __('store.discount_code_hint') }}</span>
                     </p>
                 </li>
             @endforeach

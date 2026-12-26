@@ -379,7 +379,7 @@ class MarketingCatalogService
             $items = $s->items->map(function (FlashSaleItem $i) use ($s, &$warnings) {
                 $snap = $i->product ? $this->prices->itemFor($i->product->loadMissing('variants.values'), (int) $i->product_variant_id) : null;
                 $regular = $snap['price'] ?? null;
-                $flash = $regular !== null ? $this->prices->flashPrice($i, $regular) : null;
+                $flash = $snap ? $this->prices->flashPrice($i, $snap['price'], $snap['full_price']) : null;
                 $cost = $snap && (float) $snap['cost'] > 0 ? $snap['cost'] : null;
                 if ($snap && $cost === null) {
                     $warnings[] = R::warning('missing_data', "Flash sale #{$s->id}: product #{$i->product_id} has no cost, margin unknown.", ['field' => 'cost', 'flash_sale_id' => $s->id, 'product_id' => $i->product_id]);
