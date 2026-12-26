@@ -52,6 +52,9 @@ Schedule::command('social:refresh-metrics')->dailyAt('05:15')->withoutOverlappin
 Schedule::command('social:prune-media')->dailyAt('05:25')->withoutOverlapping()->onOneServer();
 
 // Push notifications: announce flash sales / bundles / products that went live (once each; Admin → Push notifications switches them off).
+// Support: new comments on our TikTok videos. Does nothing while the channel is off or not connected.
+Schedule::command('support:tiktok-comments')->everyFiveMinutes()->withoutOverlapping(30)->onOneServer();
+
 Schedule::command('push:auto')->everyTenMinutes()->withoutOverlapping()->onOneServer();
 
 // Social: scheduled posts go out at their time (kept in `social_posts`, not in a delayed queue job). Last two in this file: a video post can take minutes.

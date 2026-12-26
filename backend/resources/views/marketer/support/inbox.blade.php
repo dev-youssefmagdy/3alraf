@@ -38,7 +38,7 @@
                         @if ($filters['status'] ?? null)<input type="hidden" name="status" value="{{ $filters['status'] }}">@endif
                         <select name="platform" class="form-control !w-auto" aria-label="{{ $t('filters.platform') }}" onchange="this.form.submit()">
                             <option value="">{{ $t('filters.any_platform') }}</option>
-                            @foreach (['facebook' => 'Facebook', 'instagram' => 'Instagram'] as $k => $v)<option value="{{ $k }}" @selected(($filters['platform'] ?? '') === $k)>{{ $v }}</option>@endforeach
+                            @foreach (['facebook' => 'Facebook', 'instagram' => 'Instagram', 'tiktok' => 'TikTok'] as $k => $v)<option value="{{ $k }}" @selected(($filters['platform'] ?? '') === $k)>{{ $v }}</option>@endforeach
                         </select>
                         <input type="search" name="q" value="{{ $filters['q'] ?? '' }}" class="form-control min-w-0 flex-1" placeholder="{{ $t('filters.search') }}" aria-label="{{ $t('filters.search') }}">
                     </form>

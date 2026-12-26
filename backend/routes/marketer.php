@@ -132,6 +132,9 @@ Route::prefix('marketer')->middleware(['admin.locale:marketer', 'auth:marketer',
             Route::get('settings', 'settings')->name('settings');
             Route::post('settings', 'saveSettings')->name('settings.save');
             Route::post('settings/try', 'try')->middleware('throttle:60,1')->name('settings.try');
+            Route::post('settings/tiktok', 'connectTiktok')->middleware('throttle:10,1')->name('settings.tiktok');
+            Route::get('settings/tiktok/callback', 'tiktokCallback')->middleware('throttle:10,1')->name('settings.tiktok.callback');
+            Route::post('settings/tiktok/disconnect', 'disconnectTiktok')->name('settings.tiktok.disconnect');
             Route::post('settings/subscribe', 'subscribe')->middleware('throttle:10,1')->name('settings.subscribe');
         });
     });

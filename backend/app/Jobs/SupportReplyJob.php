@@ -4,6 +4,7 @@ namespace App\Jobs;
 
 use App\Models\Setting;
 use App\Models\SupportConversation;
+use App\Models\SupportMessage;
 use App\Services\Support\SupportAgent;
 use App\Services\Support\SupportInbox;
 use App\Services\Support\SupportReplies;
@@ -64,6 +65,16 @@ class SupportReplyJob implements ShouldQueue
                 $this->handover($c, 'ai_unavailable', mb_substr($e->getMessage(), 0, 300));
 
                 return;
+            }
+            if ($mode === 'auto' && $r['reply'] !== '' && $c->platform === 'tiktok') {
+                $sent = SupportMessage::query()->where(['platform' => 'tiktok', 'direction' => 'out', 'author' => 'ai', 'status' => 'sent']);
+                if ((clone $sent)->where('created_at', '>', now()->subHour())->count() >= config('support.tiktok.per_hour') || (clone $sent)->where('created_at', '>', now()->subDay())->count() >= config('support.tiktok.per_day')) {
+                    [$mode, $r['needs_human'], $r['rule']] = ['suggest', true, 'limit'];   // the rest waits in the inbox for a person
+                } elseif ((clone $sent)->where('created_at', '>', now()->subSeconds((int) config('support.tiktok.pause_seconds')))->exists()) {
+                    self::dispatch($this->conversationId, $this->messageId)->delay(random_int(60, 240));
+
+                    return;
+                }
             }
             $c->update(['intent' => $r['intent'], 'confidence' => $r['confidence']]);
             $meta = array_intersect_key($r, array_flip(['intent', 'confidence', 'reason', 'provider', 'tokens', 'rule', 'templates', 'target', 'link']));

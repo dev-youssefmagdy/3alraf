@@ -11,11 +11,14 @@ use App\Models\SupportConversation;
 use App\Models\SupportMessage;
 use App\Services\Llm\FreeLlmClient;
 use App\Services\Social\SocialException;
+use App\Services\Support\SupportCatalog;
 use App\Services\Support\SupportInbox;
 use App\Services\Support\SupportReplies;
 use App\Services\Support\SupportSettings;
+use App\Services\Support\TiktokComments;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 
@@ -30,7 +33,7 @@ class SupportController extends Controller
 
     public function inbox(Request $r)
     {
-        $f = $r->validate(['platform' => ['nullable', Rule::in(['facebook', 'instagram'])], 'kind' => ['nullable', Rule::in(['dm', 'comment'])],
+        $f = $r->validate(['platform' => ['nullable', Rule::in(['facebook', 'instagram', 'tiktok'])], 'kind' => ['nullable', Rule::in(['dm', 'comment'])],
             'status' => ['nullable', Rule::in(['open', 'human', 'closed', 'mine'])], 'q' => ['nullable', 'string', 'max:100'], 'c' => ['nullable', 'integer']]);
         $me = $r->user('marketer');
         $list = SupportConversation::query()->with('assignee:id,name')
@@ -125,7 +128,7 @@ class SupportController extends Controller
 
     public function settings(SupportReplies $replies)
     {
-        return view('marketer.support.settings', ['s' => SupportSettings::all(), 'verifyToken' => SupportSettings::verifyToken(), 'webhook' => route('webhooks.meta'),
+        return view('marketer.support.settings', ['s' => SupportSettings::all(), 'verifyToken' => SupportSettings::verifyToken(), 'tiktok' => TiktokComments::state(), 'webhook' => route('webhooks.meta'),
             'freellm' => app(FreeLlmClient::class)->configured(), 'templates' => $replies->templates(), 'languages' => Language::query()->whereIn('code', ['ar', 'en'])->orderBy('code')->get(),
             'posts' => SocialPost::query()->with('suggestion:id,title')->where('platform', 'facebook')->whereNotNull('external_id')->latest('id')->limit(100)->get()
                 ->mapWithKeys(fn (SocialPost $p) => [$p->id => ($p->published_at ?? $p->scheduled_at)?->format('m-d').' · '.($p->suggestion->title ?? $p->external_id)])->all()]);
@@ -136,11 +139,11 @@ class SupportController extends Controller
         $v = $r->validate(['enabled' => ['required', 'boolean'], 'app_secret' => ['nullable', 'string', 'min:16', 'max:200'], 'claude_key' => ['nullable', 'string', 'min:20', 'max:300'], 'openai_key' => ['nullable', 'string', 'min:20', 'max:300'],
             'provider' => ['required', Rule::in(SupportSettings::PROVIDERS)], 'openai_model' => ['nullable', 'string', 'max:80', 'regex:/^[\w.:-]+$/'],
             'min_confidence' => ['required', 'integer', 'between:50,100'], 'voice' => ['nullable', 'string', 'max:2000'], 'knowledge' => ['nullable', 'string', 'max:20000'],
-            'modes' => ['required', 'array'], 'modes.*' => [Rule::in(SupportSettings::MODES)],
+            'modes' => ['required', 'array'], 'modes.*' => [Rule::in(SupportSettings::MODES)], 'tiktok_bio' => ['boolean'],
             'templates' => ['array:'.implode(',', array_keys(SupportReplies::TEMPLATES['private'] + SupportReplies::TEMPLATES['public']))], 'templates.*' => ['array:ar,en'], 'templates.*.*' => ['nullable', 'string', 'max:1000']]);
         // secrets are write-only: an empty field keeps the stored value
         SupportSettings::save(['enabled' => (bool) $v['enabled'], 'provider' => $v['provider'], 'openai_model' => (string) ($v['openai_model'] ?? ''), 'min_confidence' => (int) $v['min_confidence'], 'voice' => (string) ($v['voice'] ?? ''), 'knowledge' => (string) ($v['knowledge'] ?? ''),
-            'modes' => array_intersect_key($v['modes'], array_flip(SupportSettings::CHANNELS)), 'templates' => isset($v['templates']) ? $this->changedTemplates($v['templates']) : SupportSettings::get('templates')]
+            'modes' => array_intersect_key($v['modes'], array_flip(SupportSettings::CHANNELS)), 'tiktok_bio' => (bool) ($v['tiktok_bio'] ?? SupportSettings::get('tiktok_bio')), 'templates' => isset($v['templates']) ? $this->changedTemplates($v['templates']) : SupportSettings::get('templates')]
             + array_filter(['app_secret' => trim((string) ($v['app_secret'] ?? '')), 'claude_key' => trim((string) ($v['claude_key'] ?? '')), 'openai_key' => trim((string) ($v['openai_key'] ?? ''))]));
 
         return $this->ok(__('support.done.saved'), route('marketer.support.settings'));
@@ -149,9 +152,11 @@ class SupportController extends Controller
     /** "Try it": which templates and link a message would get. Nothing is sent or stored. */
     public function try(Request $r, SupportReplies $replies): JsonResponse
     {
-        $v = $r->validate(['message' => ['required', 'string', 'max:1000'], 'kind' => ['required', Rule::in(['dm', 'comment'])], 'post' => ['nullable', 'integer', Rule::exists('social_posts', 'id')]]);
+        $v = $r->validate(['message' => ['required', 'string', 'max:1000'], 'kind' => ['required', Rule::in(['dm', 'comment', 'tiktok'])], 'post' => ['nullable', 'integer', Rule::exists('social_posts', 'id')]]);
         $post = isset($v['post']) ? SocialPost::find($v['post']) : null;
-        $a = $replies->decide('facebook', $v['kind'], $v['message'], ['posts' => array_filter([$post?->external_id])]);
+        $tiktok = $v['kind'] === 'tiktok';
+        $refs = $tiktok && $post && ($target = app(SupportCatalog::class)->ofSuggestion($post)) ? ['links' => app(SupportCatalog::class)->url($target, 'ar')] : ['posts' => array_filter([$post?->external_id])];
+        $a = $replies->decide($tiktok ? 'tiktok' : 'facebook', $tiktok ? 'comment' : $v['kind'], $v['message'], $refs);
         $private = $v['kind'] === 'dm' || str_contains($a['reply'], '://');
         $lang = preg_match('/\p{Arabic}/u', $a['reply']) ? 'ar' : 'en';
 
@@ -172,6 +177,40 @@ class SupportController extends Controller
         }
 
         return $this->done(__('support.done.subscribed'));
+    }
+
+    /** To TikTok's own consent page; the owner signs in there. */
+    public function connectTiktok(Request $r, TiktokComments $tiktok): JsonResponse
+    {
+        $r->session()->put('support_tiktok', $s = ['state' => Str::random(40), 'verifier' => Str::random(64)]);
+        try {
+            return $this->ok(null, $tiktok->authorizeUrl(route('marketer.support.settings.tiktok.callback'), $s['state'], $s['verifier']));
+        } catch (SocialException $e) {
+            return response()->json(['success' => false, 'message' => $e->getMessage()], 422);
+        }
+    }
+
+    public function tiktokCallback(Request $r, TiktokComments $tiktok)
+    {
+        $s = $r->session()->pull('support_tiktok');
+        $back = redirect()->route('marketer.support.settings');
+        if (! $s || ! $r->filled('code') || ! hash_equals($s['state'], (string) $r->input('state'))) {
+            return $back->with('error', __('support.tiktok.errors.denied'));
+        }
+        try {
+            $tiktok->connect((string) $r->input('code'), $s['verifier']);
+        } catch (SocialException $e) {
+            return $back->with('error', $e->getMessage());
+        }
+
+        return TiktokComments::state()['error'] ? $back->with('error', __('support.tiktok.errors.no_tools')) : $back->with('success', __('support.tiktok.connected'));
+    }
+
+    public function disconnectTiktok(TiktokComments $tiktok): JsonResponse
+    {
+        $tiktok->disconnect();
+
+        return $this->done(__('support.tiktok.disconnected'));
     }
 
     /** Only the texts that differ from the default are stored; an empty field goes back to the default. */

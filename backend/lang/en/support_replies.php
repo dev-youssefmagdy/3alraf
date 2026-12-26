@@ -24,8 +24,12 @@ return [
     // public answers to comments, never with a link
     'comment_sent' => "Thank you for your interest 🌸 We sent you the details in a private message.\n---\nThank you 🌸 The details are in your messages, maybe under \"Message requests\".",
     'comment_site' => 'Thank you for your interest 🌸 All details of {name} are on our website, 3alraf, and our messages are open for any question.',
+    // TikTok: no link, no price, several wordings because TikTok hides similar replies
+    'tiktok_site' => "Thank you for your interest 🌸 All details of {name} are on our website, 3alraf.\n---\nGlad you like it! You can find {name} with photos and details on the 3alraf website.\n---\nHello 🌸 The current price and all details of {name} are on the 3alraf website.",
     'comment_human' => 'We saw your comment and want to help. Our messages are open, and someone from our team will follow up with you there.',
     'comment_thanks' => "Thank you 🌸\n---\nThat is kind of you 🌸",
+
+    'bio' => 'The link is in our bio.',
 
     // instead of {name} when the product is not known
     'our_products' => 'our products',

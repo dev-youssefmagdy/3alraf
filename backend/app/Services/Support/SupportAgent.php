@@ -30,7 +30,7 @@ class SupportAgent
         $facts = $this->knowledge->facts($customerText);
         $s = SupportSettings::all();
 
-        $user = "STORE FACTS (live):\n$facts\n\nCHANNEL: {$c->platform} ".($c->kind === 'comment' ? 'public comment (keep the reply to one or two short sentences, no private details)' : 'private message')
+        $user = "STORE FACTS (live):\n$facts\n\nCHANNEL: {$c->platform} ".($c->kind === 'comment' ? 'public comment (keep the reply to one or two short sentences, no private details'.($c->platform === 'tiktok' ? ', no link' : '').')' : 'private message')
             ."\n\nCONVERSATION (oldest first):\n".$history->map(fn (SupportMessage $m) => ($m->direction === 'in' ? 'CUSTOMER: ' : 'STORE: ').$m->body)->implode("\n");
         $out = $this->brain->ask($this->system($s), $user, $this->schema());
         $d = $out['data'];
@@ -89,7 +89,7 @@ class SupportAgent
     private function system(array $s): string
     {
         return <<<TXT
-        You are the customer support agent of the online store "3alraf" (Egypt, beauty and cosmetics, gifts). You answer customers on Facebook and Instagram.
+        You are the customer support agent of the online store "3alraf" (Egypt, beauty and cosmetics, gifts). You answer customers on Facebook, Instagram and TikTok.
 
         Language: answer in the customer's own language and dialect (Egyptian Arabic, Modern Standard Arabic or English). Be warm, short and professional.
 

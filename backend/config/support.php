@@ -1,7 +1,7 @@
 <?php
 
 /**
- * Customer support for Facebook / Instagram messages and comments: template replies (SupportReplies), and AI for what no template answers.
+ * Customer support for Facebook / Instagram messages and comments and TikTok comments: template replies (SupportReplies), and AI for what no template answers.
  * Secrets (Meta app secret, Claude API key), templates and the reply policy are edited in the marketer panel and stored encrypted in the `support` setting,
  * never here. Platform tokens are the ones of Social → Accounts.
  */
@@ -15,6 +15,7 @@ return [
     'history' => 12,          // last messages of the conversation sent to the model
     'products' => 6,          // products looked up per customer message
     'wait_seconds' => 20,     // several messages in a row are one turn and get one reply
+    'tiktok' => ['pause_seconds' => 90, 'per_hour' => 10, 'per_day' => 40],   // automatic replies: TikTok hides many similar ones in a short time
     'reply_window_hours' => 24,   // Meta: a business may answer a DM within 24 h of the customer's last message
     'comment_window_days' => 7,   // Meta: one private / public reply to a comment within 7 days
     'intents' => ['price', 'availability', 'specs', 'recommendation', 'offers', 'shipping', 'payment', 'order_tracking', 'returns', 'complaint',

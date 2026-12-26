@@ -25,7 +25,7 @@ class SupportReplies
         'private' => ['greeting' => ['link'], 'product' => ['product', 'link'], 'price' => ['product', 'link'], 'category' => ['category', 'link'], 'search' => ['words', 'link'],
             'more' => ['name', 'link'], 'order' => ['link'], 'ask' => ['link'], 'offers' => ['link'], 'coupon' => [], 'shipping' => [], 'payment' => [], 'returns' => ['link'],
             'human' => [], 'thanks' => [], 'footer' => []],
-        'public' => ['comment_sent' => [], 'comment_site' => ['name'], 'comment_human' => [], 'comment_thanks' => []],
+        'public' => ['comment_sent' => [], 'comment_site' => ['name'], 'tiktok_site' => ['name'], 'comment_human' => [], 'comment_thanks' => []],
     ];
 
     public const REPEAT_HOURS = 12;
@@ -104,10 +104,17 @@ class SupportReplies
         $public = $kind === 'comment';
         $lang = $this->language($text);
         ['intent' => $intent, 'keys' => $keys, 'why' => $why, 'about' => $about, 'matched' => $matched] = $this->choose($platform, $public, $text, $refs, $past['target']);
+        if ($public && $platform === 'tiktok') {   // no private replies there and no links: say where to find it
+            $keys = array_values(array_unique(array_map(fn ($key) => match (true) {
+                $key === 'returns' => 'comment_human',
+                in_array('link', self::TEMPLATES['private'][$key] ?? [], true) => 'tiktok_site',
+                default => $key
+            }, $keys)));
+        }
         $link = $this->link($keys[0] ?? '', $about, $lang);
 
         $wanted = $keys;
-        if (in_array($keys[0] ?? '', $past['templates'], true) && $about && ! in_array($link, $past['links'], true)) {
+        if (in_array($keys[0] ?? '', $past['templates'], true) && $keys[0] !== 'tiktok_site' && $about && ! in_array($link, $past['links'], true)) {
             $keys[0] = 'more';   // a second product for the same person
         }
         $keys = array_values(array_diff($keys, $past['templates']));
@@ -115,7 +122,7 @@ class SupportReplies
             $why = 'repeated';
             $keys = array_values(array_diff([$public ? 'comment_human' : 'human'], $past['templates']));
         }
-        $texts = array_map(fn ($key) => $this->text($key, $lang, $about['name'][$lang] ?? '', $link), $keys);
+        $texts = array_map(fn ($key) => $this->text($key, $lang, $about['name'][$lang] ?? '', $link).($key === 'tiktok_site' && SupportSettings::get('tiktok_bio') ? ' '.__('support_replies.bio', [], $lang) : ''), $keys);
         if ($texts && $why === null && $keys !== ['thanks'] && $auto && ! in_array('footer', $past['templates'], true) && (! $public || preg_match('~https?://~', implode($texts)))) {
             $keys[] = 'footer';
             $texts[] = $this->text('footer', $lang);

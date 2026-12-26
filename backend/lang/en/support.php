@@ -3,7 +3,7 @@
 // Customer support and automatic replies (marketer panel → Customer support). Arabic: lang/ar/support.php.
 return [
     'inbox_title' => 'Support inbox',
-    'inbox_hint' => 'Every Facebook and Instagram message and comment in one place. The automatic reply picks the right template and product link; a person can take over at any time.',
+    'inbox_hint' => 'Every Facebook and Instagram message and comment, and every TikTok comment, in one place. The automatic reply picks the right template and product link; a person can take over at any time.',
     'settings_title' => 'Automatic reply settings',
     'settings_hint' => 'Reply mode per channel, reply templates, webhook, and AI as an optional extra.',
     'open_settings' => 'Settings',
@@ -14,15 +14,20 @@ return [
     'kind' => ['dm' => 'Message', 'comment' => 'Comment'],
     'status' => ['open' => 'Automatic', 'human' => 'Needs a person', 'closed' => 'Closed'],
     'mode' => ['auto' => 'Automatic reply', 'suggest' => 'Draft, a person approves', 'manual' => 'People only'],
-    'channel' => ['facebook_dm' => 'Facebook messages', 'facebook_comment' => 'Facebook comments', 'instagram_dm' => 'Instagram messages', 'instagram_comment' => 'Instagram comments'],
+    'channel' => ['facebook_dm' => 'Facebook messages', 'facebook_comment' => 'Facebook comments', 'instagram_dm' => 'Instagram messages', 'instagram_comment' => 'Instagram comments', 'tiktok_comment' => 'TikTok comments'],
     'intent' => ['price' => 'Price', 'availability' => 'Availability', 'specs' => 'Specifications', 'recommendation' => 'Recommendation', 'offers' => 'Offers', 'shipping' => 'Shipping', 'payment' => 'Payment',
         'order_tracking' => 'Order tracking', 'returns' => 'Returns', 'complaint' => 'Complaint', 'purchase_intent' => 'Wants to buy', 'positive_feedback' => 'Positive feedback',
         'negative_feedback' => 'Negative feedback', 'spam' => 'Spam', 'general' => 'General'],
     'rule' => ['ai_asked' => 'The AI asked for a person', 'sensitive_intent' => 'Sensitive topic: a person decides', 'low_confidence' => 'The AI was not sure enough', 'unverified_number' => 'The draft has a number that is not in the store data',
         'foreign_link' => 'The draft links outside the store', 'ai_unavailable' => 'The AI was unavailable', 'send_failed' => 'The reply could not be sent',
+        'limit' => 'The safe number of automatic TikTok replies is reached; the draft is ready',
         'complaint' => 'Complaint or angry words', 'order' => 'Question about an existing order', 'asks_person' => 'Wants a person, or asks what only a person can answer', 'attachment' => 'Sent a picture or a file', 'returns' => 'Return or exchange', 'delivery_time' => 'Asks how long delivery takes',
         'question' => 'A question no template answers', 'repeated' => 'Asks the same thing again within 12 hours', 'price' => 'The draft states a price; the product link is the only answer to that', 'cash_on_delivery' => 'The draft mentions cash on delivery, which is not offered'],
     'private' => ['draft' => 'This is a public comment: the text goes to the customer as a private message, and one short line without a link appears under the comment.', 'sent' => 'The customer got the details and the link in a private message.', 'failed' => 'The private message was not sent: :error'],
+    'tiktok' => ['connect' => 'Connect TikTok account', 'disconnect' => 'Disconnect', 'on' => 'Connected', 'off' => 'Not connected', 'connected' => 'TikTok is connected. Replies start when you choose a reply mode for TikTok comments.', 'disconnected' => 'TikTok is disconnected.',
+        'bio' => 'The TikTok bio has the website link', 'bio_hint' => 'On: replies add "link in bio". Switch it on only when the link is really there.',
+        'errors' => ['no_tools' => 'Signed in, but TikTok does not offer its comment tools to this account or country at the moment. Nothing is tried again until you connect again.', 'signed_out' => 'The TikTok sign-in has ended. Press "Connect TikTok account" again.',
+            'not_connected' => 'TikTok is not connected.', 'denied' => 'The TikTok connection was not completed. Try again.', 'link' => 'Do not send a link in a TikTok comment. Write the product name and that it is on the website.']],
     // template => [name, when it is used]
     'tpl' => [
         'greeting' => ['Greeting', 'A greeting without a question.'], 'product' => ['Product', 'Asks about a product we know: from the post, a link or its name.'], 'price' => ['Price of a product', 'Asks the price of a product we know. The link is the answer, never the price.'],
@@ -30,7 +35,7 @@ return [
         'order' => ['How to order', 'Wants to buy or asks how.'], 'ask' => ['Which product?', 'We cannot tell which product is meant.'], 'offers' => ['Offers', 'Asks about discounts in general.'], 'coupon' => ['Discount code does not work', 'Says a code does not work, or asks to use two codes.'],
         'shipping' => ['Delivery', 'Asks about delivery or its cost. Added after the product reply when both are asked.'], 'payment' => ['Payment', 'Asks how to pay.'], 'returns' => ['Returns', 'Asks about a return or an exchange; a person follows up.'],
         'human' => ['Handover to a person', 'Complaint, existing order, picture, repeated question, or wants to talk to someone.'], 'thanks' => ['Answer to a thank-you', 'Thanks without a question.'], 'footer' => ['Automatic reply line', 'Added to the first automatic reply a customer gets within 12 hours. Meta asks to disclose automation.'],
-        'comment_sent' => ['Comment: private message sent', 'Only after the private message really went out.'], 'comment_site' => ['Comment: details on the website', 'When the private message could not be sent. It does not claim one was.'],
+        'comment_sent' => ['Comment: private message sent', 'Only after the private message really went out.'], 'comment_site' => ['Comment: details on the website', 'When the private message could not be sent. It does not claim one was.'], 'tiktok_site' => ['TikTok comment: on the website', 'Any question about a product or a price on TikTok: no link, no price. Write many wordings, TikTok hides similar replies.'],
         'comment_human' => ['Comment: handover to a person', 'Complaint or order question in a public comment.'], 'comment_thanks' => ['Comment: thanks', 'Kind words or hearts under a post.'],
     ],
     'tpl_errors' => ['placeholder' => 'The text has a {placeholder} this template does not know.', 'link_missing' => 'Every wording needs {link}.', 'link_public' => 'A public answer to a comment has no link: Facebook limits links per month.', 'price' => 'Do not write a price: the product link is the answer.'],
@@ -68,7 +73,7 @@ return [
         'callback' => 'Callback URL', 'verify_token' => 'Verify token', 'app_secret' => 'App secret', 'app_secret_hint' => 'Meta app → Settings → Basic. It proves each event really comes from Meta. Empty = keep the saved one.',
         'secret_saved' => 'A secret is saved', 'secret_missing' => 'No secret saved: every event is rejected',
         'subscribe' => 'Subscribe the Facebook Page', 'subscribe_hint' => 'Tells Meta to send this Page\'s messages and comments to the webhook. Needs Facebook connected in Social → Accounts.',
-        'tiktok' => 'TikTok', 'tiktok_hint' => 'TikTok messages and comments are not included yet: they need TikTok\'s separate business messaging access, which is not granted to this app.',
+        'tiktok' => 'TikTok', 'tiktok_hint' => 'Comments only: new ones are read every 5 minutes and answered slowly (10 an hour, 40 a day), the rest waits for a person. Nothing written before it was switched on is answered. Private messages stay with the automatic messages in the TikTok app.',
         'save' => 'Save settings',
     ],
 ];

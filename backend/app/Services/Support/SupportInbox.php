@@ -13,7 +13,7 @@ use Illuminate\Support\Carbon;
 use Throwable;
 
 /**
- * The support inbox: turns Meta webhook payloads into conversations / messages (once: the unique platform message id drops redeliveries),
+ * The support inbox: turns Meta webhook payloads (and the TikTok comments of support:tiktok-comments) into conversations / messages (once: the unique platform message id drops redeliveries),
  * sends replies through the official Graph API with the tokens of Social → Accounts, and records every delivery.
  *
  * Platform rules enforced here: a DM is answered only inside 24 h of the customer's last message; a comment inside 7 days; a link never goes into
@@ -24,7 +24,7 @@ class SupportInbox
     /** Comes back in Facebook's echo of our own messages, so that what the team writes in Messenger itself can be told apart. */
     private const MARK = 'support';
 
-    public function __construct(private SocialConnections $c, private SupportReplies $replies) {}
+    public function __construct(private SocialConnections $c, private SupportReplies $replies, private TiktokComments $tiktok) {}
 
     /** A Meta webhook body (object `page` or `instagram`). Returns how many new customer messages were stored. */
     public function ingest(array $payload): int
@@ -111,6 +111,9 @@ class SupportInbox
         $msg = $draft ?? new SupportMessage(['conversation_id' => $c->id, 'platform' => $c->platform, 'direction' => 'out', 'meta' => $meta]);
         $msg->fill(['author' => $author, 'body' => $text, 'sent_by' => $by]);
         try {
+            if ($c->platform === 'tiktok' && preg_match('~https?://~i', $text)) {
+                throw new SocialException(__('support.tiktok.errors.link'));
+            }
             if ($c->kind === 'comment' && preg_match('~https?://~i', $text)) {
                 $text = $this->privately($c, $msg);
             }
@@ -134,6 +137,9 @@ class SupportInbox
             }
 
             return (string) ($this->message($c, ['id' => $c->customer_id], $text, ['messaging_type' => 'RESPONSE'])['message_id'] ?? '');
+        }
+        if ($c->platform === 'tiktok') {
+            return $this->tiktok->reply((string) $c->post_id, (string) $this->comment($c)->external_id, $text);
         }
         $r = $this->c->graph($this->comment($c)->external_id.($c->platform === 'instagram' ? '/replies' : '/comments'), ['message' => $this->fit($c, $text)], 'post', $this->token($c));
 

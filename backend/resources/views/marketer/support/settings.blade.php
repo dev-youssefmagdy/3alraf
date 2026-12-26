@@ -12,6 +12,8 @@
         </x-ui.page-header>
     </x-slot:header>
 
+    @if (session('success'))<x-ui.alert class="mb-4" tone="success">{{ session('success') }}</x-ui.alert>@endif
+    @if (session('error'))<x-ui.alert class="mb-4" tone="danger">{{ session('error') }}</x-ui.alert>@endif
     <form data-ajax-form action="{{ route('marketer.support.settings.save') }}" method="POST" novalidate class="space-y-4">
         @csrf
         <x-ui.form-section :title="$t('agent')" :description="$t('modes_hint')">
@@ -66,10 +68,20 @@
                 <x-ui.button variant="secondary" icon="link" data-post-action="{{ route('marketer.support.settings.subscribe') }}">{{ $t('subscribe') }}</x-ui.button>
                 <p class="text-xs text-panel-text-subtle">{{ $t('subscribe_hint') }}</p>
             </div>
-            <div class="flex items-start gap-3 rounded-xl bg-panel-surface-sunken p-3">
+        </x-ui.form-section>
+
+        <x-ui.form-section :title="$t('tiktok')" :description="$t('tiktok_hint')" :cols="1">
+            @php($problem = $tiktok['error'])
+            @if ($problem)
+                <x-ui.alert tone="warning">{{ in_array($problem, ['no_tools', 'signed_out'], true) ? __('support.tiktok.errors.'.$problem) : $problem }}</x-ui.alert>
+            @endif
+            <div class="flex flex-wrap items-center gap-3">
                 @include('marketer.social._icon', ['platform' => 'tiktok', 'size' => 'size-9'])
-                <p class="text-xs text-panel-text-muted"><span class="font-semibold text-panel-text">{{ $t('tiktok') }}:</span> {{ $t('tiktok_hint') }}</p>
+                <x-ui.badge :tone="$tiktok['access_token'] === '' ? 'neutral' : ($problem ? 'warning' : 'success')" dot>{{ __('support.tiktok.'.($tiktok['access_token'] === '' ? 'off' : 'on')) }}</x-ui.badge>
+                <x-ui.button variant="secondary" icon="link" data-post-action="{{ route('marketer.support.settings.tiktok') }}">{{ __('support.tiktok.connect') }}</x-ui.button>
+                @if ($tiktok['access_token'] !== '')<x-ui.button variant="ghost" data-post-action="{{ route('marketer.support.settings.tiktok.disconnect') }}">{{ __('support.tiktok.disconnect') }}</x-ui.button>@endif
             </div>
+            <x-ui.switch name="tiktok_bio" :label="__('support.tiktok.bio')" :help="__('support.tiktok.bio_hint')" :checked="$s['tiktok_bio']" />
         </x-ui.form-section>
 
         <div class="flex justify-end"><x-ui.button type="submit" icon="check">{{ $t('save') }}</x-ui.button></div>
@@ -79,7 +91,7 @@
         @csrf
         <x-ui.form-section :title="$t('try')" :description="$t('try_hint')">
             <div data-span-all><x-ui.textarea name="message" rows="2" dir="auto" maxlength="1000" :label="$t('try_message')" required /></div>
-            <x-ui.select name="kind" :label="$t('try_kind')" :options="__('support.kind')" />
+            <x-ui.select name="kind" :label="$t('try_kind')" :options="__('support.kind') + ['tiktok' => __('support.channel.tiktok_comment')]" />
             <x-ui.select name="post" :label="$t('try_post')" :placeholder="$t('try_no_post')" :options="$posts" />
             <div data-span-all class="flex justify-end"><x-ui.button type="submit" variant="secondary" icon="sparkles">{{ $t('try_button') }}</x-ui.button></div>
             <div data-span-all data-try-result role="status" class="hidden space-y-3 rounded-xl bg-panel-surface-sunken p-4 text-sm text-panel-text">
