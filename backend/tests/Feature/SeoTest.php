@@ -1,6 +1,8 @@
 <?php
 
 use App\Models\Admin;
+use App\Models\Brand;
+use App\Models\Bundle;
 use App\Models\Category;
 use App\Models\Product;
 use App\Services\BarcodeService;
@@ -99,4 +101,24 @@ it('answers 404 for a listing page past the end', function () {
     $cat->update(['path' => (string) $cat->id]);
     $this->get("{$this->s}/en/category/devices")->assertOk();   // an empty first page is still a page
     $this->get("{$this->s}/en/category/devices?page=999")->assertNotFound();
+});
+
+it('leaves bundles outside their schedule out of the sitemap', function () {
+    $make = fn (string $slug, array $o) => Bundle::create($o + ['name' => ['ar' => $slug, 'en' => $slug], 'slug' => $slug, 'price' => 50, 'is_active' => true]);
+    $make('live-pack', []);
+    $make('later-pack', ['starts_at' => now()->addWeek()]);
+    $xml = $this->get("{$this->s}/sitemap.xml")->assertOk()->getContent();
+    expect($xml)->toContain('/en/bundle/live-pack')->not->toContain('later-pack');
+});
+
+it('writes the shop name once in the title and gives a brand page its own description', function () {
+    $cat = Category::create(['name' => ['ar' => 'مكياج', 'en' => 'Makeup'], 'slug' => 'makeup-x', 'path' => 'x', 'depth' => 0, 'is_active' => true, 'description' => ['ar' => 'وصف', 'en' => 'Lipsticks and palettes']]);
+    $cat->update(['path' => (string) $cat->id]);
+    $brand = Brand::create(['name' => ['ar' => 'روز', 'en' => 'Rosy'], 'slug' => 'rosy', 'is_active' => true]);
+    $p = Product::create(['type' => 'simple', 'name' => ['ar' => 'روج', 'en' => 'Lip'], 'meta_title' => ['ar' => 'روج | عالرف', 'en' => 'Lip | 3alraf'], 'slug' => 'lip-x', 'sku' => 'LX1', 'brand_id' => $brand->id, 'barcode' => app(BarcodeService::class)->generateUnique()]);
+    $p->categories()->attach($cat->id);
+    listProduct($p, ['price' => 100, 'cost' => 10, 'is_active' => true]);
+    $this->get("{$this->s}/en/product/{$p->slug}")->assertOk()->assertSee('<title>Lip | '.setting('name').'</title>', false);
+    $this->get("{$this->s}/en/brand/rosy")->assertOk()->assertSee('<title>Rosy Online in Egypt', false)->assertSee('Shop Rosy products online at')->assertSee('Makeup. Safe and fast delivery');
+    $this->get("{$this->s}/en/category/makeup-x")->assertOk()->assertSee('<meta name="description" content="Lipsticks and palettes">', false)->assertSee('text-white/90">Lipsticks and palettes</p>', false);
 });

@@ -46,7 +46,11 @@ class CatalogController extends Controller
     {
         $brand = Brand::where('slug', $slug)->where('is_active', true)->firstOrFail();
 
-        return $this->render($request, null, null, ['title' => $brand->name, 'action' => route('storefront.brand.show', $brand->slug), 'image' => $brand->logo_url, 'description' => null],
+        $categories = Category::where('is_active', true)->whereHas('products', fn ($p) => $p->where('brand_id', $brand->id)->where('is_active', true)->whereNotNull('price'))
+            ->orderByDesc('depth')->orderBy('sort_order')->limit(4)->get()->map->name->implode(app()->isLocale('ar') ? '، ' : ', ');
+        $description = $categories === '' ? null : __('store.brand_desc', ['brand' => $brand->name, 'store' => setting('name'), 'categories' => $categories]);
+
+        return $this->render($request, null, null, ['title' => $brand->name, 'action' => route('storefront.brand.show', $brand->slug), 'image' => $brand->logo_url, 'description' => $description],
             fn ($p) => $p->where('brand_id', $brand->id));
     }
 

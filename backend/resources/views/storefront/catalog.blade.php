@@ -11,7 +11,7 @@
     $resetUrl = $action.($isSearch && $filter->q ? '?q='.urlencode($filter->q) : '');
     $check = '<svg class="size-4 shrink-0" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12 5 5 9-10"/></svg>';
 @endphp
-<x-layouts.storefront :title="$category ? ($category->name) : $pageTitle" :description="$category?->description ?? ($listing['description'] ?? null)" :image="$category?->image_url ?? ($listing['image'] ?? null)" :noindex="$isSearch || $items->total() === 0" :breadcrumbs="$bc">
+<x-layouts.storefront :title="$category || request()->routeIs('storefront.brand.show') ? __('store.listing_seo_title', ['name' => $pageTitle]) : $pageTitle" :description="$category?->description ?? ($listing['description'] ?? null)" :image="$category?->image_url ?? ($listing['image'] ?? null)" :noindex="$isSearch || $items->total() === 0" :breadcrumbs="$bc">
     <x-breadcrumbs :items="$bc" />
     <div data-catalog data-action="{{ $action }}">
 
@@ -23,7 +23,7 @@
             <h1 class="break-words font-display text-[28px]/9 font-extrabold lg:text-[44px]/[52px]">{{ $pageTitle }}</h1>
             <p class="text-sm font-bold text-white/90" data-count>{{ __('store.results_count', ['n' => $items->total()]) }}</p>
         </div>
-        @if (! empty($listing['description']))<p class="relative mt-2 max-w-2xl text-sm/[22px] text-white/90">{{ $listing['description'] }}</p>@endif
+        @if ($intro = $category?->description ?: ($listing['description'] ?? null))<p class="relative mt-2 max-w-2xl text-sm/[22px] text-white/90">{{ $intro }}</p>@endif
         @if ($children->isNotEmpty())
             <nav data-swiper="chips" data-swiper-options='{"breakpoints":{"1024":{"enabled":false}}}' class="relative mt-4 lg:mt-5" aria-label="{{ __('store.sub_categories') }}">
                 <div class="swiper max-lg:!overflow-visible">

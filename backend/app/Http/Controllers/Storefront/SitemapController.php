@@ -33,7 +33,7 @@ class SitemapController extends Controller
         $add('storefront.products.index', []);
         $add('storefront.brands.index', []);
         $add('storefront.affiliate.register', []); // public affiliate program page
-        if (Bundle::where('is_active', true)->exists()) {
+        if (Bundle::live()->exists()) {
             $add('storefront.bundles.index', []);
         }
         // a category or brand with nothing to sell is an empty listing (noindex): left out
@@ -51,7 +51,7 @@ class SitemapController extends Controller
             $imgs = $p->images->take(5)->map(fn ($i) => ['loc' => $i->url, 'title' => $p->name])->all();
             $add('storefront.product.show', ['slug' => $p->slug], $p->updated_at?->toDateString(), $imgs);
         }
-        foreach (Bundle::where('is_active', true)->get(['slug', 'updated_at']) as $b) {
+        foreach (Bundle::live()->get(['slug', 'updated_at']) as $b) {
             $add('storefront.bundle.show', ['slug' => $b->slug], $b->updated_at?->toDateString());
         }
         foreach (StaticPage::where('is_active', true)->get(['slug', 'updated_at']) as $p) {

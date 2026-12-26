@@ -9,6 +9,8 @@
     $seasonal = app(\App\Services\Marketing\ThemeService::class)->storefront(request());
     $noindex = $noindex || $seasonal['preview'] !== null;
     $isHome = request()->routeIs('storefront.home');
+    // a title typed with the shop name at its end would carry it twice
+    $title = preg_replace('/\s*[|–-]\s*(ع\s?الرف|3alraf|'.preg_quote((string) setting('name'), '/').')\s*$/iu', '', (string) $title);
     $suffix = ($seo['title_suffix'][$locale] ?? '') ?: setting('name');
     $fullTitle = $isHome && ($seo['home_title'][$locale] ?? '') !== '' ? $seo['home_title'][$locale]
         : (($title === '' || $title === setting('name')) ? setting('name') : $title.' | '.$suffix);
