@@ -83,7 +83,7 @@ class BundleResolver
 
     /**
      * Expand $qty bundles into component lines with allocated, whole-cent unit prices (Σ line totals = price × qty exactly).
-     * Lines carry bundle_id / bundle_name / bundle_group; no flash; eligible for discounts like any line.
+     * Lines carry bundle_id / bundle_name / bundle_group; no flash and no discount code (the bundle price is already the reduced one).
      *
      * @param  array<int,array{item:array,per:int}>  $components
      * @return array<int,array<string,mixed>>
@@ -106,7 +106,7 @@ class BundleResolver
             foreach ($this->splitUnits($shares[$k], $units[$k]) as [$unitPrice, $n]) {
                 $item = $c['item'];
                 $lines[] = ['product_id' => $item['product']->id, 'variant_id' => $item['variant']?->id ?? 0, 'name' => $item['name'], 'sku' => $item['sku'], 'barcode' => $item['barcode'],
-                    'unit_price' => $unitPrice, 'unit_cost' => $item['cost'], 'qty' => $n, 'flash' => null, 'eligible' => true,
+                    'unit_price' => $unitPrice, 'unit_cost' => $item['cost'], 'qty' => $n, 'flash' => null, 'eligible' => false,
                     'bundle_id' => $bundle->id, 'bundle_name' => (string) $bundle->name, 'bundle_group' => $group];
             }
         }

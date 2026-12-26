@@ -415,7 +415,7 @@ it('refuses theme dates that end before they start or have already ended', funct
         ->and(MarketingSuggestion::count())->toBe(0);
 });
 
-it('guards coupon and offer margins (incl. flash + coupon stacking) and applies offers / bundles / sliders inactive', function () {
+it('guards coupon and offer margins (a coupon never stacks on a flash sale) and applies offers / bundles / sliders inactive', function () {
     $p = ($this->product)('alpha', '100', '80');
     // coupon 30% on a 20% margin product ⇒ refused; 10% ⇒ fine
     expect(fn () => ($this->make)('coupon', ['code' => 'BIG30', 'type' => 'percent', 'value' => 30, 'scope' => 'products', 'product_ids' => [$p->id]]))->toThrow(SuggestionException::class);
@@ -428,10 +428,15 @@ it('guards coupon and offer margins (incl. flash + coupon stacking) and applies 
     ($this->approveApply)($offer);
     $sale = FlashSale::find($offer->fresh()->result_entity_id);
     expect($sale->is_active)->toBeFalse()->and($sale->items()->first()->qty_limit)->toBe(20);
-    // the same 10% coupon is fine alone but stacks with an active overlapping flash sale (90 − 10% = 81 ≥ 80 ok; 15% ⇒ 76.5 < 80 refused)
+    // an active overlapping flash sale changes nothing: a code does not count on flash prices, so 15% is checked at the full price (100 − 15 = 85 ≥ 80; stacked on the flash price it would be 76.5)
     $sale->update(['is_active' => true]);
-    expect(fn () => ($this->make)('coupon', ['code' => 'STACK15', 'type' => 'percent', 'value' => 15, 'scope' => 'products', 'product_ids' => [$p->id],
-        'starts_at' => now()->addDay()->toDateTimeString(), 'ends_at' => now()->addDays(3)->toDateTimeString()]))->toThrow(SuggestionException::class);
+    expect(($this->make)('coupon', ['code' => 'STACK15', 'type' => 'percent', 'value' => 15, 'scope' => 'products', 'product_ids' => [$p->id],
+        'starts_at' => now()->addDay()->toDateTimeString(), 'ends_at' => now()->addDays(3)->toDateTimeString()])->status->value)->toBe('pending');
+    // the same for a sale price (82 − 15% = 69.7 is never charged), but 30% is refused: it counts as soon as the sale price is removed (100 − 30 = 70 < 80)
+    $reduced = ($this->product)('gamma', '100', '80');
+    $reduced->update(['sale_price' => 82]);
+    $coupon = fn (int $percent) => ($this->make)('coupon', ['code' => "REDUCED$percent", 'type' => 'percent', 'value' => $percent, 'scope' => 'products', 'product_ids' => [$reduced->id]]);
+    expect($coupon(15)->status->value)->toBe('pending')->and(fn () => $coupon(30))->toThrow(SuggestionException::class);
     $ok = ($this->make)('coupon', ['code' => 'OK10', 'type' => 'percent', 'value' => 10, 'scope' => 'products', 'product_ids' => [$p->id], 'usage_limit' => 100]);
     ($this->approveApply)($ok, ['activate' => true]);
     expect(DiscountCode::where('code', 'OK10')->first()->is_active)->toBeTrue();

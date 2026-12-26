@@ -27,7 +27,7 @@ class SupportKnowledge
             $regular = (string) $p->price;
             $price = $p->sale_price !== null ? (string) $p->sale_price : $regular;
             if (! $p->isVariable() && ($flash = $this->prices->flashItem($p->id, 0))) {
-                $price = $this->prices->flashPrice($flash, $price);
+                $price = $this->prices->flashPrice($flash, $price, $regular);
             }
 
             return ['name' => trim($p->name_ar.' / '.$p->name_en, ' /'), 'price' => $price, 'was' => (float) $price < (float) $regular ? $regular : null,

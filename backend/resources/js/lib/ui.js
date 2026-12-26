@@ -59,6 +59,7 @@ const openModal = (el, trigger) => {
     setTimeout(() => (dlg.querySelector('[autofocus],input,select,textarea') || dlg).focus(), 30);
 };
 const closeModal = (el) => {
+    if ($(el).find('form[data-ajax-form]').data('busy')) return; // sent and not answered yet: a window that closes now would look like "not sent"
     el.classList.add('hidden'); el.classList.remove('flex'); el.setAttribute('aria-hidden', 'true');
     if (!document.querySelector('[data-modal].flex')) document.body.style.overflow = '';
     if (lastTrigger && document.contains(lastTrigger)) lastTrigger.focus();
@@ -76,6 +77,8 @@ document.addEventListener('keydown', (e) => {
         if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); } else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
     }
 });
+// Back to a page the browser kept: the answer came long ago, so its window must close again
+window.addEventListener('pageshow', (e) => { if (e.persisted) $('[data-modal] form[data-ajax-form]').data('busy', false); });
 window.panelModal = { open: (id) => { const el = document.getElementById(id); if (el) openModal(el); }, close: (id) => { const el = document.getElementById(id); if (el) closeModal(el); } };
 
 // ---- dropdown / popover ------------------------------------------------------------------------------------------------------------------------

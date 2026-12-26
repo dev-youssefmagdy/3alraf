@@ -4,9 +4,9 @@ namespace App\Services\Storefront;
 
 use App\Enums\ReviewStatus;
 use App\Models\FlashSaleItem;
+use App\Models\Product;
 use App\Models\ProductVariant;
 use App\Models\StockLevel;
-use App\Models\Product;
 use App\Services\Orders\PriceResolver;
 use App\Support\Money;
 use Illuminate\Support\Collection;
@@ -59,8 +59,10 @@ class CardPresenter
                 $regular = (string) $src->price;
                 $final = ($src->sale_price !== null && bccomp((string) $src->sale_price, $regular, 2) < 0) ? (string) $src->sale_price : $regular;
                 $fi = $pf->firstWhere('product_variant_id', $vid) ?? $pf->firstWhere('product_variant_id', 0);
-                if ($fi) {
-                    $final = $this->prices->flashPrice($fi, $final);
+                if ($fi && bccomp($flashPrice = $this->prices->flashPrice($fi, $final, $regular), $final, 2) < 0) {
+                    $final = $flashPrice;
+                } else {
+                    $fi = null; // no flash sale, or the sale price is already as low (PriceResolver::segments): no countdown
                 }
                 $prices[] = $final;
                 if ($best === null || bccomp($final, $best['final'], 2) < 0) {

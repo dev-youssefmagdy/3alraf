@@ -82,6 +82,7 @@
                 </x-ui.card>
                 @endcan
             @endif
+            @includeWhen($bosta, 'admin.orders._bosta')
 
             <x-ui.card :title="__('orders.fields.customer')">
                 <dl class="divide-y divide-panel-border">

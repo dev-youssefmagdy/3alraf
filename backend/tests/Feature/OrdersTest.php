@@ -83,7 +83,8 @@ it('resolves flash price, clamps by remaining quantity and falls back to the reg
     $sale = FlashSale::create(['name' => ['ar' => 'عرض'], 'starts_at' => now()->subHour(), 'ends_at' => now()->addHour(), 'is_active' => true]);
     $fi = FlashSaleItem::create(['flash_sale_id' => $sale->id, 'product_id' => $this->product->id, 'product_variant_id' => 0, 'discount_type' => 'percent', 'value' => 50, 'qty_limit' => 3]);
     $seg = $r->segments($r->item($this->product->id), 5);
-    expect($seg)->toHaveCount(2)->and($seg[0]['unit_price'])->toBe('45.00')->and($seg[0]['qty'])->toBe(3)->and($seg[1]['unit_price'])->toBe('90.00')->and($seg[1]['qty'])->toBe(2);
+    // 50% off the full price 100, not off the sale price 90
+    expect($seg)->toHaveCount(2)->and($seg[0]['unit_price'])->toBe('50.00')->and($seg[0]['qty'])->toBe(3)->and($seg[1]['unit_price'])->toBe('90.00')->and($seg[1]['qty'])->toBe(2);
 
     $fi->update(['discount_type' => 'price', 'value' => 70, 'sold' => 3]);   // sold out -> regular
     expect($r->segments($r->item($this->product->id), 1)[0]['unit_price'])->toBe('90.00');
