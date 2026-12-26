@@ -60,6 +60,7 @@ return [
     'upload_proof_cta' => 'Tap to upload the transfer receipt',
     'order_policy_note' => 'By placing the order you agree to the exchange and returns policy: inspect the parcel with the courier on delivery; no returns or exchanges after delivery.',
     'returns_policy' => 'Exchange & Returns Policy', 'min_order_more' => 'The minimum order is :min. Add :more more to complete your order.',
+    'min_order_zone' => 'The minimum order for this address is :min (products value, shipping not included). Add :more more to complete your order.',
     'qty_decrease' => 'Decrease quantity',
     'qty_increase' => 'Increase quantity',
     'copy_number' => 'Copy order number',

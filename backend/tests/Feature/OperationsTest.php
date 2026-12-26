@@ -166,6 +166,68 @@ it('prices a whole governorate in one row of the shipping form, lets a city row 
     expect($co->rates()->count())->toBe(3);
 });
 
+it('calculates the customer price from the carrier cost and the store share', function () {
+    actAsEgy();
+    $cases = [   // share type, share value, carrier cost, customer price
+        ['percent', 40, 100, '60.00'],
+        ['percent', 40, 132.24, '79.34'],     // share 52.896 -> 52.90
+        ['percent', 30, 1.15, '0.80'],        // share 0.345 -> 0.35 (half up)
+        ['percent', 0, 100, '100.00'],
+        ['percent', 100, 100, '0.00'],
+        ['fixed', 40, 116, '76.00'],
+        ['fixed', 150, 100, '0.00'],          // never more than the carrier takes
+    ];
+    $rows = array_map(fn ($c, $i) => ['city_id' => City::create(['name' => ['ar' => "م$i"], 'is_active' => true])->id,
+        'absorb_type' => $c[0], 'absorb_value' => $c[1], 'cost' => $c[2], 'price' => 999], $cases, array_keys($cases));   // a posted price is ignored
+
+    $this->postJson("{$this->t}/shipping-companies", ['name' => ['ar' => 'بوسطة'], 'is_active' => 1, 'rates' => $rows])->assertOk();
+
+    expect(ShippingCompany::latest('id')->first()->rates()->orderBy('id')->pluck('price')->all())->toBe(array_column($cases, 3));
+});
+
+it('applies the company share to every row without its own, and recalculates those rows when only the company share changes', function () {
+    actAsEgy();
+    [$a, $b] = collect(['أ', 'ب'])->map(fn ($n) => City::create(['name' => ['ar' => $n], 'state' => ['ar' => 'تجربة', 'en' => 'Testland'], 'is_active' => true]))->all();
+    $form = ['name' => ['ar' => 'بوسطة'], 'is_active' => 1];
+    $this->postJson("{$this->t}/shipping-companies", $form + ['absorb_type' => 'percent', 'absorb_value' => 40, 'rates' => [
+        ['city_id' => 'state:تجربة', 'cost' => 100, 'min_order' => 250], ['city_id' => $b->id, 'cost' => 100, 'absorb_type' => 'fixed', 'absorb_value' => 10]]])->assertOk();
+    $co = ShippingCompany::latest('id')->first();
+    $prices = fn () => $co->rates()->pluck('price', 'city_id')->all();
+    expect($prices())->toEqual([$a->id => '60.00', $b->id => '90.00'])
+        ->and($co->rates()->pluck('min_order', 'city_id')->all())->toEqual([$a->id => '250.00', $b->id => null]);
+
+    // the edit form posts the rows it was given
+    $url = "{$this->t}/shipping-companies/{$co->id}";
+    $rows = app(ShippingCompanyService::class)->formRows($co);
+    $this->putJson($url, $form + ['absorb_type' => 'fixed', 'absorb_value' => 25, 'rates' => $rows])->assertOk();
+    expect($prices())->toEqual([$a->id => '75.00', $b->id => '90.00']);
+    $this->get("$url/edit")->assertOk()->assertSeeInOrder(['name="absorb_type"', 'value="fixed" selected', 'name="absorb_value"', 'value="25.00"', 'name="rates[0][price]"', 'value="75.00"',
+        'name="rates[0][min_order]"', 'value="250.00"', 'name="rates[1][absorb_type]"', 'value="fixed" selected', 'name="rates[1][absorb_value]"', 'value="10.00"'], false);
+
+    // no company share any more: a row without its own takes the typed price again
+    $this->putJson($url, $form + ['rates' => $rows])->assertOk();
+    expect($prices())->toEqual([$a->id => '60.00', $b->id => '90.00']);
+});
+
+it('refuses a store share that is incomplete, above 100% or has no carrier cost to work from', function () {
+    actAsEgy();
+    $check = fn (array $company, array $row) => $this->postJson("{$this->t}/shipping-companies/validate", $company + ['name' => ['ar' => 'بوسطة'], 'rates' => [$row + ['city_id' => City::first()->id]]]);
+
+    $check(['absorb_type' => 'percent'], ['cost' => 100])->assertJsonValidationErrors(['absorb_value']);
+    $check(['absorb_value' => 40], ['cost' => 100, 'price' => 60])->assertJsonValidationErrors(['absorb_type']);
+    $check(['absorb_type' => 'half', 'absorb_value' => 40], ['cost' => 100])->assertJsonValidationErrors(['absorb_type']);
+    $check(['absorb_type' => 'percent', 'absorb_value' => 100.5], ['cost' => 100])->assertJsonValidationErrors(['absorb_value' => __('orders.flash.percent_max')]);
+    $check(['absorb_type' => 'percent', 'absorb_value' => 40], ['price' => 60])->assertJsonValidationErrors(['rates.0.cost' => __('ops.absorb_needs_cost')]);
+
+    $check([], ['cost' => 100, 'absorb_type' => 'fixed'])->assertJsonValidationErrors(['rates.0.absorb_value']);
+    $check([], ['cost' => 100, 'price' => 60, 'absorb_value' => 10])->assertJsonValidationErrors(['rates.0.absorb_type']);
+    $check([], ['cost' => 100, 'absorb_type' => 'percent', 'absorb_value' => 101])->assertJsonValidationErrors(['rates.0.absorb_value' => __('orders.flash.percent_max')]);
+    $check([], ['absorb_type' => 'fixed', 'absorb_value' => 10])->assertJsonValidationErrors(['rates.0.cost' => __('ops.absorb_needs_cost')]);
+
+    $check([], ['cost' => 100])->assertJsonValidationErrors(['rates.0.price']);                              // no share: the price is typed, as before
+    $check(['absorb_type' => 'fixed', 'absorb_value' => 150], ['cost' => 100])->assertOk();                  // a fixed amount has no 100 limit, and the price is not needed
+});
+
 it('manages cities, branches, suppliers, shipping prices, expenses and banners', function () {
     actAsEgy();
     $this->postJson("{$this->t}/cities/validate", [])->assertJsonValidationErrors(['name.ar']);

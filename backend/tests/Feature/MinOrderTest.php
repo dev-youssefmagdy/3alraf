@@ -9,13 +9,15 @@ use App\Models\Order;
 use App\Models\PaymentMethod;
 use App\Models\Product;
 use App\Models\ShippingCompany;
+use App\Models\ShippingRate;
 use App\Models\StaticPage;
 use App\Services\Orders\OrderQuoteService;
 use App\Services\Stock\StockLedger;
+use App\Support\Money;
 use Database\Seeders\FoundationSeeder;
 use Illuminate\Support\Facades\Storage;
 
-// Minimum order (setting min_order_amount, default 300): goods subtotal before the coupon, without shipping. Web + API refuse, the POS is exempt.
+// Minimum order (the shipping zone's own, else the setting min_order_amount, default 300): goods subtotal before the coupon, without shipping. Web + API refuse, the POS is exempt.
 beforeEach(function () {
     $this->seed(FoundationSeeder::class);
     Storage::fake('media');
@@ -31,6 +33,7 @@ beforeEach(function () {
     $this->payload = ['name' => 'Sara', 'phone' => '01100000111', 'city_id' => City::first()->id, 'address' => 'St 2',
         'shipping_company_id' => ShippingCompany::first()->id, 'payment_method_id' => PaymentMethod::where('type', 'cod')->first()->id];
     $this->add = fn (int $qty) => $this->postJson("{$this->s}/cart/items", ['product_id' => $this->product->id, 'variant_id' => 0, 'quantity' => $qty]);
+    $this->zoneMinimum = fn (int $cityId, ?int $amount) => ShippingRate::where('city_id', $cityId)->update(['min_order' => $amount]);
 });
 
 it('ships with a 300 default and lets the admin change it in general settings', function () {
@@ -85,7 +88,64 @@ it('refuses an API checkout below the minimum and reports what is missing on the
     expect(Order::count())->toBe(0);
 });
 
+it('accepts an order that reaches the lower minimum of its zone, on the web and in the API', function () {
+    ($this->zoneMinimum)($this->payload['city_id'], 150);
+    $payload = withSavedAddress($this->payload);
+
+    ($this->add)(2)->assertOk()->assertJsonPath('data.min_order', ['amount' => '150.00', 'remaining' => '0.00']);   // 200 of goods: below the general 300
+    $this->get("{$this->s}/checkout")->assertOk();
+    $this->postJson("{$this->s}/checkout/validate", $payload)->assertOk();
+    $this->postJson("{$this->s}/checkout", $payload)->assertOk();
+    expect(Order::count())->toBe(1);
+
+    $h = ['Authorization' => 'Bearer '.$this->customer->createToken('t', ['customer'])->plainTextToken];
+    $this->postJson('/api/v1/cart/items', ['product_id' => $this->product->id, 'variant_id' => 0, 'quantity' => 2], $h)->assertOk()->assertJsonPath('data.min_order.remaining', '0.00');
+    $this->postJson('/api/v1/checkout/validate', $payload, $h)->assertOk()->assertJsonPath('data.min_order.amount', '150.00');
+    $this->postJson('/api/v1/checkout', $payload, $h)->assertCreated();
+    expect(Order::count())->toBe(2);
+});
+
+it('refuses an order below the higher minimum of its zone and names that minimum, on the web and in the API', function () {
+    ($this->zoneMinimum)($this->payload['city_id'], 500);
+    $payload = withSavedAddress($this->payload);
+    $zone = ['city_id' => $payload['city_id'], 'shipping_company_id' => $payload['shipping_company_id']];
+    $missing = ['amount' => '500.00', 'remaining' => '200.00'];
+
+    ($this->add)(3)->assertOk()->assertJsonPath('data.min_order', ['amount' => '300.00', 'remaining' => '0.00']);   // other zones still follow the general 300
+    $this->get("{$this->s}/checkout")->assertOk()->assertSee('data-zone-min-note', false);
+    $this->postJson("{$this->s}/cart/quote", $zone)->assertOk()->assertJsonPath('data.min_order', $missing);        // what the checkout page shows
+    $text = fn () => ['cart' => __('orders.min_order_required', ['min' => Money::format('500'), 'more' => Money::format('200')])];
+    $this->postJson("{$this->s}/checkout/validate", $payload)->assertStatus(422)->assertJsonValidationErrors($text());
+    $this->postJson("{$this->s}/checkout", $payload)->assertStatus(422)->assertJsonValidationErrors($text());
+
+    $h = ['Authorization' => 'Bearer '.$this->customer->createToken('t', ['customer'])->plainTextToken];
+    $this->getJson('/api/v1/cart', $h)->assertOk()->assertJsonPath('data.min_order', ['amount' => '300.00', 'remaining' => '0.00']);   // the same cart: the customer's
+    $this->postJson('/api/v1/cart/quote', $zone, $h)->assertOk()->assertJsonPath('data.min_order', $missing);
+    $this->postJson('/api/v1/checkout/validate', $payload, $h)->assertStatus(422)->assertJsonValidationErrors($text());
+    $this->postJson('/api/v1/checkout', $payload, $h)->assertStatus(422)->assertJsonValidationErrors($text());
+    expect(Order::count())->toBe(0);
+});
+
+it('asks the cart for the lowest minimum among the zones that can be shipped to', function () {
+    [$a, $b, $c] = ShippingRate::orderBy('id')->pluck('city_id')->all();   // the three seeded zones
+    ($this->add)(1)->assertOk();
+    $asked = fn () => $this->getJson("{$this->s}/cart")->assertOk()->json('data.min_order.amount');
+
+    ($this->zoneMinimum)($a, 1000);
+    expect($asked())->toBe('300.00');          // b and c follow the general one
+    ($this->zoneMinimum)($b, 900);
+    ($this->zoneMinimum)($c, 950);
+    expect($asked())->toBe('900.00');          // every zone has its own: the general one applies to nobody
+    ShippingCompany::create(['name' => ['ar' => 'موقوفة'], 'is_active' => false])->rates()->create(['city_id' => $a, 'price' => 10, 'min_order' => 50]);
+    expect($asked())->toBe('900.00');          // an inactive company ships nowhere
+    ($this->zoneMinimum)($c, 0);
+    expect($asked())->toBe('0.00');            // 0 = no minimum there
+    ShippingRate::query()->delete();
+    expect($asked())->toBe('300.00');          // no zones: the general one
+});
+
 it('lets the POS sell below the minimum', function () {
+    ($this->zoneMinimum)($this->payload['city_id'], 500);
     $this->actingAs(Admin::query()->where('email', 'owner@egy.test')->first(), 'admin');
     $this->postJson('/admin/pos/orders', ['items' => [['product_id' => $this->product->id, 'variant_id' => 0, 'qty' => 1]], 'customer_id' => $this->customer->id] + $this->payload)->assertOk();
     expect((string) Order::first()->subtotal)->toBe('100.00');
