@@ -4,6 +4,7 @@ namespace App\Services\Social;
 
 use App\Models\SocialAccount;
 use Illuminate\Http\Client\Response;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Str;
 
@@ -14,6 +15,12 @@ use Illuminate\Support\Str;
  */
 class SocialConnections
 {
+    /** Cache key: social:hand-over-facebook leaves Meta alone while it is set, for an hour when Meta answers one of the codes below. */
+    public const META_PAUSED = 'social:meta-paused';
+
+    /** Graph error codes that ask to stop and wait: call limits (app, user, Page, custom) and a temporary block (368). */
+    private const META_LIMIT_CODES = [4, 17, 32, 341, 368, 613, 80001];
+
     public function graph(string $path, array $query = [], string $method = 'get', ?string $token = null): array
     {
         $url = config('social.graph_url').'/'.config('social.graph_version').'/'.ltrim($path, '/');
@@ -172,6 +179,9 @@ class SocialConnections
     {
         $j = (array) $r->json();
         if ($r->failed() || isset($j['error']['message']) && $who === 'Meta') {
+            if (in_array($j['error']['code'] ?? null, self::META_LIMIT_CODES, true)) {
+                Cache::put(self::META_PAUSED, true, now()->addHour());
+            }
             $msg = $j['error']['message'] ?? $j['error_description'] ?? $j['error']['code'] ?? ('HTTP '.$r->status());
             $code = is_string($j['error']['code'] ?? null) && $j['error']['code'] !== $msg ? ' ['.$j['error']['code'].']' : '';
             throw new SocialException($who.$code.': '.(is_string($msg) ? $msg : json_encode($msg)), $r->status());

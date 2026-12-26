@@ -78,8 +78,8 @@ class ImportSocialCampaign extends Command
         $cashOnDelivery = [];
         foreach ($rows as $i => $row) {
             $key = is_array($row) && is_string($row['key'] ?? null) ? $row['key'] : '';
-            if (in_array($imported->get($key)?->socialPost?->status, ['publishing', 'published'], true)) {
-                $sent++;   // already out: the row is history, whatever it says now
+            if (in_array($imported->get($key)?->socialPost?->status, ['publishing', 'scheduled', 'published'], true)) {
+                $sent++;   // already out, or Facebook holds it: the row is history, whatever it says now
 
                 continue;
             }

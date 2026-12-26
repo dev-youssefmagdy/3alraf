@@ -1,6 +1,6 @@
 @php
     $s = fn ($k, $r = []) => __('marketing.social.'.$k, $r);
-    $tone = ['published' => 'success', 'failed' => 'danger', 'publishing' => 'info', 'queued' => 'warning'];
+    $tone = ['published' => 'success', 'failed' => 'danger', 'publishing' => 'info', 'scheduled' => 'accent', 'queued' => 'warning'];
 @endphp
 <x-layouts.marketer :title="$s('posts_title')">
     <x-slot:header><x-ui.page-header :title="$s('posts_title')" :subtitle="$s('posts_hint')" :count="$posts->total()" /></x-slot:header>

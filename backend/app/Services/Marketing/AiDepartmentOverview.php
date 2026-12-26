@@ -31,7 +31,7 @@ class AiDepartmentOverview
         $social = Schema::hasTable('social_posts')
             ? ['published' => DB::table('social_posts')->where('status', 'published')->where('published_at', '>=', $week)->count(),
                 'failed' => DB::table('social_posts')->where('status', 'failed')->where('updated_at', '>=', $week)->count(),
-                'scheduled' => DB::table('social_posts')->where('status', 'queued')->count()]
+                'scheduled' => DB::table('social_posts')->whereIn('status', ['queued', 'scheduled'])->count()]
             : null;
         $data = [
             'approvals' => ['awaiting' => (clone $suggestions)->count(),

@@ -10,7 +10,8 @@ Replaces the private social-media library, the Meta ad drafts and the AI Casting
 3. **Approve = publish**: a marketer with `ai_suggestions.approve` + `social.publish` (+ `ai_suggestions.apply`) approves it.
    `SuggestionController@approve` refuses it if the platform is not connected, otherwise approves and applies it.
    Applying creates a `social_posts` row. Without a future `suggested_publish_at` it queues `PublishSocialPostJob` (publish now);
-   with one, the row waits and `social:publish-due` sends it at that time (see Scheduled posts).
+   with one, the row waits and `social:publish-due` sends it at that time (see Scheduled posts); a Facebook post is given to Facebook
+   before that time (see Facebook's own schedule).
 4. **Track**: `/marketer/social/posts` shows status, permalink and error, with Retry for failed posts (`social.publish`).
    `?platform=` and `?status=` narrow the list (the two selects above it), e.g. Instagram + failed = the posts to send again once the
    account is connected, or to post by hand from their suggestion page (caption, hashtags and media are there).
@@ -37,6 +38,27 @@ Replaces the private social-media library, the Meta ad drafts and the AI Casting
   Beyond `check()` it refuses a story / reel on Facebook or TikTok, a reel / video without exactly one video, and a Facebook post with
   media whose `link` is not in the caption (Facebook shows `link` only on posts without media).
 
+## Facebook's own schedule
+`social:hand-over-facebook` runs every 5 minutes. It creates `queued` Facebook posts on Facebook as scheduled posts, so Facebook publishes
+them itself: nearest first, 3 per run, from 20 minutes to 28 days ahead, a video up to 170 days (Meta's limits: 10 minutes, 30 days, 6 months).
+The row becomes `scheduled` ("Scheduled on Facebook") and keeps `scheduled_at` and Facebook's id. Instagram and TikTok are not concerned.
+- Once only: `SocialPublisher::handOver` makes the same claim as `attempt` (`queued → publishing` in one UPDATE). A `scheduled` post is a sent
+  post for the campaign import, and its media files are kept until it is published.
+- Not taken: a post whose product / category is not live stays `queued`; one Facebook refuses stays `queued` with the reason and is offered
+  again 6 hours later. Neither uses up the 3 tries of `social:publish-due`, which sends the post at its time if Facebook never took it.
+- A dropped connection or a 5xx answer to the call that creates the post may have created it: the post is `failed`, and a person looks at the
+  scheduled posts in Meta Business Suite before Retry. A picture upload that breaks posts nothing, so that post stays `queued`.
+- Pauses (cache key `social:meta-paused`): the step does nothing for an hour after a call-limit answer (Graph error 4, 17, 32, 341, 368, 613,
+  80001), and for 6 hours after such an unclear answer: in October 2025 Meta answered every scheduled post with a 500 for days, and going on
+  would have failed the whole queue. This server keeps sending the posts at their time meanwhile.
+- After its time: a post that is no longer in `GET /{page}/scheduled_posts` is `published` (`published_at` = `scheduled_at`); one listed with a
+  later time was moved in Meta Business Suite, and `scheduled_at` follows it; one still listed an hour later is `failed`, for a person to
+  check. The list is read, to its last page, only when a post is past its time. A listed post is ours by its id or by its time (Meta does not
+  say which id a scheduled video is listed under). An error, or an empty list while later posts must be on it, changes nothing.
+- Retry on a failed Facebook post whose time is still ahead puts it back in the queue instead of publishing it.
+- From then on the post lives on Facebook: change, move or cancel it in Meta Business Suite. Importing it again or switching its product off
+  does not reach it any more, and one deleted there is shown as published after its time.
+
 ## Connecting accounts
 `/marketer/social/accounts` (`social.connect`), with a step-by-step guide per platform at `/marketer/social/guide/{platform}`
 (text in `lang/*` under `marketing.social.guides`).
@@ -61,6 +83,7 @@ A video is recognised by its extension (`.mp4`, `.mov`, `.m4v`).
 - `App\Services\Social\SocialPublisher`: the publish calls per platform (Instagram and TikTok processing is polled, `config/social.php`).
 - `App\Jobs\PublishSocialPostJob`: publish now (approval without a future time, Retry). One try; failures are stored on the row.
 - `App\Console\Commands\PublishDueSocialPosts`, `App\Console\Commands\ImportSocialCampaign`: see Scheduled posts.
+- `App\Console\Commands\HandOverFacebookPosts`: see Facebook's own schedule.
 - API: `GET /api/internal/marketing/social/accounts` (`marketing:read`). Writes use `suggestions:write:social_content`.
 - Health: `/admin/health/social` reports the last known state of the connected accounts.
 - Tests: `tests/Feature/SocialPublishingTest.php`, `mcp-server/tests/tool-calls.test.ts`.

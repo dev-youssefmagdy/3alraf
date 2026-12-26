@@ -13,6 +13,7 @@ use App\Models\SocialPost;
 use App\Services\Marketing\MarketingTokenService;
 use App\Services\Social\SocialPublisher;
 use App\Support\Marketing\SuggestionScopes;
+use Carbon\CarbonInterface;
 use Database\Seeders\FoundationSeeder;
 use Illuminate\Http\Client\Request as HttpRequest;
 use Illuminate\Support\Arr;
@@ -51,6 +52,18 @@ beforeEach(function () {
         return SocialPost::query()->where('suggestion_id', $id)->firstOrFail();
     };
     $this->feedCalls = fn () => Http::recorded(fn (HttpRequest $r) => str_ends_with($r->url(), '/feed'))->count();
+    // social:hand-over-facebook: Facebook's side (an id for whatever it is given, $this->held as its list of scheduled posts; $answers go first) ...
+    $this->held = [];
+    $this->facebook = function (array $answers = []) {
+        ($this->connectMeta)();
+        Http::preventStrayRequests();
+        Http::fake($answers + ['graph.facebook.com/*/123456789/photos' => Http::response(['id' => 'photo1']), 'graph.facebook.com/*/123456789/videos' => Http::response(['id' => '777']),
+            'graph.facebook.com/*/123456789/feed' => Http::response(['id' => '123456789_1']), 'graph.facebook.com/*/123456789/scheduled_posts?*' => fn () => Http::response(['data' => $this->held])]);
+    };
+    // ... and a Facebook post for later, written straight to its table: $payload is its content, $row its other columns
+    $this->later = fn (CarbonInterface $at, array $payload = [], array $row = []) => SocialPost::create($row + ['platform' => 'facebook', 'status' => 'queued', 'scheduled_at' => $at,
+        'suggestion_id' => ($this->draft)($payload + ['platform' => 'facebook', 'format' => 'post', 'caption' => ['ar' => 'نص '.$at->toDateTimeString()]])->id]);
+    $this->listCalls = fn () => Http::recorded(fn (HttpRequest $r) => str_contains($r->url(), '/scheduled_posts'))->map(fn (array $call) => $call[0]->url())->values();
     // social:import-campaign: one valid row (a Facebook text post on 5 Jan 2027, 10:00 Cairo) and the JSON file of a list of rows
     $this->row = fn (string $key, array $over = []) => $over + ['key' => $key, 'title' => 'New year '.$key, 'platform' => 'facebook', 'format' => 'post',
         'caption' => ['ar' => 'كل سنة وأنتم طيبين'], 'hashtags' => ['ع_الرف'], 'scheduled_at' => '2027-01-05 10:00', 'campaign' => 'q1-2027'];
@@ -165,10 +178,11 @@ it('records a platform failure without throwing and lets a publisher retry it', 
 it('narrows the posts log to one platform and one status', function () {
     $post = fn (string $platform, string $status) => SocialPost::create(['platform' => $platform, 'status' => $status,   // one post per suggestion
         'suggestion_id' => ($this->draft)(['platform' => $platform, 'format' => 'post', 'caption' => ['ar' => "نص {$status}"], 'media' => ['https://3alraf.test/m/a.jpg']])->id]);
-    [$fb, $ig, $igDone, $fbFailed] = [$post('facebook', 'published'), $post('instagram', 'failed'), $post('instagram', 'published'), $post('facebook', 'failed')];
+    [$fb, $ig, $igDone, $fbFailed, $fbHeld] = [$post('facebook', 'published'), $post('instagram', 'failed'), $post('instagram', 'published'), $post('facebook', 'failed'), $post('facebook', 'scheduled')];
     $this->get('/marketer/social/posts')->assertOk()->assertSee("data-social-post=\"{$fb->id}\"", false)->assertSee("data-social-post=\"{$ig->id}\"", false);
     $this->get('/marketer/social/posts?platform=instagram&status=failed')->assertOk()->assertSee("data-social-post=\"{$ig->id}\"", false)
         ->assertDontSee("data-social-post=\"{$fb->id}\"", false)->assertDontSee("data-social-post=\"{$igDone->id}\"", false)->assertDontSee("data-social-post=\"{$fbFailed->id}\"", false);
+    $this->get('/marketer/social/posts?status=scheduled')->assertOk()->assertSee("data-social-post=\"{$fbHeld->id}\"", false)->assertDontSee("data-social-post=\"{$fb->id}\"", false);
     $this->get('/marketer/social/posts?platform=x&status[]=y')->assertOk()->assertSee("data-social-post=\"{$fb->id}\"", false);   // unknown values = no filter
 });
 
@@ -228,30 +242,31 @@ it('shows TikTok\'s error code next to its generic guidelines message', function
     expect(SocialPost::query()->where('suggestion_id', $s->id)->value('error'))->toContain('[unaudited_client_can_only_post_to_private_accounts]');
 });
 
-it('deletes creative studio files 3 days after publishing, and keeps catalog images and files a newer or pending post uses', function () {
+it('deletes creative studio files 3 days after publishing, and keeps catalog images and files a newer, pending or not yet published post uses', function () {
     Storage::fake('media');
     config(['filesystems.disks.media.url' => 'https://3alraf.test/media']);
     $disk = Storage::disk('media');
-    foreach (['creative/old.jpg', 'creative/shared.jpg', 'creative/new.jpg', 'creative/pending.jpg', 'catalog/p.jpg'] as $f) {
+    foreach (['creative/old.jpg', 'creative/shared.jpg', 'creative/new.jpg', 'creative/pending.jpg', 'creative/held.jpg', 'catalog/p.jpg'] as $f) {
         $disk->put($f, 'x');
     }
     $u = fn (string $f) => 'https://3alraf.test/media/'.$f;
-    $post = function (array $media, ?int $daysAgo) {
+    $post = function (array $media, ?int $daysAgo, array $row = []) {
         $s = ($this->draft)(['platform' => 'facebook', 'format' => 'post', 'caption' => ['ar' => 'x'], 'media' => $media]);
         if ($daysAgo !== null) {
             $s->forceFill(['status' => 'applied'])->save();   // a published post's suggestion is applied, no longer open
-            SocialPost::create(['suggestion_id' => $s->id, 'platform' => 'facebook', 'status' => 'published', 'published_at' => now()->subDays($daysAgo)]);
+            SocialPost::create($row + ['suggestion_id' => $s->id, 'platform' => 'facebook', 'status' => 'published', 'published_at' => now()->subDays($daysAgo)]);
         }
     };
     $this->actingAs($this->owner, 'marketer');
     $post([$u('creative/old.jpg'), $u('creative/shared.jpg'), $u('catalog/p.jpg')], 4);
     $post([$u('creative/new.jpg'), $u('creative/shared.jpg')], 1);
     $post([$u('creative/pending.jpg')], null);
+    $post([$u('creative/held.jpg')], 4, ['status' => 'scheduled', 'scheduled_at' => now()->subDays(4), 'published_at' => null]);   // Facebook has it, but nobody knows yet that it is out
 
     $this->artisan('social:prune-media')->expectsOutput('Removed: 1')->assertSuccessful();
 
     expect($disk->exists('creative/old.jpg'))->toBeFalse();
-    foreach (['creative/shared.jpg', 'creative/new.jpg', 'creative/pending.jpg', 'catalog/p.jpg'] as $f) {
+    foreach (['creative/shared.jpg', 'creative/new.jpg', 'creative/pending.jpg', 'creative/held.jpg', 'catalog/p.jpg'] as $f) {
         expect($disk->exists($f))->toBeTrue();
     }
 });
@@ -394,6 +409,287 @@ it('leaves a scheduled post alone when it was moved to a later time after the ru
         ->and($post->fresh())->status->toBe('queued')->attempts->toBe(0)->and(($this->feedCalls)())->toBe(0);
 });
 
+// ---------------------------------------------------------------- Facebook's own scheduled posts (social:hand-over-facebook, every 5 minutes)
+
+it('gives a queued Facebook post to Facebook as a scheduled post, and nothing sends it again', function () {
+    $this->travelTo('2026-12-26 09:00:00');
+    ($this->facebook)(['graph.facebook.com/*/photos' => Http::sequence()->push(['id' => 'p1'])->push(['id' => 'p2'])]);
+    $post = ($this->later)(now()->addHours(3), ['caption' => ['ar' => 'عيد سعيد'], 'hashtags' => ['eid'], 'media' => ['https://3alraf.test/m/a.jpg', 'https://3alraf.test/m/b.jpg']]);
+
+    $this->artisan('social:hand-over-facebook')->assertSuccessful();
+
+    expect($post->fresh())->status->toBe('scheduled')->external_id->toBe('123456789_1')->permalink->toBeNull()->published_at->toBeNull()->attempts->toBe(0)
+        ->and($post->fresh()->scheduled_at->toDateTimeString())->toBe('2026-12-26 12:00:00');
+    foreach (['https://3alraf.test/m/a.jpg', 'https://3alraf.test/m/b.jpg'] as $url) {
+        Http::assertSent(fn (HttpRequest $r) => str_ends_with($r->url(), '/photos') && $r->data() == ['url' => $url, 'published' => 'false', 'temporary' => 'true']);
+    }
+    Http::assertSent(fn (HttpRequest $r) => str_ends_with($r->url(), '/feed') && $r->hasHeader('Authorization', 'Bearer PAGE-TOKEN-xxxxxxxxxxxxxxxx') && $r->data() == [
+        'message' => "عيد سعيد\n\n#eid", 'attached_media' => '[{"media_fbid":"p1"},{"media_fbid":"p2"}]',
+        'published' => 'false', 'scheduled_publish_time' => strtotime('2026-12-26 12:00:00'), 'unpublished_content_type' => 'SCHEDULED']);
+
+    $this->artisan('social:hand-over-facebook');
+    $this->travelTo('2026-12-26 12:01:00');
+    $this->artisan('social:publish-due')->assertSuccessful();
+    PublishSocialPostJob::dispatchSync($post->id);
+    $this->postJson("/marketer/social/posts/{$post->id}/retry")->assertStatus(409);
+    expect(($this->feedCalls)())->toBe(1)->and($post->fresh()->status)->toBe('scheduled');
+});
+
+it('schedules every kind of Facebook post with the call it needs', function (array $payload, string $endpoint, array $content, string $id) {
+    $this->travelTo('2026-12-26 09:00:00');
+    ($this->facebook)();
+    $post = ($this->later)(now()->addHours(3), $payload + ['caption' => ['ar' => 'نص']]);
+
+    $this->artisan('social:hand-over-facebook')->assertSuccessful();
+
+    $call = Http::recorded(fn (HttpRequest $r) => str_ends_with($r->url(), '/123456789/'.$endpoint))->sole()[0];
+    expect($call->data())->toEqual($content + ['published' => 'false', 'scheduled_publish_time' => strtotime('2026-12-26 12:00:00'), 'unpublished_content_type' => 'SCHEDULED'])
+        ->and($post->fresh())->status->toBe('scheduled')->external_id->toBe($id);
+})->with([
+    'one picture' => [['media' => ['https://3alraf.test/m/a.jpg']], 'feed', ['message' => 'نص', 'attached_media' => '[{"media_fbid":"photo1"}]'], '123456789_1'],
+    'a video' => [['format' => 'video', 'media' => ['https://3alraf.test/m/v.mp4']], 'videos', ['file_url' => 'https://3alraf.test/m/v.mp4', 'description' => 'نص'], '777'],
+    'a link' => [['link' => 'https://3alraf.test/offers'], 'feed', ['message' => 'نص', 'link' => 'https://3alraf.test/offers'], '123456789_1'],
+]);
+
+it('takes Facebook posts from 20 minutes to 28 days ahead and videos up to 170 days, the nearest first, 3 per run', function () {
+    $this->travelTo('2026-12-26 09:00:00');
+    ($this->facebook)();
+    $video = ['format' => 'video', 'media' => ['https://3alraf.test/m/v.mp4']];
+    $posts = collect([
+        'too far' => ($this->later)(now()->addDays(28)->addMinute()), 'video too far' => ($this->later)(now()->addDays(170)->addMinute(), $video),
+        '5th, a video' => ($this->later)(now()->addDays(170), $video), '4th' => ($this->later)(now()->addDays(28)), '3rd' => ($this->later)(now()->addDays(2)),
+        '2nd' => ($this->later)(now()->addDay()), '1st' => ($this->later)(now()->addMinutes(20)), 'too close' => ($this->later)(now()->addMinutes(19)),
+        'instagram' => ($this->later)(now()->addDay(), ['platform' => 'instagram', 'media' => ['https://3alraf.test/m/a.jpg']], ['platform' => 'instagram']),
+    ]);
+    $given = fn () => $posts->filter(fn (SocialPost $p) => $p->fresh()->status === 'scheduled')->keys()->sort()->values()->all();
+
+    $this->artisan('social:hand-over-facebook');
+    expect($given())->toBe(['1st', '2nd', '3rd']);
+
+    $this->artisan('social:hand-over-facebook');
+    $this->artisan('social:hand-over-facebook');
+    expect($given())->toBe(['1st', '2nd', '3rd', '4th', '5th, a video']);
+});
+
+it('leaves posts of a product that is not active as they are, gives Facebook the post behind them, and gives them once the product is active', function () {
+    $this->travelTo('2026-12-26 09:00:00');
+    ($this->facebook)();
+    $product = Product::create(['type' => 'simple', 'name' => ['ar' => 'ساعة'], 'slug' => 'watch', 'sku' => 'W1', 'price' => 100, 'is_active' => false]);
+    $waiting = collect([1, 2, 3])->map(fn (int $hours) => ($this->later)(now()->addHours($hours)));   // as many as one run takes
+    MarketingSuggestion::query()->update(['target_entity_type' => 'product', 'target_entity_id' => $product->id]);
+    $behind = ($this->later)(now()->addHours(4));
+
+    $this->artisan('social:hand-over-facebook');
+    expect($behind->fresh()->status)->toBe('scheduled');
+    foreach ($waiting as $post) {
+        expect($post->fresh())->status->toBe('queued')->error->toBeNull()->attempts->toBe(0);
+    }
+
+    $product->update(['is_active' => true]);
+    $this->artisan('social:hand-over-facebook');
+    expect($waiting->map(fn (SocialPost $p) => $p->fresh()->status)->all())->toBe(['scheduled', 'scheduled', 'scheduled']);
+});
+
+it('does not give Facebook a post that changed after the run listed it', function (array $change) {
+    $this->travelTo('2026-12-26 09:00:00');
+    ($this->facebook)();
+    $listed = ($this->later)(now()->addHours(3));
+    SocialPost::query()->whereKey($listed->id)->update($change);
+
+    expect(app(SocialPublisher::class)->handOver($listed))->toBeFalse()
+        ->and(DB::table('social_posts')->where('id', $listed->id)->value(array_key_first($change)))->toBe(reset($change))->and(($this->feedCalls)())->toBe(0);
+})->with(['a re-import moved it' => [['scheduled_at' => '2027-01-10 10:00:00']], 'another run is sending it' => [['status' => 'publishing']], 'Facebook has it already' => [['status' => 'scheduled']]]);
+
+it('keeps a post Facebook refuses in the queue, offers it again 6 hours later, and leaves this server its 3 tries', function () {
+    $this->travelTo('2026-12-26 09:00:00');
+    ($this->facebook)(['graph.facebook.com/*/feed' => Http::response(['error' => ['message' => '(#100) Invalid parameter', 'code' => 100]], 400)]);
+    $post = ($this->later)(now()->addHours(8));
+    ($this->later)(now()->addDay());   // a refusal is about one post: the next one is tried in the same run
+
+    $this->artisan('social:hand-over-facebook')->assertSuccessful();
+    expect($post->fresh())->status->toBe('queued')->attempts->toBe(0)->error->toContain('(#100)')->and(($this->feedCalls)())->toBe(2);
+
+    $this->travel(359)->minutes();
+    $this->artisan('social:hand-over-facebook');
+    expect(($this->feedCalls)())->toBe(2);
+
+    $this->travel(1)->minutes();
+    $this->artisan('social:hand-over-facebook');
+    expect($post->fresh())->status->toBe('queued')->attempts->toBe(0)->and(($this->feedCalls)())->toBe(4);
+
+    $this->travelTo('2026-12-26 17:00:00');   // its time, and Facebook never took it
+    foreach ([1 => 'queued', 2 => 'queued', 3 => 'failed'] as $try => $status) {
+        $this->artisan('social:publish-due');
+        expect($post->fresh())->attempts->toBe($try)->status->toBe($status);
+        $this->travel(16)->minutes();
+    }
+});
+
+it('stops for an hour when Meta answers that there were too many calls', function (int $code) {
+    $this->travelTo('2026-12-26 09:00:00');
+    ($this->facebook)(['graph.facebook.com/*/feed' => Http::sequence()->push(['error' => ['message' => "(#{$code}) request limit reached", 'code' => $code]], 400)->whenEmpty(Http::response(['id' => '123456789_1']))]);
+    [$first, $second] = [($this->later)(now()->addHours(3)), ($this->later)(now()->addHours(4))];
+    $out = ($this->later)(now()->addMinutes(30), [], ['status' => 'scheduled', 'external_id' => '123456789_7']);
+
+    $this->artisan('social:hand-over-facebook')->assertSuccessful();
+    $this->travel(59)->minutes();
+    $this->artisan('social:hand-over-facebook')->assertSuccessful();
+    expect(($this->feedCalls)())->toBe(1)->and($first->fresh())->status->toBe('queued')->error->toContain("(#{$code})")->and($second->fresh()->status)->toBe('queued')
+        ->and(($this->listCalls)())->toHaveCount(0);
+
+    $this->travel(1)->minutes();
+    $this->artisan('social:hand-over-facebook');
+    expect($second->fresh()->status)->toBe('scheduled')->and($out->fresh()->status)->toBe('published');
+})->with([4, 17, 32, 341, 368, 613, 80001]);
+
+it('asks a person to check, and never sends the post again, when Facebook may have taken it', function (array $payload, ?int $status) {
+    $this->travelTo('2026-12-26 09:00:00');
+    $answer = $status ? Http::response(['error' => ['message' => 'An unknown error occurred']], $status) : Http::failedConnection();
+    ($this->facebook)(['graph.facebook.com/*/feed' => $answer, 'graph.facebook.com/*/videos' => $answer]);
+    $post = ($this->later)(now()->addHours(3), $payload);
+    $behind = ($this->later)(now()->addDay());
+    $calls = fn () => Http::recorded(fn (HttpRequest $r) => str_ends_with($r->url(), '/feed') || str_ends_with($r->url(), '/videos'))->count();
+
+    $this->artisan('social:hand-over-facebook')->assertSuccessful();
+    expect($post->fresh())->status->toBe('failed')->error->toBe(__('marketing.social.errors.hand_over_unclear'));
+
+    $this->travel(359)->minutes();   // past the time of the post
+    $this->artisan('social:publish-due');
+    $this->artisan('social:hand-over-facebook');
+    expect($calls())->toBe(1)->and($behind->fresh()->status)->toBe('queued');   // an outage must not fail one post after the other
+
+    $this->travel(1)->minutes();
+    $this->artisan('social:hand-over-facebook');
+    expect($calls())->toBe(2)->and($post->fresh()->status)->toBe('failed');
+})->with([
+    'the connection dropped' => [[], null], 'a server error' => [[], 500],
+    'the connection dropped on a video' => [['format' => 'video', 'media' => ['https://3alraf.test/m/v.mp4']], null],
+]);
+
+it('keeps a post in the queue when only a picture upload broke, because nothing was posted', function (?int $status) {
+    $this->travelTo('2026-12-26 09:00:00');
+    ($this->facebook)(['graph.facebook.com/*/photos' => $status ? Http::response(['error' => ['message' => 'An unknown error occurred']], $status) : Http::failedConnection()]);
+    $post = ($this->later)(now()->addHours(3), ['media' => ['https://3alraf.test/m/a.jpg']]);
+
+    $this->artisan('social:hand-over-facebook')->assertSuccessful();
+
+    expect($post->fresh())->status->toBe('queued')->error->not->toBeNull()->attempts->toBe(0)->and(($this->feedCalls)())->toBe(0);
+})->with(['the connection dropped' => [null], 'a server error' => [500]]);
+
+it('marks a post published at its own time once Facebook no longer lists it, and asks for the list only when a time has passed', function () {
+    $this->travelTo('2026-12-26 09:00:00');
+    ($this->facebook)();
+    $post = ($this->later)(now()->addHour(), [], ['status' => 'scheduled', 'external_id' => '123456789_1']);
+    $next = ($this->later)(now()->addDay(), [], ['status' => 'scheduled', 'external_id' => '123456789_2']);
+    $this->held = [['id' => '123456789_2', 'scheduled_publish_time' => $next->scheduled_at->timestamp]];
+
+    $this->artisan('social:hand-over-facebook')->assertSuccessful();
+    expect(($this->listCalls)())->toHaveCount(0);
+
+    $this->travel(63)->minutes();
+    $this->artisan('social:hand-over-facebook')->assertSuccessful();
+    expect($post->fresh())->status->toBe('published')->permalink->toBe('https://www.facebook.com/123456789_1')
+        ->and($post->fresh()->published_at->toDateTimeString())->toBe('2026-12-26 10:00:00')
+        ->and($next->fresh()->status)->toBe('scheduled')
+        ->and(($this->listCalls)())->toHaveCount(1);
+});
+
+it('leaves a post Facebook still lists after its time, and asks a person to check it an hour later', function (string $id, string $listedId, int $seconds) {
+    $this->travelTo('2026-12-26 09:00:00');
+    ($this->facebook)();
+    $post = ($this->later)(now()->addHour(), [], ['status' => 'scheduled', 'external_id' => $id]);
+    $this->held = [['id' => $listedId, 'scheduled_publish_time' => $post->scheduled_at->timestamp + $seconds]];
+
+    $this->travel(119)->minutes();
+    $this->artisan('social:hand-over-facebook')->assertSuccessful();
+    expect($post->fresh())->status->toBe('scheduled')->error->toBeNull();
+
+    $this->travel(1)->minutes();
+    $this->artisan('social:hand-over-facebook')->assertSuccessful();
+    expect($post->fresh())->status->toBe('failed')->error->toBe(__('marketing.social.errors.still_scheduled'))->and(($this->feedCalls)())->toBe(0);
+})->with([
+    'under its id' => ['123456789_1', '123456789_1', -60],
+    'a video, under its id after the id of the Page' => ['777', '123456789_777', -60],
+    'a video, under another id at the same time' => ['777', '123456789_888', 0],
+]);
+
+it('follows a post that a person moved to a later time in Meta Business Suite', function () {
+    $this->travelTo('2026-12-26 09:00:00');
+    ($this->facebook)();
+    $post = ($this->later)(now()->addHour(), [], ['status' => 'scheduled', 'external_id' => '123456789_1']);
+    $this->held = [['id' => '123456789_1', 'scheduled_publish_time' => strtotime('2026-12-27 18:30:00')]];
+
+    $this->travelTo('2026-12-26 11:30:00');
+    $this->artisan('social:hand-over-facebook')->assertSuccessful();
+    expect($post->fresh()->status)->toBe('scheduled')->and($post->fresh()->scheduled_at->toDateTimeString())->toBe('2026-12-27 18:30:00');
+
+    $this->held = [];
+    $this->travelTo('2026-12-27 18:33:00');
+    $this->artisan('social:hand-over-facebook')->assertSuccessful();
+    expect($post->fresh()->status)->toBe('published')->and($post->fresh()->published_at->toDateTimeString())->toBe('2026-12-27 18:30:00');
+});
+
+it('reads every page of the list, without a token in the address', function () {
+    $this->travelTo('2026-12-26 09:00:00');
+    $row = fn (string $id, string $at) => ['id' => $id, 'scheduled_publish_time' => strtotime($at)];
+    ($this->facebook)(['graph.facebook.com/*/scheduled_posts?*' => Http::sequence()
+        ->push(['data' => [$row('123456789_2', '2026-12-28 10:00')], 'paging' => ['next' => 'https://graph.facebook.com/v24.0/123456789/scheduled_posts?access_token=PAGE-TOKEN-xxxxxxxxxxxxxxxx&fields=id%2Cscheduled_publish_time&limit=100&after=CURSOR']])
+        ->push(['data' => [$row('123456789_1', '2026-12-26 10:00')], 'paging' => ['cursors' => ['before' => 'x', 'after' => 'y']]])]);
+    $post = ($this->later)(now()->addHour(), [], ['status' => 'scheduled', 'external_id' => '123456789_1']);
+
+    $this->travel(63)->minutes();
+    $this->artisan('social:hand-over-facebook')->assertSuccessful();
+
+    expect($post->fresh()->status)->toBe('scheduled')->and($urls = ($this->listCalls)())->toHaveCount(2)
+        ->and($urls[1])->toContain('after=CURSOR')->toContain('fields=id%2Cscheduled_publish_time')->not->toContain('PAGE-TOKEN');
+});
+
+it('concludes nothing when Facebook gives no usable list, and still gives it the next posts', function (?array $body, int $status) {
+    $this->travelTo('2026-12-26 09:00:00');
+    ($this->facebook)(['graph.facebook.com/*/scheduled_posts?*' => $body === null ? Http::failedConnection() : Http::response($body, $status)]);
+    $due = ($this->later)(now()->addHour(), [], ['status' => 'scheduled', 'external_id' => '123456789_5']);
+    ($this->later)(now()->addDays(2), [], ['status' => 'scheduled', 'external_id' => '123456789_6']);
+    $queued = ($this->later)(now()->addDays(3));
+
+    $this->travel(3)->hours();
+    $this->artisan('social:hand-over-facebook')->assertSuccessful();
+
+    expect($due->fresh())->status->toBe('scheduled')->error->toBeNull()->and($queued->fresh()->status)->toBe('scheduled');
+})->with([
+    'the connection dropped' => [null, 0], 'a server error' => [['error' => ['message' => 'An unknown error occurred']], 500],
+    'an answer that is not a list' => [['success' => true], 200], 'an empty list, although a later post must be on it' => [['data' => []], 200],
+]);
+
+it('gives Facebook nothing while it is not connected', function () {
+    Http::preventStrayRequests();
+    $post = ($this->later)(now()->addHours(3));
+
+    $this->artisan('social:hand-over-facebook')->assertSuccessful();
+
+    expect($post->fresh())->status->toBe('queued')->error->toBeNull();
+});
+
+it('puts a failed Facebook post back in the queue when Retry is pressed before its time', function () {
+    $this->travelTo('2026-12-26 09:00:00');
+    ($this->facebook)();
+    $post = ($this->later)(now()->addHours(3), [], ['status' => 'failed', 'error' => 'The connection broke', 'attempts' => 3]);
+
+    $this->postJson("/marketer/social/posts/{$post->id}/retry")->assertOk();
+    PublishSocialPostJob::dispatchSync($post->id);   // the job of a second click
+    expect($post->fresh())->status->toBe('queued')->error->toBeNull()->attempts->toBe(0)->and(($this->feedCalls)())->toBe(0);
+
+    $this->artisan('social:hand-over-facebook');
+    expect($post->fresh()->status)->toBe('scheduled');
+});
+
+it('counts the posts Facebook holds as scheduled in the AI department status', function () {
+    ($this->later)(now()->addHours(3));
+    ($this->later)(now()->addHours(4), [], ['status' => 'scheduled']);
+    ($this->later)(now()->addHours(5), [], ['status' => 'failed']);
+
+    ($this->api)('GET', 'department-status')->assertOk()->assertJsonPath('data.social.scheduled', 2);
+});
+
 // ---------------------------------------------------------------- campaign import (social:import-campaign)
 
 it('imports campaign rows as approved posts scheduled at their Cairo time, sends nothing, and the scheduler sends them when due', function () {
@@ -424,13 +720,13 @@ it('imports campaign rows as approved posts scheduled at their Cairo time, sends
     expect($fb->fresh()->status)->toBe('published');
 });
 
-it('updates a waiting post on a second import of the same key instead of adding one, and leaves a sent post alone', function () {
+it('updates a waiting post on a second import of the same key instead of adding one, and leaves a sent post alone', function (string $sent) {
     $this->travelTo('2026-12-26 09:00:00');
     $rows = [($this->row)('a'), ($this->row)('b')];
     $this->artisan('social:import-campaign', ['file' => ($this->campaignFile)($rows)])->assertSuccessful();
     $a = SocialPost::query()->orderBy('id')->firstOrFail();
     $b = SocialPost::query()->orderByDesc('id')->firstOrFail();
-    $b->update(['status' => 'published']);
+    $b->update(['status' => $sent]);
 
     $rows[0] = ['caption' => ['ar' => 'نص مصحح'], 'scheduled_at' => '2027-01-06 12:30'] + $rows[0];
     $rows[1] = ['caption' => ['ar' => 'تغيير بعد النشر']] + $rows[1];
@@ -445,8 +741,8 @@ it('updates a waiting post on a second import of the same key instead of adding 
         ->and($b->suggestion->fresh()->payload['caption'])->toBe(['ar' => 'كل سنة وأنتم طيبين']);
 
     $this->artisan('social:import-campaign', ['file' => ($this->campaignFile)($rows)])->expectsOutputToContain('updated: 0, unchanged: 1')->assertSuccessful();
-    expect(SocialPost::count())->toBe(2);
-});
+    expect(SocialPost::count())->toBe(2)->and($b->fresh()->status)->toBe($sent);
+})->with(['published' => ['published'], 'given to Facebook for later' => ['scheduled']]);
 
 it('reports every invalid row and writes nothing, with or without --dry-run', function () {
     $this->travelTo('2026-12-26 09:00:00');

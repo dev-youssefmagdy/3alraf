@@ -23,7 +23,7 @@ class SocialPublisher
     public function __construct(private SocialConnections $c) {}
 
     /**
-     * Sends one post and records the result; false = nothing was sent (already sent / being sent, or it waits for its page to go live).
+     * Sends one post and records the result; false = nothing was sent (already sent / being sent, or it waits for its page or its time).
      * The claim (queued | failed → publishing in one UPDATE) is what keeps a post from ever going out twice, whoever calls this: the queue
      * job, the Retry button or social:publish-due. $scheduled (publish-due only): a clear refusal by the platform (SocialException: nothing
      * was posted) puts the post back in the queue until MAX_ATTEMPTS; a dropped connection or a server error (HTTP 5xx) may be a call that
@@ -39,6 +39,12 @@ class SocialPublisher
             // it waits as a scheduled post, a failed one sent again with Retry too: social:publish-due sends it once the page is live
             DB::table('social_posts')->where('id', $postId)->whereIn('status', ['queued', 'failed'])
                 ->update(['status' => 'queued', 'error' => $reason, 'scheduled_at' => $post->scheduled_at ?? now()]);
+
+            return false;
+        }
+        if (! $scheduled && $post->platform === 'facebook' && $post->scheduled_at?->isFuture()) {
+            // Retry before its time: back in the queue, to be handed over to Facebook or sent at its time
+            DB::table('social_posts')->where('id', $postId)->where('status', 'failed')->update(['status' => 'queued', 'error' => null, 'attempts' => 0]);
 
             return false;
         }
@@ -61,6 +67,57 @@ class SocialPublisher
         return true;
     }
 
+    /**
+     * Creates a queued Facebook post on Facebook as a scheduled post: Facebook publishes it itself at scheduled_at. True = it was tried.
+     * Same claim as attempt(), so it never goes out twice, but `attempts` stays as it is: those tries belong to social:publish-due, which still
+     * sends the post at its time when Facebook does not take it. A clear refusal leaves it queued with the reason; any other error may have
+     * created it, so it is failed and a person looks in Meta Business Suite before pressing Retry.
+     */
+    public function handOver(SocialPost $post): bool
+    {
+        if ($this->blocked($post)) {
+            return false;
+        }
+        $claimed = DB::table('social_posts')->where('id', $post->id)->where('status', 'queued')
+            ->where('scheduled_at', $post->scheduled_at)   // moved to another time since this run listed it (re-import): not now
+            ->update(['status' => 'publishing', 'error' => null, 'updated_at' => now()]);
+        if (! $claimed) {
+            return false;
+        }
+        $post->refresh();
+        try {
+            [$id] = $this->publish($post, $post->scheduled_at->timestamp);
+            $post->update(['status' => 'scheduled', 'external_id' => $id]);
+        } catch (Throwable $e) {
+            Log::warning('facebook hand-over failed', ['post' => $post->id, 'error' => $e->getMessage()]);
+            $refused = $e instanceof SocialException && $e->getCode() < 500;
+            $post->update(['status' => $refused ? 'queued' : 'failed',
+                'error' => $refused ? mb_substr($e->getMessage(), 0, 2000) : __('marketing.social.errors.hand_over_unclear')]);
+        }
+
+        return true;
+    }
+
+    /**
+     * Every post Facebook still holds as scheduled, whoever made it. All pages of the list: a month of posts does not fit in one.
+     *
+     * @return list<array{id: string, scheduled_publish_time?: int}>
+     */
+    public function heldByFacebook(): array
+    {
+        $acc = SocialAccount::for('facebook');
+        $query = ['fields' => 'id,scheduled_publish_time', 'limit' => 100];
+        $held = [];
+        do {
+            $page = $this->c->graph($acc->account_id.'/scheduled_posts', $query, token: $acc->credential('access_token'));
+            array_push($held, ...$page['data']);
+            parse_str((string) parse_url($page['paging']['next'] ?? '', PHP_URL_QUERY), $query);
+            unset($query['access_token']);   // graph() sends it as a header; in the URL it would show in the text of a connection error
+        } while ($query && $page['data']);
+
+        return $held;
+    }
+
     /** Why the post must wait, or null: the product / category it shows has no live storefront page yet (its link and QR would open a 404). */
     public function blocked(SocialPost $post): ?string
     {
@@ -74,8 +131,12 @@ class SocialPublisher
         return $live ? null : __('marketing.social.errors.'.$s->target_entity_type.'_inactive');
     }
 
-    /** @return array{0:string,1:?string} */
-    public function publish(SocialPost $post): array
+    /**
+     * $at (Unix time, Facebook only): create it as a scheduled post of the platform instead of publishing it now.
+     *
+     * @return array{0:string,1:?string}
+     */
+    public function publish(SocialPost $post, ?int $at = null): array
     {
         $p = (array) $post->suggestion->payload;
         $acc = SocialAccount::for($post->platform);
@@ -84,7 +145,7 @@ class SocialPublisher
         }
 
         return match ($post->platform) {
-            'facebook' => $this->facebook($acc, $p),
+            'facebook' => $this->facebook($acc, $p, $at),
             'instagram' => $this->instagram($acc, $p),
             'tiktok' => $this->tiktok($acc, $p),
         };
@@ -103,7 +164,7 @@ class SocialPublisher
         return (bool) preg_match('~\.(mp4|mov|m4v)(\?|#|$)~i', $url);
     }
 
-    private function facebook(SocialAccount $acc, array $p): array
+    private function facebook(SocialAccount $acc, array $p, ?int $at = null): array
     {
         $page = $acc->account_id;
         $tok = $acc->credential('access_token');
@@ -111,17 +172,27 @@ class SocialPublisher
         $media = (array) ($p['media'] ?? []);
         $videos = array_values(array_filter($media, [self::class, 'isVideo']));
         $images = array_values(array_diff($media, $videos));
+        $later = $at ? ['published' => 'false', 'scheduled_publish_time' => $at, 'unpublished_content_type' => 'SCHEDULED'] : [];
 
         if ($videos) {
-            $id = $this->c->graph("$page/videos", ['file_url' => $videos[0], 'description' => $text], 'post', $tok)['id'];
-        } elseif (count($images) === 1) {
+            $id = $this->c->graph("$page/videos", ['file_url' => $videos[0], 'description' => $text] + $later, 'post', $tok)['id'];
+        } elseif (count($images) === 1 && ! $later) {
             $r = $this->c->graph("$page/photos", ['url' => $images[0], 'caption' => $text], 'post', $tok);
             $id = $r['post_id'] ?? $r['id'];
         } elseif ($images) {
-            $ids = array_map(fn ($u) => ['media_fbid' => $this->c->graph("$page/photos", ['url' => $u, 'published' => 'false'], 'post', $tok)['id']], $images);
-            $id = $this->c->graph("$page/feed", ['message' => $text, 'attached_media' => json_encode($ids)], 'post', $tok)['id'];
+            try {
+                $ids = array_map(fn ($u) => ['media_fbid' => $this->c->graph("$page/photos",
+                    ['url' => $u, 'published' => 'false'] + ($later ? ['temporary' => 'true'] : []), 'post', $tok)['id']], $images);
+            } catch (Throwable $e) {
+                // photos on their own post nothing: whatever stopped them, the post for later was not created and can be tried again
+                throw $later ? new SocialException($e->getMessage()) : $e;
+            }
+            $id = $this->c->graph("$page/feed", ['message' => $text, 'attached_media' => json_encode($ids)] + $later, 'post', $tok)['id'];
         } else {
-            $id = $this->c->graph("$page/feed", array_filter(['message' => $text, 'link' => $p['link'] ?? null]), 'post', $tok)['id'];
+            $id = $this->c->graph("$page/feed", array_filter(['message' => $text, 'link' => $p['link'] ?? null]) + $later, 'post', $tok)['id'];
+        }
+        if ($later) {
+            return [(string) $id, null];   // nobody can open it before its time
         }
 
         return [(string) $id, $this->quiet(fn () => $this->c->graph($id, ['fields' => 'permalink_url'], token: $tok)['permalink_url'] ?? null) ?? 'https://www.facebook.com/'.$id];

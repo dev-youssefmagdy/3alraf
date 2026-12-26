@@ -193,7 +193,7 @@ return [
             'open_post' => 'Open post',
             'retry' => 'Retry',
             'col' => ['platform' => 'Platform', 'post' => 'Post', 'status' => 'Status', 'time' => 'Time'],
-            'post_status' => ['queued' => 'Queued', 'publishing' => 'Publishing', 'published' => 'Published', 'failed' => 'Failed'],
+            'post_status' => ['queued' => 'Queued', 'scheduled' => 'Scheduled on Facebook', 'publishing' => 'Publishing', 'published' => 'Published', 'failed' => 'Failed'],
             'tiktok_mode' => ['direct' => 'Direct post', 'inbox' => 'Send to TikTok drafts (finish in the app)'],
             'privacy' => ['SELF_ONLY' => 'Only me', 'MUTUAL_FOLLOW_FRIENDS' => 'Friends', 'FOLLOWER_OF_CREATOR' => 'Followers', 'PUBLIC_TO_EVERYONE' => 'Everyone'],
             'fields' => [
@@ -228,7 +228,9 @@ return [
                 'not_failed' => 'Only failed posts can be retried.',
                 'product_inactive' => 'The product of this post is not active, so its page does not open. The post is published automatically once the product is active.',
                 'category_inactive' => 'The category of this post is not active, so its page does not open. The post is published automatically once the category is active.',
-                'interrupted' => 'Publishing was interrupted before it finished. Check the platform first, the post may already be there, then retry if it is not.',
+                'interrupted' => 'Publishing was interrupted before it finished. Check the platform first (for Facebook also the scheduled posts in Meta Business Suite), the post may already be there, then retry if it is not.',
+                'hand_over_unclear' => 'The connection broke while this post was being scheduled on Facebook, so it may already be there. Look at the scheduled posts in Meta Business Suite first, and press Retry only if it is not there.',
+                'still_scheduled' => 'More than an hour after its time this post is still scheduled on Facebook. Open it in Meta Business Suite and publish it there, or delete it there and then press Retry.',
             ],
             'guides' => [
                 'facebook' => [

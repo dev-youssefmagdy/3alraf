@@ -97,7 +97,7 @@ class SocialController extends Controller
     public function posts(Request $r)
     {
         $platform = in_array($r->query('platform'), (array) config('social.platforms'), true) ? $r->query('platform') : null;
-        $status = in_array($r->query('status'), ['queued', 'publishing', 'published', 'failed'], true) ? $r->query('status') : null;
+        $status = in_array($r->query('status'), ['queued', 'scheduled', 'publishing', 'published', 'failed'], true) ? $r->query('status') : null;
         $posts = SocialPost::query()->with('suggestion:id,title')
             ->when($platform, fn ($q) => $q->where('platform', $platform))->when($status, fn ($q) => $q->where('status', $status))
             ->latest('id')->paginate(25)->withQueryString();
