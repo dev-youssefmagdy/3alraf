@@ -73,6 +73,7 @@ final class Icons
             'upload' => '<path d="M12 16V5M7 9l5-5 5 5M5 20h14"/>',
             'camera' => '<path d="M4 8h3l2-3h6l2 3h3a1 1 0 011 1v9a1 1 0 01-1 1H4a1 1 0 01-1-1V9a1 1 0 011-1z"/><circle cx="12" cy="13" r="3.5"/>',
             'image' => '<rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="1.6"/><path d="M21 16l-5-5-9 9"/>',
+            'play' => '<path d="M7 4.5v15l12-7.5z"/>',
             'filter' => '<path d="M4 5h16l-6 8v6l-4-2v-4z"/>',
             'calendar' => '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/>',
             'clock' => '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',

@@ -6,6 +6,7 @@ use App\Models\CreativeJob;
 use App\Models\MarketingAgentRun;
 use App\Models\MarketingMemory;
 use App\Models\MarketingSuggestion;
+use App\Models\SocialAccount;
 use App\Services\Creative\CreativeStudio;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
@@ -30,8 +31,10 @@ class AiDepartmentOverview
         $suggestions = MarketingSuggestion::query()->whereIn('status', self::AWAITING);
         $social = Schema::hasTable('social_posts')
             ? ['published' => DB::table('social_posts')->where('status', 'published')->where('published_at', '>=', $week)->count(),
-                'failed' => DB::table('social_posts')->where('status', 'failed')->where('updated_at', '>=', $week)->count(),
-                'scheduled' => DB::table('social_posts')->where('status', 'queued')->count()]
+                'failed' => DB::table('social_posts')->where('status', 'failed')   // by its time too: a post can fail weeks before it (Facebook's own schedule)
+                    ->where(fn ($q) => $q->where('updated_at', '>=', $week)->orWhere('scheduled_at', '>=', $week))->count(),
+                'scheduled' => DB::table('social_posts')->where('status', 'scheduled')   // a queued post of a manual platform goes nowhere until a person uploads it
+                    ->orWhere(fn ($q) => $q->where('status', 'queued')->whereNotIn('platform', SocialAccount::manualPlatforms()))->count()]
             : null;
         $data = [
             'approvals' => ['awaiting' => (clone $suggestions)->count(),

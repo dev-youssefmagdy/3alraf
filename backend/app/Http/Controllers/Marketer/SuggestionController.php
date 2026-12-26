@@ -144,9 +144,9 @@ class SuggestionController extends Controller
     {
         return $this->run(function () use ($r, $id) {
             $s = $this->repo->findOrFail($id);
-            $platform = $s->type === SuggestionTypeKey::SOCIAL_CONTENT ? (string) ($s->payload['platform'] ?? '') : null;
-            if ($platform !== null && ! SocialAccount::for($platform)->isConnected()) {
-                return response()->json(['success' => false, 'message' => __('marketing.social.errors.not_connected', ['platform' => $platform])], 422);
+            $account = $s->type === SuggestionTypeKey::SOCIAL_CONTENT ? SocialAccount::for((string) ($s->payload['platform'] ?? '')) : null;
+            if ($account && ! $account->isConnected() && ! $account->isManual()) {   // on manual a person uploads the post: no connection needed
+                return response()->json(['success' => false, 'message' => __('marketing.social.errors.not_connected', ['platform' => $account->platform])], 422);
             }
             if ($s->type === SuggestionTypeKey::PURCHASE_ORDER && ! PurchaseOrderSuggestionType::lines((array) $s->payload)) {
                 return response()->json(['success' => false, 'message' => __('marketing.suggestions.errors.po_no_items')], 422);
@@ -156,7 +156,8 @@ class SuggestionController extends Controller
                 $s = $this->engine->submit($s, SuggestionActor::marketer($r->user('marketer')));
             }
             $this->engine->approve($s, $r->user('marketer'), $r->input('note'));
-            // a social post is published as soon as it is approved (approve needs social.publish; apply re-checks the approval + content hash)
+            // a social post is published as soon as it is approved, or left for a person on a manual platform (approve needs social.publish;
+            // apply re-checks the approval + content hash)
             // so is a purchase order from photos: approving it makes the DRAFT purchase order right away (edited and received in the admin panel)
             // ?apply=1 = the "Approve and apply" button: both steps from one click, for any type (apply options keep their defaults)
             $auto = in_array($s->type, [SuggestionTypeKey::SOCIAL_CONTENT, SuggestionTypeKey::PURCHASE_ORDER], true);
@@ -168,7 +169,7 @@ class SuggestionController extends Controller
 
                 return $this->ok(match (true) {
                     $s->type === SuggestionTypeKey::PURCHASE_ORDER => __('marketing.suggestions.purchase.approved_drafted', ['number' => $exec->after['number'] ?? '']),
-                    $s->type === SuggestionTypeKey::SOCIAL_CONTENT => __('marketing.social.approved_published'),
+                    $account !== null => __('marketing.social.'.($account->isManual() ? 'approved_for_upload' : 'approved_published')),
                     default => __('marketing.suggestions.done.approved_applied'),
                 });
             }

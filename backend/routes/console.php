@@ -54,5 +54,7 @@ Schedule::command('social:prune-media')->dailyAt('05:25')->withoutOverlapping()-
 // Push notifications: announce flash sales / bundles / products that went live (once each; Admin → Push notifications switches them off).
 Schedule::command('push:auto')->everyTenMinutes()->withoutOverlapping()->onOneServer();
 
-// Social: scheduled posts go out at their time (kept in `social_posts`, not in a delayed queue job). Last in this file: a video post can take minutes.
+// Social: scheduled posts go out at their time (kept in `social_posts`, not in a delayed queue job). Last two in this file: a video post can take minutes.
 Schedule::command('social:publish-due')->everyFiveMinutes()->withoutOverlapping(30)->onOneServer();
+// Facebook posts are given to Facebook before their time, as its own scheduled posts; one it has not taken still goes out with the line above.
+Schedule::command('social:hand-over-facebook')->everyFiveMinutes()->withoutOverlapping(30)->onOneServer();

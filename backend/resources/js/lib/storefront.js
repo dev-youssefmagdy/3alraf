@@ -501,7 +501,7 @@ function init() {
     /* ---------- checkout ---------- */
     $('[data-checkout]').each(function () {
         const $f = $(this);
-        let shippingOpts = [], shippingRate = null;
+        let shippingOpts = [], shippingRate = null, quoteNo = 0;
 
         const cityId = () => {
             const $a = $f.find('input[name=address_id]:checked');
@@ -509,13 +509,17 @@ function init() {
         };
         const quote = (fromApply) => {
             const data = $f.find('input[name=address_id]:checked, [name=city_id], [name=address], [name=shipping_company_id], input[name=payment_method_id]:checked, input[name=prepay_method_id]:checked, [name=discount_code], input[name=packaging_option_id]:checked').serialize();
+            const no = ++quoteNo;
             return $.post(sf.routes.quote, data).done((r) => {
+                if (no !== quoteNo) return; // a late answer for an earlier choice: its minimum would lock or open the button for the wrong zone
                 renderTotals($f.find('[data-totals]'), r.data.totals, { shipping: true });
                 togglePrepay(r.data.totals);
+                toggleMinimum(r.data.min_order);
                 const applied = !!(fromApply && $f.find('[name=discount_code]').val());
                 if (applied) toastr.success(T.code_applied);
                 if (fromApply !== undefined) $f.find('[data-code-ok]').toggleClass('hidden', !applied).toggleClass('flex', applied);
             }).fail((xhr) => {
+                if (no === quoteNo) toggleMinimum(null); // the note on the page is the earlier zone's; the server still checks the order itself
                 const errs = xhr.responseJSON?.errors || {};
                 if (errs.discount_code) { $f.find('[name=discount_code]').val(''); $f.find('[data-code-ok]').addClass('hidden').removeClass('flex'); toastr.error(errs.discount_code[0]); quote(false); return; }
                 toastr.error(firstError(xhr));
@@ -525,6 +529,11 @@ function init() {
             $f.find('[data-checkout-lines]').html(c.items.map((i, k) => '<div class="flex items-center gap-3">' + thumb(i, k, 'size-11')
                 + '<div class="min-w-0 flex-1"><p class="line-clamp-1 text-xs font-bold text-slate-950">' + esc(i.name) + '</p><p class="text-xs text-slate-600"><bdi>' + i.qty + ' &times; ' + money(i.unit_price) + '</bdi></p></div>'
                 + '<b class="whitespace-nowrap text-xs font-bold text-slate-950">' + money(i.qty * i.unit_price) + '</b></div>').join(''));
+        }
+        function toggleMinimum(m) { // the chosen zone may ask for more than the cart did
+            const short = Number(m?.remaining || 0) > 0;
+            $f.find('[data-zone-min-note]').toggleClass('hidden', !short).text(short ? (shippingRate ? T.min_order_zone : T.min_order_more).replace(':min', money(m.amount)).replace(':more', money(m.remaining)) : '');
+            $f.find('[type=submit]').prop('disabled', short);
         }
         function togglePrepay(t) { // COD with a delivery fee to prepay: ask for the online/wallet method
             const cod = $f.find('input[name=payment_method_id]:checked').data('type') === 'cod';
@@ -566,7 +575,7 @@ function init() {
         }
         function loadShipping() {
             const city = cityId();
-            shippingRate = null; $f.find('[data-shipping-input]').val('');
+            shippingRate = null; $f.find('[data-shipping-input]').val(''); toggleMinimum(null); // the earlier zone's note, also when this request fails
             if (!city) { $f.find('[data-shipping-options]').html('<p class="rounded-2xl bg-slate-100 px-4 py-3 text-slate-600">' + esc(T.select_city_hint) + '</p>'); applyCodRule(); quote(); return; }
             $.get(sf.routes.shipping, { city_id: city }).done((r) => {
                 shippingOpts = r.data.options;
@@ -638,7 +647,7 @@ function init() {
             if (errs && !$f.find('.is-invalid').length) $sum[0].scrollIntoView({ block: 'center', behavior: 'smooth' });
         });
         $f.on('change', 'input[name=address_id]', function () { $f.find('[data-step=address]').removeClass('is-error').find('.field-error').remove(); });
-        $(document).on('cart:updated', (_e, c) => { if (!c.items.length) { location.href = sf.routes.cart; return; } renderLines(c); });
+        $(document).on('cart:updated', (_e, c) => { if (!c.items.length) { location.href = sf.routes.cart; return; } renderLines(c); if (shippingRate) quote(); });
         if (cart.items.length) renderLines(cart);
         loadShipping();
     });
@@ -690,4 +699,5 @@ function init() {
     });
 
     loadCart();
+    window.addEventListener('pageshow', (e) => { if (e.persisted) loadCart(); }); // Back to a page the browser kept: a checkout locked by the minimum order must open once the cart has grown
 }

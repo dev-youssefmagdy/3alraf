@@ -102,6 +102,17 @@ class _CheckoutPageState extends ConsumerState<CheckoutPage> {
                         AppSpacing.lg,
                       ),
                       children: [
+                        if (s.belowMinOrder) ...[
+                          NoteBar(
+                            text: l10n.cartMinOrderNotice(
+                              l10n.money(s.quote!.minOrderRemaining, currency),
+                            ),
+                            icon: Icons.info_outline_rounded,
+                            background: context.extra.sunSoft,
+                            foreground: context.extra.warningText,
+                          ),
+                          const SizedBox(height: AppSpacing.smd),
+                        ],
                         SectionCard(
                           number: index + 1,
                           title: _stepLabel(context, s.step),

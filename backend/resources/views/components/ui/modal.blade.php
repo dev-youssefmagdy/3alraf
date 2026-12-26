@@ -1,7 +1,7 @@
 {{-- Modal (Figma Modal): centred dialog on desktop, bottom sheet below 768 (same markup, CSS). Open with [data-modal-open="id"], close with [data-modal-close], Esc or the backdrop.
-     size sm | md | lg. Slots: default = body, footer = actions. role=dialog aria-modal; focus is trapped and restored (ui.js). --}}
+     size sm | md | lg | xl. Slots: default = body, footer = actions. role=dialog aria-modal; focus is trapped and restored (ui.js). --}}
 @props(['id', 'title' => null, 'size' => 'md'])
-@php $w = ['sm' => 'md:max-w-sm', 'md' => 'md:max-w-lg', 'lg' => 'md:max-w-2xl'][$size] ?? 'md:max-w-lg'; @endphp
+@php $w = ['sm' => 'md:max-w-sm', 'md' => 'md:max-w-lg', 'lg' => 'md:max-w-2xl', 'xl' => 'md:max-w-5xl'][$size] ?? 'md:max-w-lg'; @endphp
 <div id="{{ $id }}" data-modal class="fixed inset-0 z-[60] hidden items-end justify-center md:items-center md:p-4" aria-hidden="true">
     <div data-modal-backdrop class="absolute inset-0"></div>
     <div role="dialog" aria-modal="true" @if ($title) aria-labelledby="{{ $id }}-t" @endif tabindex="-1" {{ $attributes->merge(['class' => "sheet relative flex max-h-[90dvh] flex-col $w"]) }}>

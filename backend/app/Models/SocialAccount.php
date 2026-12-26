@@ -26,6 +26,18 @@ class SocialAccount extends Model
         return $this->exists && $this->status === 'connected';
     }
 
+    /** Automatic posting is off: a person uploads the platform's posts, the scheduler never sends them. */
+    public function isManual(): bool
+    {
+        return (bool) $this->setting('manual');
+    }
+
+    /** @return list<string> */
+    public static function manualPlatforms(): array
+    {
+        return static::query()->get()->filter->isManual()->pluck('platform')->all();
+    }
+
     public function credential(string $key): ?string
     {
         return ($this->credentials ?? [])[$key] ?? null;

@@ -35,6 +35,8 @@
                 <h2 id="co-shipping" class="flex items-center gap-3 font-display text-[22px]/[30px] font-bold text-slate-950">{!! $step(2) !!}{{ __('store.shipping_method') }}</h2>
                 <div class="space-y-3 text-sm" data-shipping-options><p class="rounded-2xl bg-slate-100 px-4 py-3 text-slate-600">{{ __('store.select_city_hint') }}</p></div>
                 <input type="hidden" name="shipping_company_id" value="" data-shipping-input>
+                {{-- minimum order of the chosen zone: storefront.js fills both notes from the quote and switches the order button off while something is missing --}}
+                <p class="hidden rounded-2xl bg-sun-100 px-4 py-3 text-sm font-semibold text-slate-950" role="status" data-zone-min-note></p>
             </section>
 
             <section class="panel space-y-3 border-2 lg:p-6" aria-labelledby="co-payment">
@@ -104,6 +106,7 @@
             <p class="-mt-2 hidden items-center gap-1.5 text-xs font-bold text-emerald-700" data-code-ok>{!! $svg('m5 12 5 5L20 7', 'size-4') !!}{{ __('store.code_applied') }}</p>
             @include('storefront._packaging')
             <dl class="space-y-2.5 border-t border-slate-200 pt-4 text-sm" data-totals></dl>
+            <p class="hidden rounded-2xl bg-sun-100 px-4 py-3 text-sm font-semibold text-slate-950" data-zone-min-note></p>
             <button type="submit" class="btn btn-primary btn-lg w-full">{{ __('store.place_order') }}</button>
             <p class="text-center text-xs/[18px] text-slate-600">{{ __('store.order_policy_note') }}
                 <a class="font-bold text-brand-600 underline" href="{{ route('storefront.pages.show', 'returns-policy') }}" target="_blank" rel="noopener">{{ __('store.returns_policy') }}</a></p>

@@ -11,7 +11,8 @@ use Illuminate\Queue\InteractsWithQueue;
 /**
  * Publishes one SocialPost right away (approval without a future time, or the Retry button). One try only: a retry after a half-finished
  * call could post twice, so a failure is recorded and a person retries from Social → Published posts. A post already publishing /
- * published is never sent again (SocialPublisher::attempt). Posts with a future time are sent by `social:publish-due`, not by a delayed job.
+ * published is never sent again (SocialPublisher::attempt). Posts with a future time are sent by `social:publish-due`, not by a delayed job;
+ * Retry on a Facebook post whose time is still ahead only puts it back in that queue.
  */
 class PublishSocialPostJob implements ShouldQueue
 {
