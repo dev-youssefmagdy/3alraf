@@ -13,6 +13,7 @@ return [
     'order' => "Happy to have your order 🌸 Start here:\n{link}\nThen \"Add to cart\", \"Checkout\", your address and the payment method, and finally \"Place order\".",
     'ask' => "Thank you for your message 🌸 Which product is it? Its name or a photo is enough.\nAll our products are here:\n{link}",
     'offers' => "Our offers are published on the website 🌸 Start here:\n{link}",
+    'coupon' => 'A discount code counts on products at their full price, one code per order. Reduced products and bundles already have their discount, so a code does not count on them.',
     'shipping' => 'We deliver safely and quickly to all governorates of Egypt. The shipping cost shows at checkout for your governorate, before you place the order.',
     'payment' => 'You can pay with an e-wallet such as Vodafone Cash, with InstaPay or with your bank card. You choose at checkout on the website.',
     'returns' => "Our full return and exchange policy is here:\n{link}\nOur team has your message and will follow up with you here.",

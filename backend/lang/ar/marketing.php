@@ -40,7 +40,7 @@ return [
         'ai_studio' => 'الاستوديو الإبداعي',
         'ai_memory' => 'ذاكرة النشاط',
         'ai_runs' => 'سجل النشاط',
-        'support_settings' => 'إعدادات المساعد الذكي',
+        'support_settings' => 'إعدادات الردود الآلية',
         'suggestions_log' => 'سجل التنفيذ والموافقات',
         'gift_finder' => 'الإحصاءات والسجل',
         'gift_tags' => 'وسوم الهدايا',

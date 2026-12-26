@@ -80,7 +80,7 @@
         <x-ui.form-section :title="$t('try')" :description="$t('try_hint')">
             <div data-span-all><x-ui.textarea name="message" rows="2" dir="auto" maxlength="1000" :label="$t('try_message')" required /></div>
             <x-ui.select name="kind" :label="$t('try_kind')" :options="__('support.kind')" />
-            <x-ui.select name="post" searchable :label="$t('try_post')" :placeholder="$t('try_no_post')" :options="$posts" />
+            <x-ui.select name="post" :label="$t('try_post')" :placeholder="$t('try_no_post')" :options="$posts" />
             <div data-span-all class="flex justify-end"><x-ui.button type="submit" variant="secondary" icon="sparkles">{{ $t('try_button') }}</x-ui.button></div>
             <div data-span-all data-try-result role="status" class="hidden space-y-3 rounded-xl bg-panel-surface-sunken p-4 text-sm text-panel-text">
                 @foreach (['templates', 'rule', 'private', 'public', 'silent'] as $part)

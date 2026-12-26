@@ -23,7 +23,7 @@ class SupportReplies
     /** Template => its placeholders. A {link} is required where it is named; a public text never has one, Facebook counts the links of a Page. */
     public const TEMPLATES = [
         'private' => ['greeting' => ['link'], 'product' => ['product', 'link'], 'price' => ['product', 'link'], 'category' => ['category', 'link'], 'search' => ['words', 'link'],
-            'more' => ['name', 'link'], 'order' => ['link'], 'ask' => ['link'], 'offers' => ['link'], 'shipping' => [], 'payment' => [], 'returns' => ['link'],
+            'more' => ['name', 'link'], 'order' => ['link'], 'ask' => ['link'], 'offers' => ['link'], 'coupon' => [], 'shipping' => [], 'payment' => [], 'returns' => ['link'],
             'human' => [], 'thanks' => [], 'footer' => []],
         'public' => ['comment_sent' => [], 'comment_site' => ['name'], 'comment_human' => [], 'comment_thanks' => []],
     ];
@@ -34,6 +34,7 @@ class SupportReplies
     private const RULES = [
         'spam' => 'اربح|ربح يومي|قروض|زياده متابعين|متابعين حقيقيين|bitcoin|crypto|forex|(?:earn|make) money|work from home|loans?|followers|community standards|copyright infringement|meta (?:support|business) team'
             .'|your page (?:has been|will be)|verify your (?:page|account)|سيتم (?:تعطيل|اغلاق|حذف) (?:ال)?(?:صفح|حساب)\p{L}*|انتهاك (?:ال)?(?:حقوق|معايير)\p{L}*',
+        'coupon' => '(?:ال|لل)?(?:كود|كوبون)(?: \p{L}+){0,3} (?:مش|مو|ما|م\p{L}+ش|بي?رفض|مرفوض)(?: \p{L}+)?|(?:مش|م\p{L}+ش)(?: \p{L}+){0,2} (?:ال)?(?:كود|كوبون)|(?:كود|كوبون)ين|(?:اكتر|اكثر) من (?:كود|كوبون)|(?:code|coupon)s?\b.*\b(?:not|doesn t|isn t|invalid|won t)\b.*|(?:two|2) (?:codes|coupons)',
         'complaint' => 'شكوي|اشتكي|هشتكي|مشكله|مشاكل|نصب|نصاب(?:ه|ين)?|حرامي(?:ه)?|سرقه|بتسرقوا|وحش(?:ه|ين)?|سيي(?:ه|ين)?|سي جدا|زفت|زباله|اسوا|مقرف(?:ه)?|قرف|كداب(?:ين)?|كذاب(?:ين)?|كذب|زعلان(?:ه)?|زهقت|فاشل(?:ه|ين)?'
             .'|مكسور(?:ه)?|تالف(?:ه)?|بايظ(?:ه)?|خربان(?:ه)?|عطلان(?:ه)?|مش (?:شغال|شغاله|بيشتغل|بتشتغل|محترم|محترمين|زي الصور|زي الصوره)|م(?:ا ?)?(?:بيشتغل|بتشتغل|اشتغل)ش|ناقص(?:ه)?|غلط|مضروب(?:ه)?|حسبي الله|منكم لله|قله ذوق'
             .'|محدش (?:بيرد|رد|رد عليا)|مش بتردوا?|مبتردوش|scam(?:mers?)?|fraud|broken|damaged|defective|wrong (?:item|product|order)|complain(?:t)?|terrible|worst|awful|angry|disappointed',
@@ -115,7 +116,7 @@ class SupportReplies
             $keys = array_values(array_diff([$public ? 'comment_human' : 'human'], $past['templates']));
         }
         $texts = array_map(fn ($key) => $this->text($key, $lang, $about['name'][$lang] ?? '', $link), $keys);
-        if ($texts && $keys !== ['thanks'] && $auto && ! in_array('footer', $past['templates'], true) && (! $public || preg_match('~https?://~', implode($texts)))) {
+        if ($texts && $why === null && $keys !== ['thanks'] && $auto && ! in_array('footer', $past['templates'], true) && (! $public || preg_match('~https?://~', implode($texts)))) {
             $keys[] = 'footer';
             $texts[] = $this->text('footer', $lang);
         }
@@ -208,6 +209,9 @@ class SupportReplies
         }
         $thanks = $this->has('thanks', $t);
         $happy = $this->has('praise', (string) preg_replace('/(?:مش|مو|not) \p{L}+/u', ' ', $t)) || preg_match(self::HAPPY, $text);
+        if ($this->has('coupon', $t)) {
+            return $pick('offers', ['coupon']);
+        }
         foreach (['complaint' => 'complaint', 'order' => 'order_tracking', 'asks_person' => 'general'] as $rule => $intent) {
             if ($this->has($rule, $t) || ($rule === 'complaint' && preg_match(self::ANGRY, $text))) {
                 return $pick($intent, $person, $rule);

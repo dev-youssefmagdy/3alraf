@@ -3,6 +3,7 @@
 // Automatic replies: rules and templates (no AI), the link instead of a price, private replies to comments, manners, and the templates in the panel.
 
 use App\Jobs\SupportReplyJob;
+use App\Models\Bundle;
 use App\Models\Category;
 use App\Models\MarketingSuggestion;
 use App\Models\Product;
@@ -32,6 +33,7 @@ beforeEach(function () {
     };
     $this->watch = ($this->product)('ساعة جنيفا رجالي سوار جلد', 'Geneva Men Watch Leather Band', 'geneva-leather');
     ($this->product)('ساعة كوارتز رجالي سوار معدن', 'Quartz Men Watch Metal Band', 'quartz-metal');
+    Bundle::create(['name' => ['ar' => 'باكدج العناية', 'en' => 'Care Bundle'], 'slug' => 'care', 'price' => '500.00', 'is_active' => true]);
     $suggestion = MarketingSuggestion::create(['type' => 'social_content', 'title' => 'post', 'status' => 'applied', 'source' => 'panel', 'priority' => 'normal', 'payload' => [], 'content_hash' => 'h1',
         'target_entity_type' => 'product', 'target_entity_id' => $this->watch->id]);
     $this->post = SocialPost::create(['suggestion_id' => $suggestion->id, 'platform' => 'facebook', 'status' => 'published', 'external_id' => '123456789_777000', 'published_at' => now()]);
@@ -91,6 +93,9 @@ it('chooses the template and the link', function (string $text, array $templates
     'complaint' => ['المنتج وصل مكسور', ['human'], null],
     'order' => ['فين الاوردر بتاعي', ['human'], null],
     'thanks' => ['شكرا جدا', ['thanks'], null],
+    'a code that does not work' => ['الكود مش شغال', ['coupon'], null],
+    'two codes' => ['ينفع استخدم كودين؟', ['coupon'], null],
+    'bundles' => ['عندكم باكدجات؟', ['category'], '/bundles'],
     'spam' => ['اربح 1000 دولار يوميا', [], null],
     'an emoji' => ['👍', [], null],
 ]);

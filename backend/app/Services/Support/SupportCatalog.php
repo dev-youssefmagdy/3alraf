@@ -2,6 +2,7 @@
 
 namespace App\Services\Support;
 
+use App\Models\Bundle;
 use App\Models\Category;
 use App\Models\Product;
 use App\Models\SocialPost;
@@ -16,7 +17,7 @@ use Illuminate\Support\Str;
  * Words are compared without their spelling differences and endings (stem), and a rare word counts more than a common one, so "كريم شيرا" is
  * one product while "كريم" is many. Many equal products become the category they share, or the site's search page.
  *
- * @phpstan-type Target array{type: 'product'|'category'|'search', slug: string, name: array<string, string>}
+ * @phpstan-type Target array{type: 'product'|'category'|'search', slug: string, name: array<string, string>, bundle?: true}  a bundle is answered like a product, the page of all bundles (no slug) like a category
  */
 class SupportCatalog
 {
@@ -104,6 +105,7 @@ class SupportCatalog
         return match ($s?->target_entity_type) {
             'product' => $this->product('id', $s->target_entity_id),
             'category' => $this->category(Category::query()->find($s->target_entity_id)),
+            'bundle' => $this->bundle('id', $s->target_entity_id),
             default => null,
         } ?? $this->ofLink((string) ($s?->payload['link'] ?? ''));
     }
@@ -112,11 +114,15 @@ class SupportCatalog
     public function ofLink(string $text): ?array
     {
         $host = preg_quote(Str::after((string) parse_url((string) config('app.url'), PHP_URL_HOST), 'www.'), '~');
-        if (! preg_match('~'.$host.'(?::\d+)?/(?:[a-z]{2}/)?(product|category)/([\p{L}\p{N}_-]+)~iu', rawurldecode($text), $m)) {
+        if (! preg_match('~'.$host.'(?::\d+)?/(?:[a-z]{2}/)?(product|category|bundle)/([\p{L}\p{N}_-]+)~iu', rawurldecode($text), $m)) {
             return null;
         }
 
-        return strtolower($m[1]) === 'product' ? $this->product('slug', $m[2]) : $this->category(Category::query()->firstWhere('slug', $m[2]));
+        return match (strtolower($m[1])) {
+            'product' => $this->product('slug', $m[2]),
+            'bundle' => $this->bundle('slug', $m[2]),
+            default => $this->category(Category::query()->firstWhere('slug', $m[2])),
+        };
     }
 
     /** Whether the text has a word that could name a product, one we sell or not. */
@@ -134,6 +140,9 @@ class SupportCatalog
     /** What the customer's own words name, or null when they name nothing we sell. */
     public function ofWords(string $text): ?array
     {
+        if (preg_match('/(?<!\p{L})(?:ال|لل|بال)?(?:باكد?ي?دج|باكيج|بكج|باندل|باق)(?:ه|ات|ز)?(?!\p{L})(?! ورد)|\b(?:bundle|package)s?\b/u', self::normalise($text))) {
+            return $this->bundle();
+        }
         $words = $this->words($text);
         if (! $words) {
             return null;
@@ -173,6 +182,10 @@ class SupportCatalog
     /** @param  Target  $target */
     public function url(array $target, string $locale): string
     {
+        if ($target['bundle'] ?? false) {
+            return $target['slug'] === '' ? route('storefront.bundles.index', ['locale' => $locale]) : route('storefront.bundle.show', ['locale' => $locale, 'slug' => $target['slug']]);
+        }
+
         return match ($target['type']) {
             'product' => route('storefront.product.show', ['locale' => $locale, 'slug' => $target['slug']]),
             'category' => route('storefront.category.show', ['locale' => $locale, 'slug' => $target['slug']]),
@@ -189,6 +202,17 @@ class SupportCatalog
         }
 
         return $p ? $this->category($p->categories->first()) : null;
+    }
+
+    /** One bundle, or the page of all of them when it is not named or not on sale any more; null when there is none. */
+    private function bundle(string $by = 'id', int|string $value = 0): ?array
+    {
+        $b = Bundle::query()->live()->firstWhere($by, $value);
+        if ($b) {
+            return ['type' => 'product', 'slug' => $b->slug, 'name' => $this->name($b->getTranslations('name')), 'bundle' => true];
+        }
+
+        return Bundle::query()->live()->exists() ? ['type' => 'category', 'slug' => '', 'name' => ['ar' => 'الباكدجات', 'en' => 'Bundles'], 'bundle' => true] : null;
     }
 
     private function category(?Category $c): ?array
