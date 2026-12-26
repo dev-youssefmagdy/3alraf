@@ -236,7 +236,7 @@ return [
         'filters' => ['all' => 'الكل', 'status' => 'الحالة', 'type' => 'النوع', 'priority' => 'الأولوية', 'from' => 'من', 'to' => 'إلى', 'search' => 'بحث',
             'product' => 'رقم المنتج', 'category' => 'التصنيف', 'apply' => 'تصفية', 'reset' => 'مسح', 'sort' => 'الترتيب', 'target' => 'نوع الهدف'],
         'sorts' => ['newest' => 'الأحدث', 'oldest' => 'الأقدم', 'priority' => 'الأولوية', 'updated' => 'آخر تحديث'],
-        'targets' => ['purchase_order' => 'أمر شراء', 'product' => 'منتجات', 'category' => 'تصنيفات', 'brand' => 'ماركات', 'static_page' => 'صفحات ثابتة', 'bundle' => 'باندلز', 'blog_post' => 'مقالات',
+        'targets' => ['purchase_order' => 'أمر شراء', 'product' => 'منتجات', 'category' => 'تصنيفات', 'brand' => 'ماركات', 'static_page' => 'صفحات ثابتة', 'bundle' => 'باندلز', 'blog_post' => 'مقالات', 'social_post' => 'منشور سوشيال ميديا',
             'custom_page' => 'صفحات مخصصة', 'site' => 'الصفحة الرئيسية', 'banner' => 'بنر', 'flash_sale' => 'عرض خاطف', 'discount_code' => 'كوبون', 'social_media_asset' => 'مكتبة السوشيال ميديا', 'marketing_theme' => 'ثيم موسمي'],
         'cols' => ['id' => '#', 'title' => 'العنوان', 'type' => 'النوع', 'target' => 'الهدف', 'status' => 'الحالة', 'priority' => 'الأولوية', 'source' => 'المصدر',
             'created' => 'تاريخ الإنشاء', 'version' => 'الإصدار', 'actor' => 'بواسطة', 'action' => 'الإجراء', 'when' => 'الوقت', 'kind' => 'العملية', 'result' => 'النتيجة',

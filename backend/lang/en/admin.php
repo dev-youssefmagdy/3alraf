@@ -527,7 +527,7 @@ return [
             'filters' => ['all' => 'All', 'status' => 'Status', 'type' => 'Type', 'priority' => 'Priority', 'from' => 'From', 'to' => 'To', 'search' => 'Search',
                 'product' => 'Product ID', 'category' => 'Category', 'apply' => 'Filter', 'reset' => 'Reset', 'sort' => 'Sort', 'target' => 'Target type'],
             'sorts' => ['newest' => 'Newest', 'oldest' => 'Oldest', 'priority' => 'Priority', 'updated' => 'Recently updated'],
-            'targets' => ['purchase_order' => 'Purchase order', 'product' => 'Products', 'category' => 'Categories', 'brand' => 'Brands', 'static_page' => 'Static pages', 'bundle' => 'Bundles', 'blog_post' => 'Blog posts',
+            'targets' => ['purchase_order' => 'Purchase order', 'product' => 'Products', 'category' => 'Categories', 'brand' => 'Brands', 'static_page' => 'Static pages', 'bundle' => 'Bundles', 'blog_post' => 'Blog posts', 'social_post' => 'Social post',
                 'custom_page' => 'Custom pages', 'site' => 'Home page', 'banner' => 'Banner', 'flash_sale' => 'Flash sale', 'discount_code' => 'Coupon', 'social_media_asset' => 'Social media library', 'marketing_theme' => 'Seasonal theme'],
             'cols' => ['id' => '#', 'title' => 'Title', 'type' => 'Type', 'target' => 'Target', 'status' => 'Status', 'priority' => 'Priority', 'source' => 'Source',
                 'created' => 'Created', 'version' => 'Version', 'actor' => 'By', 'action' => 'Action', 'when' => 'When', 'kind' => 'Operation', 'result' => 'Result',

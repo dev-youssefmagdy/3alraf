@@ -5,7 +5,7 @@
     <div class="space-y-5" data-media-viewer>
         <p class="text-xs text-panel-text-muted">{{ __('marketing.social.media_hint') }}</p>
         @foreach ($media as $n => $u)
-            <figure data-media-slide="{{ $n }}" tabindex="-1" class="overflow-x-auto outline-none">
+            <figure data-media-slide="{{ $n }}" tabindex="-1" class="overflow-x-auto overflow-y-hidden outline-none">
                 @if (\App\Services\Social\SocialPublisher::isVideo($u))
                     <video src="{{ $u }}" controls preload="metadata" playsinline class="h-[64dvh] w-full rounded-lg bg-black"></video>
                 @else
