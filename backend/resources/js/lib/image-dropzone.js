@@ -24,6 +24,38 @@ function sync(root) {
     root.toggleAttribute('data-dirty', itemsOf(root).length > 0);
 }
 
+/** Single field with data-save-url: the picked file is stored at once. When that fails it stays picked, so saving the form sends it. */
+async function saveNow(root) {
+    const item = itemsOf(root)[0];
+    if (!root.dataset.saveUrl || !item) return;
+    const data = new FormData();
+    data.append('image', item.file);
+    await postImage(root, data);
+}
+
+/** Store a variant picture ({image} or {image_id}) and show it as the saved one. Resolves to true once stored. */
+export async function postImage(root, data) {
+    root.classList.add('pointer-events-none', 'opacity-50');
+    try {
+        const res = await $.ajax({ url: root.dataset.saveUrl, method: 'POST', data, processData: false, contentType: false });
+        const img = root.querySelector('[data-dz-img]');
+        img.src = img.dataset.dzOriginal = res.data.thumb;
+        root.setAttribute('data-filled', '');
+        itemsOf(root).length = 0;
+        sync(root);
+        clearError(root);
+        $('[data-variant-image-grid]').replaceWith(res.data.html);
+        window.toastr?.success(res.message);
+        return true;
+    } catch (xhr) {
+        const errors = xhr.responseJSON?.errors;
+        window.toastr?.error(errors ? Object.values(errors)[0][0] : xhr.responseJSON?.message || window.__t?.error || 'Error');
+        return false;
+    } finally {
+        root.classList.remove('pointer-events-none', 'opacity-50');
+    }
+}
+
 function clearError(root) {
     inputOf(root).classList.remove('is-invalid');
     $(root).next('.field-error').remove();
@@ -72,7 +104,7 @@ function add(root, files) {
     if (!fresh.length) return;
 
     // ajax-form waits for this before it builds the request
-    trackCompression(Promise.all(fresh.map(async (item) => { item.file = await shrinkImage(item.source); })).then(() => sync(root)));
+    trackCompression(Promise.all(fresh.map(async (item) => { item.file = await shrinkImage(item.source); })).then(() => sync(root)).then(() => saveNow(root)));
 }
 
 function remove(root, button) {

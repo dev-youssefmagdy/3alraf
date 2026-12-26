@@ -65,6 +65,7 @@ return [
     'remove' => 'Remove',
     'images_hint' => 'JPG/PNG/WebP up to 15 MB. The first image is the main one.',
     'image_dropzone' => [
+        'preview' => 'View image',
         'drop' => 'Drag images here or',
         'browse' => 'browse',
         'single' => 'Add image',
@@ -74,6 +75,16 @@ return [
         'undo' => 'Undo',
         'too_many' => 'You can add up to :max new images per save.',
         'not_image' => 'Only image files can be added.',
+    ],
+    'variant_image' => [
+        'choose' => 'Choose from product images',
+        'title' => 'Choose the variant image',
+        'hint' => 'Images uploaded for this product and its variants. Click one to save it for the variant at once, in place of its current image.',
+        'use' => 'Use image :n',
+        'none' => 'No images uploaded for this product yet.',
+        'saved' => 'Variant image saved.',
+        'missing' => 'The file of this image is missing.',
+        'save_first' => 'Save the product first to choose one of its images.',
     ],
     'product_media' => [
         'title' => 'Product videos and gallery order',

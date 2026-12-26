@@ -102,6 +102,29 @@ class ImageUploadService
         }
     }
 
+    /**
+     * Copy a stored image (every size of it) under a new name: two owners never share a file, so deleting one cannot break the other.
+     *
+     * @return array{path:string,thumb_path:?string}
+     */
+    public function copy(Image $image, string $dir): array
+    {
+        $disk = self::disk();
+        $from = MediaPaths::stem($image->path);
+        $to = $this->namespace().trim($dir, '/').'/'.date('Y/m').'/'.preg_replace('/-[a-z0-9]{8}$/', '', basename($from)).'-'.Str::lower(Str::random(8));
+        foreach (array_unique([...MediaPaths::family($image->path), ...MediaPaths::family($image->thumb_path)]) as $file) {
+            if ($disk->exists($file) && ! $disk->copy($file, $to.substr($file, strlen(MediaPaths::stem($file))))) {
+                throw new \RuntimeException("Could not copy $file");
+            }
+        }
+        $moved = fn (?string $path) => $path ? $to.substr($path, strlen(MediaPaths::stem($path))) : null;
+        if (! $disk->exists($moved($image->path))) {
+            throw ValidationException::withMessages(['image_id' => __('admin.variant_image.missing')]);
+        }
+
+        return ['path' => $moved($image->path), 'thumb_path' => $moved($image->thumb_path)];
+    }
+
     /** @param  int[]  $ids */
     public function removeByIds(Model $model, array $ids): void
     {

@@ -1,7 +1,8 @@
 {{--
     (<x-ui.uploader>) Drag-and-drop image field; behaviour in resources/js/lib/image-dropzone.js. The real file input stays inside, so the form submits as usual.
-    Gallery: :multiple="true" :max="12" :existing="[['id' => 1, 'url' => '...']]" remove-name="remove_images[]" (existing images are ticked for removal).
-    Single (compact tile, for table rows): :preview="$url" shows the current image; a new file replaces it on save.
+    Gallery: :multiple="true" :max="12" :existing="[['id' => 1, 'url' => '...', 'full' => '...']]" remove-name="remove_images[]". A click on an existing image shows it in the
+    page's #image-preview modal; only its × ticks it for removal.
+    Single (compact tile, for table rows): :preview="$url" shows the current image; a new file replaces it on save, or at once with a data-save-url attribute.
 --}}
 @props(['name', 'multiple' => false, 'max' => null, 'existing' => [], 'removeName' => null, 'preview' => null, 'hint' => null])
 @php
@@ -21,13 +22,13 @@
             @if ($hint)<span class="text-xs text-panel-text-subtle">{{ $hint }}</span>@endif
             @if ($max)<span class="text-xs text-panel-text-subtle">{{ __('admin.image_dropzone.max_hint', ['max' => $max]) }}</span>@endif
         </label>
-        <ul data-dz-list class="grid grid-cols-3 gap-3 empty:hidden sm:grid-cols-4 lg:grid-cols-6">@foreach ($existing as $img)<li>
-                <label class="group relative block aspect-square cursor-pointer overflow-hidden rounded-xl border border-panel-border bg-panel-surface-sunken has-[:checked]:border-panel-danger-solid/40">
-                    <img src="{{ $img['url'] }}" class="size-full object-cover transition group-has-[:checked]:opacity-30 group-has-[:checked]:grayscale" alt="">
+        <ul data-dz-list class="grid grid-cols-3 gap-3 empty:hidden sm:grid-cols-4 lg:grid-cols-6">@foreach ($existing as $img)<li class="group relative aspect-square overflow-hidden rounded-xl border border-panel-border bg-panel-surface-sunken has-[:checked]:border-panel-danger-solid/40">
+                <button type="button" data-modal-open="image-preview" data-image-preview="{{ $img['full'] ?? $img['url'] }}" class="block size-full cursor-zoom-in" aria-label="{{ __('admin.image_dropzone.preview') }}" title="{{ __('admin.image_dropzone.preview') }}"><img src="{{ $img['url'] }}" class="size-full object-cover transition group-has-[:checked]:opacity-30 group-has-[:checked]:grayscale" alt=""></button>
+                <span class="pointer-events-none absolute inset-x-1.5 bottom-1.5 hidden rounded-lg bg-panel-danger-solid px-1 py-0.5 text-center text-[11px] font-semibold text-white group-has-[:checked]:block">{{ __('admin.image_dropzone.will_remove') }}</span>
+                <label class="absolute end-1.5 top-1.5 cursor-pointer">
                     <input type="checkbox" name="{{ $removeName }}" value="{{ $img['id'] }}" class="peer sr-only" aria-label="{{ __('admin.remove') }}">
-                    <span class="absolute end-1.5 top-1.5 peer-checked:hidden peer-focus-visible:ring-2 peer-focus-visible:ring-panel-accent/40 grid {{ $roundBtn }}" title="{{ __('admin.remove') }}">{!! $xIcon !!}</span>
-                    <span class="absolute inset-x-1.5 bottom-1.5 hidden rounded-lg bg-panel-danger-solid px-1 py-0.5 text-center text-[11px] font-semibold text-white peer-checked:block">{{ __('admin.image_dropzone.will_remove') }}</span>
-                    <span class="absolute end-1.5 top-1.5 hidden rounded-full bg-panel-surface px-2 py-0.5 text-[11px] font-semibold text-panel-text-muted shadow ring-1 ring-panel-border peer-checked:block peer-focus-visible:ring-2 peer-focus-visible:ring-panel-accent/40">{{ __('admin.image_dropzone.undo') }}</span>
+                    <span class="peer-checked:hidden peer-focus-visible:ring-2 peer-focus-visible:ring-panel-accent/40 grid {{ $roundBtn }}" title="{{ __('admin.remove') }}">{!! $xIcon !!}</span>
+                    <span class="hidden rounded-full bg-panel-surface px-2 py-0.5 text-[11px] font-semibold text-panel-text-muted shadow ring-1 ring-panel-border peer-checked:block peer-focus-visible:ring-2 peer-focus-visible:ring-panel-accent/40">{{ __('admin.image_dropzone.undo') }}</span>
                 </label>
             </li>@endforeach</ul>
         <template data-dz-item>

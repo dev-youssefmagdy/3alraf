@@ -158,6 +158,8 @@ Route::prefix('admin')->middleware('admin.locale')->name('admin.')->group(functi
                     Route::post('titles/apply', 'applyTitle')->name('titles.apply');
                 });
             });
+        // Variant picture saved on its own: an upload, or one already uploaded for the product
+        Route::post('products/{product}/variants/{variant}/image', [ProductController::class, 'variantImage'])->whereNumber(['product', 'variant'])->scopeBindings()->name('products.variants.image');
         // Public gallery videos + shared image/video order (P8)
         Route::post('products/{product}/videos', [ProductVideoController::class, 'store'])->whereNumber('product')->name('products.videos.store');
         Route::delete('products/{product}/videos/{video}', [ProductVideoController::class, 'destroy'])->whereNumber(['product', 'video'])->scopeBindings()->name('products.videos.destroy');

@@ -128,7 +128,7 @@
                     @endcan
                 @endif
                 <x-ui.uploader name="images[]" :multiple="true" :max="\App\Http\Requests\Admin\ProductRequest::MAX_IMAGES" remove-name="remove_images[]" :hint="__('admin.images_hint')"
-                    :existing="$editing ? $product->images->map(fn ($img) => ['id' => $img->id, 'url' => $img->thumb_url])->all() : []" />
+                    :existing="$editing ? $product->images->map(fn ($img) => ['id' => $img->id, 'url' => $img->thumb_url, 'full' => $img->url])->all() : []" />
                 @unless ($editing)<p class="mt-2 text-xs text-panel-text-subtle">{{ __('admin.product_media.after_save') }}</p>@endunless
             </x-ui.form-section>
 
@@ -254,7 +254,12 @@
         <div data-ptab-panel="media" data-ptab-for="product">
             @include('admin.products._media', ['product' => $product, 'media' => $media])
         </div>
+        <x-ui.modal id="image-preview" :title="__('admin.image_dropzone.preview')" size="xl"><img data-image-preview-target class="mx-auto max-h-[75dvh] max-w-full object-contain" alt=""></x-ui.modal>
         @can('products.edit')
+            <x-ui.modal id="variant-image-picker" :title="__('admin.variant_image.title')" size="lg">
+                <p class="mb-3 text-xs text-panel-text-subtle">{{ __('admin.variant_image.hint') }}</p>
+                @include('admin.products._variant-image-grid', ['pool' => $pool])
+            </x-ui.modal>
             @include('admin.products._image-picker', ['product' => $product])
             @if ($aiConfigured)
                 @include('admin.products._product-ai', ['product' => $product])

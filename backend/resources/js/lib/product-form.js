@@ -1,5 +1,7 @@
 import $ from 'jquery';
 import { clearErrors, showErrors } from './ajax-form';
+import { postImage } from './image-dropzone';
+import { trackCompression } from './image-compress';
 import { priceFromProfit, profitFromPrice } from './product-pricing';
 
 /**
@@ -212,6 +214,19 @@ $(document).on('input', '[data-price-group] [name="cost"],[data-price-group] [na
     }
 });
 $(() => $('[data-price-group]').each((_, group) => showProfit($(group))));
+
+/* Edit page: a click on a picture shows it in full (ui.js opens the modal on the same click). */
+$(document).on('click', '[data-image-preview]', function () { $('[data-image-preview-target]').attr('src', this.dataset.imagePreview); });
+
+/* Variants: put a picture that is already uploaded for this product on the variant whose link opened the dialog. */
+let variantTile = null;
+$(document).on('click', '[data-variant-image-choose]', function () { variantTile = $(this).closest('td').find('[data-dropzone]')[0]; });
+$(document).on('click', '[data-variant-image-pick]', function () {
+    const data = new FormData();
+    data.append('image_id', this.dataset.variantImagePick);
+    $('[data-variant-image-pick]').prop('disabled', true);
+    trackCompression(postImage(variantTile, data).then((saved) => (saved ? window.panelModal.close('variant-image-picker') : $('[data-variant-image-pick]').prop('disabled', false))));
+});
 
 /* Product edit page: gallery videos + shared image/video order (P8). Every answer carries the re-rendered card; the product form itself stays untouched. */
 const swapMediaCard = (res) => {

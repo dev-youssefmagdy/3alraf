@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\DTOs\ProductData;
 use App\DTOs\ProductVariantData;
+use App\Models\Image;
 use App\Models\Product;
 use App\Models\ProductVariant;
 use App\Repositories\Contracts\ProductRepositoryInterface;
@@ -11,6 +12,7 @@ use App\Repositories\Contracts\ProductVideoRepositoryInterface;
 use App\Services\Qr\QrCodeManager;
 use App\Support\Slug;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 
@@ -144,6 +146,29 @@ class ProductService
                 $product->images()->create(['path' => $r['path'], 'thumb_path' => $r['thumb_path'] ?? null, 'sort_order' => (int) ($r['sort_order'] ?? 0)]);
             }
         }
+    }
+
+    /** Every picture uploaded for the product: its gallery, then its variants' own. @return Collection<int,Image> */
+    public function uploadedImages(Product $product): Collection
+    {
+        return $product->images()->get()->toBase()->concat($product->variants()->with('images')->get()->flatMap->images);
+    }
+
+    /** Give a variant its one picture: a new upload, or a copy of a picture already uploaded for the product. */
+    public function setVariantImage(ProductVariant $variant, UploadedFile|Image $source): Image
+    {
+        return DB::transaction(function () use ($variant, $source) {
+            ProductVariant::query()->whereKey($variant->id)->lockForUpdate()->first(); // two quick saves must not leave two pictures
+            $old = $variant->images()->pluck('id')->all();
+            if ($source instanceof Image) {
+                $variant->images()->create($this->images->copy($source, 'variants') + ['sort_order' => 1 + (int) $variant->images()->max('sort_order')]);
+            } else {
+                $this->images->attach($variant, [$source], 'variants');
+            }
+            $this->images->removeByIds($variant, $old); // new first, then drop the replaced files
+
+            return $variant->images()->firstOrFail();
+        });
     }
 
     /**
@@ -283,9 +308,7 @@ class ProductService
     private function attachVariantImage(ProductVariant $variant, ProductVariantData $row): void
     {
         if ($row->image) {
-            $old = $variant->images()->pluck('id')->all();
-            $this->images->attach($variant, [$row->image], 'variants'); // new first, then drop the replaced files
-            $this->images->removeByIds($variant, $old);
+            $this->setVariantImage($variant, $row->image);
         }
     }
 }

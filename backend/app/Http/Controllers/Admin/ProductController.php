@@ -9,10 +9,13 @@ use App\Enums\ProductType;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Admin\ActivateProductsRequest;
 use App\Http\Requests\Admin\ProductRequest;
+use App\Http\Requests\Admin\VariantImageRequest;
 use App\Http\Requests\Qr\QrDownloadRequest;
 use App\Models\Brand;
 use App\Models\Language;
 use App\Models\Product;
+use App\Models\ProductVariant;
+use App\Models\Tag;
 use App\Repositories\Contracts\AttributeRepositoryInterface;
 use App\Repositories\Contracts\CategoryRepositoryInterface;
 use App\Services\CatalogService;
@@ -42,7 +45,7 @@ class ProductController extends Controller implements HasMiddleware
         return [
             new Middleware('can:products.view', only: ['index', 'datatable', 'qr']),
             new Middleware('can:products.create', only: ['create', 'store', 'available', 'bulkStore', 'validateBulk']),
-            new Middleware('can:products.edit', only: ['edit', 'update', 'validateForm', 'regenerateQr']),
+            new Middleware('can:products.edit', only: ['edit', 'update', 'validateForm', 'regenerateQr', 'variantImage']),
             new Middleware('can:products.delete', only: ['destroy', 'unlist']),
         ];
     }
@@ -74,7 +77,7 @@ class ProductController extends Controller implements HasMiddleware
         $product->load(['images', 'videos', 'categories', 'tags', 'variants.values', 'variants.images']);
 
         // The private social-media library lives only in the marketer panel (/marketer/media); the admin has no view of it.
-        return view('admin.products.form', $this->formData($product) + ['qrCodes' => $this->qr->listingCodes($product), 'media' => $this->gallery->items($product),
+        return view('admin.products.form', $this->formData($product) + ['qrCodes' => $this->qr->listingCodes($product), 'media' => $this->gallery->items($product), 'pool' => $this->service->uploadedImages($product),
             'costHistory' => $request->user('admin')?->can('purchases.view') ? $this->purchases->costHistory($product->id) : null]);
     }
 
@@ -84,6 +87,17 @@ class ProductController extends Controller implements HasMiddleware
 
         // "Save as draft" stays on the same page (reload); a normal save/publish returns to the list.
         return $this->ok(__('admin.saved'), $request->boolean('save_as_draft') ? route('admin.products.edit', $product) : route('admin.products.index'));
+    }
+
+    /** Variants tab: a picture chosen for a saved variant is stored at once (the rest of the form keeps its unsaved edits). */
+    public function variantImage(VariantImageRequest $request, Product $product, ProductVariant $variant): JsonResponse
+    {
+        $source = $request->file('image') ?? $this->service->uploadedImages($product)->firstWhere('id', $request->integer('image_id'));
+        abort_if($source === null, 404);
+        $image = $this->service->setVariantImage($variant, $source);
+
+        return $this->ok(__('admin.variant_image.saved'), null, ['thumb' => $image->thumb_url,
+            'html' => view('admin.products._variant-image-grid', ['pool' => $this->service->uploadedImages($product)])->render()]);
     }
 
     /** "Activate products": products without a price yet, with inline price inputs. */
@@ -146,7 +160,7 @@ class ProductController extends Controller implements HasMiddleware
             'languages' => Language::activeList(),
             'types' => ProductType::options(),
             'brands' => Brand::orderBy('sort_order')->get()->pluck('name', 'id')->all(),
-            'tags' => \App\Models\Tag::orderBy('sort_order')->get()->pluck('name', 'id')->all(),
+            'tags' => Tag::orderBy('sort_order')->get()->pluck('name', 'id')->all(),
             'categoryTree' => $this->categories->flatTree(),
             'attributes' => $this->attributes->withValues()->reject->is_draft->values(), // draft attributes are not usable until published
         ];

@@ -8,7 +8,7 @@
                 @foreach ($media as $m)
                     <li data-media-key="{{ $m['key'] }}" data-media-type="{{ $m['type'] }}" class="w-24 text-center text-xs">
                         <div class="relative size-24 overflow-hidden rounded border border-panel-border bg-panel-text">
-                            @if ($m['thumb'])<img src="{{ $m['thumb'] }}" class="size-full object-cover" alt="">@endif
+                            @if ($m['type'] === 'image')<button type="button" data-modal-open="image-preview" data-image-preview="{{ $m['url'] }}" class="block size-full cursor-zoom-in" aria-label="{{ __('admin.image_dropzone.preview') }}"><img src="{{ $m['thumb'] }}" class="size-full object-cover" alt=""></button>@elseif ($m['thumb'])<img src="{{ $m['thumb'] }}" class="size-full object-cover" alt="">@endif
                             @if ($m['type'] === 'video')<span class="absolute inset-0 grid place-items-center"><span class="grid size-8 place-items-center rounded-full bg-black/60 text-white"><svg viewBox="0 0 24 24" class="size-4 fill-current" aria-hidden="true"><path d="M8 5v14l11-7z"/></svg></span></span>@endif
                         </div>
                         <div class="mt-1 flex items-center justify-center gap-1">
